@@ -22,7 +22,7 @@ function formatValueFactory(format?: 'currency' | 'percent' | 'number') {
     return (value: number) => `${value.toFixed(1)}%`;
   }
 
-  return (value: number) => value.toLocaleString();
+  return (value: number) => value.toLocaleString('en-US');
 }
 
 function MetricCard({ metric }: { metric: VascoArtifactMetric }) {

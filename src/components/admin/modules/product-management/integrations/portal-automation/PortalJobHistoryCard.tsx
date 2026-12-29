@@ -5,6 +5,7 @@ import { ExternalLink, History, Loader2 } from 'lucide-react';
 import { PortalJobHistoryEntry } from '../../types';
 import { cn } from '../../../../../ui/utils';
 import { statusClassNames } from './portalHelpers';
+import { formatDayTime } from '../../../../../../shared/formatting/format';
 
 interface PortalJobHistoryCardProps {
   history: PortalJobHistoryEntry[];
@@ -67,7 +68,7 @@ export function PortalJobHistoryCard({
                         {runModeLabels[entry.runMode || 'run'] || entry.runMode}
                       </span>
                       <span className="text-xs text-gray-500">
-                        {new Date(entry.createdAt).toLocaleString()}
+                        {formatDayTime(entry.createdAt)}
                       </span>
                     </div>
                     {summary && summary.total > 0 && (

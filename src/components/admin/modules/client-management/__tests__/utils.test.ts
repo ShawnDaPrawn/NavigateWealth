@@ -19,6 +19,7 @@ import {
   generateClientCSV,
   readClientNumber,
 } from '../utils';
+import { UTF8_MARK } from '../../../../../shared/formatting/csv';
 
 const makeClient = (overrides: Partial<Client> = {}): Client => ({
   id: 'c1',
@@ -508,11 +509,14 @@ describe('generateClientCSV', () => {
       generateClientCSV([
         makeClient({ clientNumber: 'NAV-ZA-0007' }),
         makeClient({ id: 'c2', clientNumber: undefined }),
+        makeClient({ id: 'c3', firstName: '=HYPERLINK("http://x")', lastName: '"PJ" Botha' }),
       ]);
-      const lines = (await blob!.text()).split('\n');
-      expect(lines[0].startsWith('Client number,Name,')).toBe(true);
-      expect(lines[1].startsWith('NAV-ZA-0007,John Smith,')).toBe(true);
-      expect(lines[2].startsWith(',John Smith,')).toBe(true);
+      const lines = (await blob!.text()).replace(UTF8_MARK, '').split('\n');
+      expect(lines[0]).toMatch(/^"Client number","Name",/);
+      expect(lines[1]).toMatch(/^"NAV-ZA-0007","John Smith",/);
+      expect(lines[2]).toMatch(/^"","John Smith",/);
+      // People type their own names when they sign up.
+      expect(lines[3]).toContain(`"'=HYPERLINK(""http://x"") ""PJ"" Botha"`);
     } finally {
       create.mockRestore();
       revoke.mockRestore();

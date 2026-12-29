@@ -52,6 +52,7 @@ import {
 import { type ArticleDisplay } from './articleDetail/articleTypes';
 import { useArticleBySlug } from './articleDetail/useArticleBySlug';
 import { SITE_DESIGN } from '../../site/design';
+import { formatNumber } from '../../shared/formatting/format';
 
 const NavigatorArticlePage = lazy(() =>
   import('../../site/pages/NavigatorArticlePage').then((m) => ({
@@ -407,7 +408,7 @@ function LegacyArticleDetailPage() {
                 <div className="flex items-center gap-2">
                   <Eye className="h-4 w-4" />
                   <span>
-                    {article.view_count.toLocaleString()} view
+                    {formatNumber(article.view_count)} view
                     {article.view_count !== 1 ? 's' : ''}
                   </span>
                 </div>

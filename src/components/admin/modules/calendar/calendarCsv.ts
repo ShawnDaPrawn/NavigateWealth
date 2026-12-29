@@ -1,12 +1,7 @@
 import { format, isValid, parseISO } from 'date-fns';
 import { FREQUENCY_UNIT, parseRecurrenceRule, savedClients } from './components/eventFormHelpers';
+import { toCsv } from '../../../../shared/formatting/csv';
 import type { CalendarEvent } from './types';
-
-/** Always quoted. A text that a spreadsheet would run as a formula gets an apostrophe. */
-function cell(value: string): string {
-  const text = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return `"${text.replace(/"/g, '""')}"`;
-}
 
 /** The time on the reader's own clock. A birthday, renewal or due date is a day. */
 function when({ id, start_at }: CalendarEvent): string {
@@ -41,7 +36,8 @@ export function calendarCsv(events: CalendarEvent[]): string {
     event.description ?? '',
     repeats(event),
   ]);
-  return [['Type', 'Title', 'Date/Time', 'Status', 'Client', 'Description', 'Repeats'], ...rows]
-    .map((row) => row.map(cell).join(','))
-    .join('\n');
+  return toCsv([
+    ['Type', 'Title', 'Date/Time', 'Status', 'Client', 'Description', 'Repeats'],
+    ...rows,
+  ]);
 }

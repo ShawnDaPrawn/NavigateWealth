@@ -464,7 +464,7 @@ export function IntegrationsTab() {
     setUploadedFile({
       name: file.name,
       size: (file.size / 1024 / 1024).toFixed(2) + ' MB',
-      uploadedAt: new Date().toLocaleTimeString(),
+      uploadedAt: new Date().toLocaleTimeString('en-ZA'),
     });
     setShowUploadPreview(false);
     setPreviewData(null);

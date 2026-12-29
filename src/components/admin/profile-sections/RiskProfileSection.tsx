@@ -14,6 +14,7 @@ import {
   getRiskCategorySummary,
   RISK_PROFILE_QUESTIONS,
 } from './riskProfileContent';
+import { formatDay } from '../../../shared/formatting/format';
 
 interface ProfileDataForRisk {
   firstName?: string;
@@ -220,9 +221,7 @@ export function RiskProfileSection({
                 {riskAssessment.dateCompleted && (
                   <div className="mt-4 flex items-center gap-2 text-xs text-gray-500">
                     <Calendar className="h-3 w-3" />
-                    <span>
-                      Completed on {new Date(riskAssessment.dateCompleted).toLocaleDateString()}
-                    </span>
+                    <span>Completed on {formatDay(riskAssessment.dateCompleted)}</span>
                   </div>
                 )}
               </div>

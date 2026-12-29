@@ -53,6 +53,23 @@ describe('ArticlePreview', () => {
     expect(screen.getByText('Test Article Title')).toBeDefined();
   });
 
+  it('shows the day the article was published, and today before that', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T10:00:00') });
+    const preview = (published_at?: string) => (
+      <ArticlePreview
+        article={{ ...mockArticle, published_at }}
+        categories={mockCategories}
+        types={mockTypes}
+        onClose={() => {}}
+      />
+    );
+    const { rerender } = render(preview('2026-03-07T08:00:00Z'));
+    expect(screen.getByText('7 March 2026')).toBeDefined();
+    rerender(preview());
+    expect(screen.getByText('28 December 2026')).toBeDefined();
+    vi.useRealTimers();
+  });
+
   it('renders non-empty container', () => {
     const { container } = render(
       <ArticlePreview

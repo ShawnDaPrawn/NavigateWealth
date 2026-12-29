@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { createRef } from 'react';
@@ -51,4 +51,21 @@ it('excludes the current article before limiting links in the category', async (
   );
   expect(screen.queryByText('current')).toBeNull();
   expect(screen.queryByText('last')).toBeNull();
+});
+
+it('keeps the links of the present category when the one before answers last', async () => {
+  const news = Promise.withResolvers<Response>();
+  const links = (id: string) => Response.json({ data: [{ id, title: id, slug: id }] });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => (url.includes('category_id=news') ? news.promise : links('tax'))),
+  );
+  const { rerender } = render(<RelatedArticles currentArticleId="a" categoryId="news" />, {
+    wrapper: MemoryRouter,
+  });
+  rerender(<RelatedArticles currentArticleId="b" categoryId="tax" />);
+  await screen.findByText('tax');
+  await act(async () => news.resolve(links('news')));
+  expect(screen.getByText('tax')).toBeTruthy();
+  expect(screen.queryByText('news')).toBeNull();
 });

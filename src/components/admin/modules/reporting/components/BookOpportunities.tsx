@@ -37,6 +37,7 @@ import {
   peopleFlagged,
 } from '../bookOpportunities';
 import type { BookOpportunity } from '../types';
+import { saveCsv } from '../../../../../utils/platform/saveFile';
 
 const STALE_TIME = 5 * 60 * 1000;
 
@@ -46,18 +47,7 @@ const FIRST_PEOPLE = 10;
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 function downloadCallList(opportunity: BookOpportunity) {
-  const blob = new Blob([callListCsv(opportunity, opportunity.clients)], {
-    type: 'text/csv;charset=utf-8',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = callListFileName(opportunity.title);
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  saveCsv(callListCsv(opportunity, opportunity.clients), callListFileName(opportunity.title));
 }
 
 function OpportunityRow({

@@ -4,7 +4,7 @@ import { Button } from '../../ui/button';
 import { Input } from '../../ui/input';
 import { Skeleton } from '../../ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../ui/table';
-import { ChevronLeft, ChevronRight, Download, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 
 /** Numbered pagination buttons spanning up to maxButtons pages around currentPage (1-based). */
@@ -31,6 +31,12 @@ function getPaginationButtonPages(
   return Array.from({ length: end - start + 1 }, (_, i) => start + i);
 }
 
+/** Words as a person sorts them: "de Wet" stands among the Ds, not after Zulu. */
+function inOrder(a: unknown, b: unknown): number {
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  return String(a ?? '').localeCompare(String(b ?? ''), 'en', { sensitivity: 'base' });
+}
+
 export interface Column<T = Record<string, unknown>> {
   key: string;
   title: string;
@@ -49,8 +55,6 @@ export interface DataTableProps<T = Record<string, unknown>> {
   loading?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
-  exportable?: boolean;
-  exportFilename?: string;
   onRowClick?: (row: T) => void;
   pageSize?: number;
   /** When provided, pagination footer includes a rows-per-page selector */
@@ -73,8 +77,6 @@ export function DataTable<T extends Record<string, unknown>>({
   loading = false,
   searchable = true,
   searchPlaceholder = 'Search...',
-  exportable = true,
-  exportFilename = 'data',
   onRowClick,
   pageSize = 10,
   rowSizeOptions,
@@ -89,7 +91,6 @@ export function DataTable<T extends Record<string, unknown>>({
   const [rowsPerPage, setRowsPerPage] = useState(pageSize);
   const [sortColumn, setSortColumn] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
-  const [visibleColumns, _setVisibleColumns] = useState<string[]>(columns.map((col) => col.key));
 
   useEffect(() => {
     setRowsPerPage(pageSize);
@@ -107,12 +108,8 @@ export function DataTable<T extends Record<string, unknown>>({
   // Sort data
   const sortedData = sortColumn
     ? [...filteredData].sort((a, b) => {
-        const aVal = a[sortColumn] as string | number;
-        const bVal = b[sortColumn] as string | number;
-
-        if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
-        if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
-        return 0;
+        const order = inOrder(a[sortColumn], b[sortColumn]);
+        return sortDirection === 'asc' ? order : -order;
       })
     : filteredData;
 
@@ -135,28 +132,6 @@ export function DataTable<T extends Record<string, unknown>>({
       setSortColumn(columnKey);
       setSortDirection('asc');
     }
-  };
-
-  const exportToCSV = () => {
-    const visibleCols = columns.filter((col) => visibleColumns.includes(col.key));
-    const csvHeader = visibleCols.map((col) => col.title).join(',');
-    const csvRows = sortedData.map((row) =>
-      visibleCols
-        .map((col) => {
-          const value = row[col.key];
-          return typeof value === 'string' && value.includes(',') ? `"${value}"` : String(value);
-        })
-        .join(','),
-    );
-
-    const csvContent = [csvHeader, ...csvRows].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv' });
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${exportFilename}.csv`;
-    link.click();
-    window.URL.revokeObjectURL(url);
   };
 
   const LoadingSkeleton = () => (
@@ -192,39 +167,22 @@ export function DataTable<T extends Record<string, unknown>>({
 
   return (
     <div className={cn('space-y-4', className)}>
-      {/* Table Controls — skipped entirely when there is nothing to show, so it
-          does not leave an empty gap above the table. */}
-      {(searchable || exportable) && (
-        <div className="flex items-center justify-between gap-4 flex-wrap">
-          {/* Search */}
-          {searchable && (
-            <div className="relative w-full max-w-md">
-              <Search
-                className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                placeholder={searchPlaceholder}
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="pl-10"
-                aria-label={searchPlaceholder}
-              />
-            </div>
-          )}
-
-          <div className="flex items-center gap-2">
-            {/* Export */}
-            {exportable && (
-              <Button variant="outline" size="sm" onClick={exportToCSV}>
-                <Download className="h-4 w-4 mr-2" />
-                Export CSV
-              </Button>
-            )}
-          </div>
+      {searchable && (
+        <div className="relative w-full max-w-md">
+          <Search
+            className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            placeholder={searchPlaceholder}
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="pl-10"
+            aria-label={searchPlaceholder}
+          />
         </div>
       )}
 
@@ -234,62 +192,58 @@ export function DataTable<T extends Record<string, unknown>>({
         <Table>
           <TableHeader className="sticky top-0 bg-background z-10">
             <TableRow>
-              {columns
-                .filter((col) => visibleColumns.includes(col.key))
-                .map((column) => (
-                  <TableHead
-                    key={column.key}
-                    style={
-                      column.width
-                        ? ({ '--col-w': column.width } as React.CSSProperties)
-                        : undefined
+              {columns.map((column) => (
+                <TableHead
+                  key={column.key}
+                  style={
+                    column.width ? ({ '--col-w': column.width } as React.CSSProperties) : undefined
+                  }
+                  className={cn(
+                    column.width && 'sm:w-[var(--col-w)]',
+                    column.hideOnMobile && 'hidden sm:table-cell',
+                    column.sortable && 'cursor-pointer hover:bg-muted/50',
+                    'select-none',
+                  )}
+                  onClick={() => column.sortable && handleSort(column.key)}
+                  onKeyDown={(e) => {
+                    if (column.sortable && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      handleSort(column.key);
                     }
-                    className={cn(
-                      column.width && 'sm:w-[var(--col-w)]',
-                      column.hideOnMobile && 'hidden sm:table-cell',
-                      column.sortable && 'cursor-pointer hover:bg-muted/50',
-                      'select-none',
+                  }}
+                  tabIndex={column.sortable ? 0 : undefined}
+                  role={column.sortable ? 'columnheader' : undefined}
+                  aria-sort={
+                    sortColumn === column.key
+                      ? sortDirection === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : undefined
+                  }
+                  scope="col"
+                >
+                  <div className="flex items-center gap-2">
+                    {column.title}
+                    {column.sortable && sortColumn === column.key && (
+                      <span className="text-xs" aria-hidden="true">
+                        {sortDirection === 'asc' ? '↑' : '↓'}
+                      </span>
                     )}
-                    onClick={() => column.sortable && handleSort(column.key)}
-                    onKeyDown={(e) => {
-                      if (column.sortable && (e.key === 'Enter' || e.key === ' ')) {
-                        e.preventDefault();
-                        handleSort(column.key);
-                      }
-                    }}
-                    tabIndex={column.sortable ? 0 : undefined}
-                    role={column.sortable ? 'columnheader' : undefined}
-                    aria-sort={
-                      sortColumn === column.key
-                        ? sortDirection === 'asc'
-                          ? 'ascending'
-                          : 'descending'
-                        : undefined
-                    }
-                    scope="col"
-                  >
-                    <div className="flex items-center gap-2">
-                      {column.title}
-                      {column.sortable && sortColumn === column.key && (
-                        <span className="text-xs" aria-hidden="true">
-                          {sortDirection === 'asc' ? '↑' : '↓'}
-                        </span>
-                      )}
-                    </div>
-                  </TableHead>
-                ))}
+                  </div>
+                </TableHead>
+              ))}
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={visibleColumns.length}>
+                <TableCell colSpan={columns.length}>
                   <LoadingSkeleton />
                 </TableCell>
               </TableRow>
             ) : paginatedData.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={visibleColumns.length}>
+                <TableCell colSpan={columns.length}>
                   <EmptyState />
                 </TableCell>
               </TableRow>
@@ -312,18 +266,16 @@ export function DataTable<T extends Record<string, unknown>>({
                   tabIndex={onRowClick ? 0 : undefined}
                   role={onRowClick ? 'button' : undefined}
                 >
-                  {columns
-                    .filter((col) => visibleColumns.includes(col.key))
-                    .map((column) => (
-                      <TableCell
-                        key={column.key}
-                        className={cn(column.hideOnMobile && 'hidden sm:table-cell')}
-                      >
-                        {column.render
-                          ? column.render(row[column.key], row)
-                          : String(row[column.key] || '')}
-                      </TableCell>
-                    ))}
+                  {columns.map((column) => (
+                    <TableCell
+                      key={column.key}
+                      className={cn(column.hideOnMobile && 'hidden sm:table-cell')}
+                    >
+                      {column.render
+                        ? column.render(row[column.key], row)
+                        : String(row[column.key] || '')}
+                    </TableCell>
+                  ))}
                 </TableRow>
               ))
             )}

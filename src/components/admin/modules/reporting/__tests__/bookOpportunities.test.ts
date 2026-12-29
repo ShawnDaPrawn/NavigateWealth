@@ -74,12 +74,12 @@ describe('peopleFlagged', () => {
 describe('callListCsv', () => {
   it('writes one row per person, with the rand column only when the screen has one', () => {
     expect(callListCsv(BOOK[0], BOOK[0].clients).split('\n')).toEqual([
-      'Client,Adviser,What the record shows,Retirement assets (R)',
-      'Client a,Thandi Nkosi,Age 58,4000000',
-      'Client b,Johan Botha,Age 58,1000000',
+      '"Client","Adviser","What the record shows","Retirement assets (R)"',
+      '"Client a","Thandi Nkosi","Age 58",4000000',
+      '"Client b","Johan Botha","Age 58",1000000',
     ]);
     expect(callListCsv(BOOK[1], BOOK[1].clients).split('\n')[0]).toBe(
-      'Client,Adviser,What the record shows',
+      '"Client","Adviser","What the record shows"',
     );
   });
 

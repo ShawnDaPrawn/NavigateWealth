@@ -6,11 +6,12 @@
  * as if an email were about to go out; it must say the article was not emailed.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ArticleEmailEngagementSummary } from '../../types';
 
-const { getEmailEngagementSummary } = vi.hoisted(() => ({
+const { getEmailEngagementSummary, getArticleEmailEngagement } = vi.hoisted(() => ({
   getEmailEngagementSummary: vi.fn(),
+  getArticleEmailEngagement: vi.fn(),
 }));
 
 vi.mock('../../api', () => ({
@@ -18,7 +19,7 @@ vi.mock('../../api', () => ({
     Articles: {
       getEmailEngagementSummary,
       getNotificationProcessorStatus: vi.fn().mockResolvedValue(null),
-      getArticleEmailEngagement: vi.fn(),
+      getArticleEmailEngagement,
       retryUndeliveredArticleNotifications: vi.fn(),
     },
   },
@@ -110,5 +111,47 @@ describe('ArticleEmailEngagementPanel status chip', () => {
 
     const cell = await statusChipFor('Reshared article');
     expect(within(cell).getByText('emailed')).toBeDefined();
+  });
+});
+
+describe('ArticleEmailEngagementPanel answers that come late', () => {
+  const button = (name: string, nth = 0) => screen.getAllByRole('button', { name })[nth];
+
+  it('shows the readers of the article opened last', async () => {
+    const [first, second] = ['First', 'Second'].map((title) =>
+      summary({ articleId: title.toLowerCase(), articleTitle: title }),
+    );
+    getEmailEngagementSummary.mockResolvedValue([first, second]);
+    const slow = Promise.withResolvers<unknown>();
+    getArticleEmailEngagement.mockImplementation(async (id: string) =>
+      id === 'first' ? slow.promise : { summary: second, recipients: [] },
+    );
+    render(<ArticleEmailEngagementPanel />);
+    await screen.findByText('First');
+    fireEvent.click(button('View Recipients'));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    fireEvent.click(button('View Recipients', 1));
+    await screen.findByRole('dialog', { name: 'Second' });
+    await act(async () => slow.resolve({ summary: first, recipients: [] }));
+    expect(screen.getByRole('dialog', { name: 'Second' })).toBeTruthy();
+  });
+
+  it('keeps the list that was asked for last, with or without deleted articles', async () => {
+    const all = Promise.withResolvers<unknown>();
+    getEmailEngagementSummary.mockImplementation(async (options: { includeDeleted: boolean }) =>
+      options.includeDeleted
+        ? all.promise
+        : [summary({ articleId: 'kept', articleTitle: 'Kept article' })],
+    );
+    render(<ArticleEmailEngagementPanel />);
+    await screen.findByText('Kept article');
+    fireEvent.click(button('Show Deleted'));
+    fireEvent.click(button('Hide Deleted'));
+    await screen.findByText('Kept article');
+    await act(async () =>
+      all.resolve([summary({ articleId: 'gone', articleTitle: 'Deleted article' })]),
+    );
+    expect(screen.getByText('Kept article')).toBeTruthy();
+    expect(screen.queryByText('Deleted article')).toBeNull();
   });
 });

@@ -139,9 +139,7 @@ it('excludes unchanged, published, failed, skipped and ambiguous rows from publi
   } as IntegrationSyncRun;
   const { rerender } = render(<UploadTab {...props} stagedRun={stagedRun} />);
   expect(screen.getByText('Issues').nextElementSibling?.textContent).toBe('4');
-  expect(screen.getByText('Last Successful').nextElementSibling?.textContent).toBe(
-    new Date(createdAt).toLocaleDateString(),
-  );
+  expect(screen.getByText('Last Successful').nextElementSibling?.textContent).toBe('06 Apr 2026');
   expect(screen.queryByText('Portal Documents')).toBeNull();
   expect(screen.getByText(/multiple existing policies/)).toBeTruthy();
   expect(screen.getByText(/No existing policy/)).toBeTruthy();

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { makeTestQueryClient } from '@/test/utils';
 import { PolicyComparisonPanel } from '../PolicyComparisonPanel';
@@ -170,6 +170,31 @@ describe('Extraction comparisons', () => {
     expect(await screen.findByText('Insured')).toBeTruthy();
   });
 
+  it('compares the readings that are picked now, also when the pair before answers last', async () => {
+    const before = Promise.withResolvers<unknown>();
+    const compared = (fieldName: string) => ({
+      fields: [{ fieldName, schemaFieldId: fieldName, changed: false, confidenceDelta: 0 }],
+    });
+    get.mockImplementation(async (path: string) =>
+      path.includes('leftId=first') ? before.promise : compared('Premium'),
+    );
+    const pair = (left: string, isOpen = true) => (
+      <ExtractionComparisonDialog
+        {...props}
+        isOpen={isOpen}
+        leftEntry={entry(left, 0.9)}
+        rightEntry={entry('newest', 0.9)}
+      />
+    );
+    const { rerender } = render(pair('first'));
+    rerender(pair('first', false));
+    rerender(pair('second'));
+    await screen.findByText('Premium');
+    await act(async () => before.resolve(compared('Escalation')));
+    expect(screen.getByText('Premium')).toBeTruthy();
+    expect(screen.queryByText('Escalation')).toBeNull();
+  });
+
   it('merges snapshots by field id and filters value changes separately from confidence changes', async () => {
     get.mockResolvedValue({ fields: [] });
     const leftEntry = {
@@ -308,7 +333,7 @@ it('shows additional contributions only for investments with a goal shortfall', 
   expect(await screen.findByText('Linked: Home')).toBeTruthy();
   const home = within(screen.getByRole('row', { name: /Linked: Home/ }));
   expect(home.getByText('Shortfall')).toBeTruthy();
-  expect(home.getByText('+42 /pm')).toBeTruthy();
+  expect(home.getByText('+R42 /pm')).toBeTruthy();
   expect(home.getByText('R890')).toBeTruthy();
   expect(home.getByText('Target Date')).toBeTruthy();
   const tuition = within(screen.getByRole('row', { name: /Linked: Tuition/ }));

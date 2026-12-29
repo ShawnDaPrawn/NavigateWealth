@@ -33,6 +33,11 @@ export function formatCurrency(
   return `${isNeg ? '-' : ''}${symbol}${withCommas}.${decPart}`;
 }
 
+/** An amount as the policy tables write it: "R1,250,000", and with cents only when there are any. */
+export function formatRand(value: number): string {
+  return formatCurrency(value).replace(/\.00$/, '');
+}
+
 /** Compact currency for KPI cards: R1.2K / R3.4M / R5.6B. */
 export function formatCurrencyCompact(
   value: number,
@@ -74,6 +79,19 @@ export function formatTime(date: string | Date, options?: Intl.DateTimeFormatOpt
 /** "<date> <time>" using formatDate + formatTime. */
 export function formatDateTime(date: string | Date): string {
   return `${formatDate(date)} ${formatTime(date)}`;
+}
+
+/** The day as the app writes it, "02 Nov 2026", whatever language the browser is set to. */
+export function formatDay(date: string | number | Date): string {
+  const when = new Date(date);
+  if (Number.isNaN(when.getTime())) return '—';
+  return formatDate(when, { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+/** The day and the time: "02 Nov 2026, 14:30". */
+export function formatDayTime(date: string | number | Date): string {
+  const when = new Date(date);
+  return Number.isNaN(when.getTime()) ? '—' : `${formatDay(when)}, ${formatTime(when)}`;
 }
 
 /** Human file size with the largest fitting unit: "1.5 KB", "2.34 MB", "0 Bytes". */

@@ -6,7 +6,7 @@
  * helper in one file. Each was already a self-contained function; only its
  * address changed.
  */
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { publicAnonKey } from '../../../utils/supabase/info';
 import { API_CONFIG } from '../../../utils/api/config';
 import { type ArticleDisplay } from './articleTypes';
@@ -15,8 +15,14 @@ export function useArticleBySlug(slug: string | undefined) {
   const [article, setArticle] = useState<ArticleDisplay | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The address the reader is at now. An answer for the one before is dropped. */
+  const wantedSlug = useRef(slug);
 
   const fetchArticle = useCallback(async () => {
+    const isWanted = () => wantedSlug.current === slug;
+    wantedSlug.current = slug;
+    // The article before stayed on the page when this one could not be loaded.
+    setArticle(null);
     if (!slug) return;
 
     setIsLoading(true);
@@ -31,6 +37,8 @@ export function useArticleBySlug(slug: string | undefined) {
         },
       });
 
+      if (!isWanted()) return;
+
       if (response.status === 404) {
         // No article has this slug: an old link, a mistyped address, a
         // crawler guessing. The page shows its not-found state; it is not an
@@ -44,6 +52,7 @@ export function useArticleBySlug(slug: string | undefined) {
       }
 
       const data = await response.json();
+      if (!isWanted()) return;
       setArticle(data.data || data);
 
       // Increment view count silently
@@ -57,11 +66,12 @@ export function useArticleBySlug(slug: string | undefined) {
         });
       }
     } catch (err) {
+      if (!isWanted()) return;
       const errorMessage = err instanceof Error ? err.message : 'Failed to fetch article';
       setError(errorMessage);
       console.error('useArticleBySlug error:', err);
     } finally {
-      setIsLoading(false);
+      if (isWanted()) setIsLoading(false);
     }
   }, [slug]);
 

@@ -1,3 +1,5 @@
+import { UTF8_MARK } from '../../shared/formatting/csv';
+
 /**
  * Hands the person a file the page already holds in memory, such as a PDF
  * fetched with their session, under the name given.
@@ -18,4 +20,9 @@ export function saveFile(file: Blob, fileName: string): void {
   link.remove();
   // The download reads the address after the click returns. Free it later.
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** The same for a CSV file, made with `toCsv`. */
+export function saveCsv(csv: string, fileName: string): void {
+  saveFile(new Blob([UTF8_MARK, csv], { type: 'text/csv;charset=utf-8' }), fileName);
 }

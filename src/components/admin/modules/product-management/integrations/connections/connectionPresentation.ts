@@ -12,6 +12,7 @@
  * directly, rather than through six rendered components.
  */
 import type { PortalConnectionState, PortalProviderConnection } from '../../types';
+import { formatDay } from '../../../../../../shared/formatting/format';
 
 export type ConnectionTone = 'good' | 'bad' | 'warn' | 'neutral' | 'busy';
 
@@ -88,7 +89,7 @@ export function connectionDetailLine(connection: PortalProviderConnection): stri
   if (connection.state === 'connected' && connection.lastCheckedAt) {
     const checked = new Date(connection.lastCheckedAt);
     if (!Number.isNaN(checked.getTime())) {
-      return `Signed in successfully on ${checked.toLocaleDateString()}.`;
+      return `Signed in successfully on ${formatDay(checked)}.`;
     }
   }
   return presentation.detail;

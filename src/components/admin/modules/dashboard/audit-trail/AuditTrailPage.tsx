@@ -69,6 +69,7 @@ import {
 import { AuditEntryDialog } from './AuditEntryDialog';
 import { useAuditFilters } from './useAuditFilters';
 import { useAuditActors, useAuditTrailPage } from './useAuditTrail';
+import { saveCsv } from '../../../../../utils/platform/saveFile';
 
 /** Entries per page. */
 export const AUDIT_PAGE_SIZE = 50;
@@ -87,18 +88,6 @@ const CATEGORY_ICON: Record<AuditActionCategory, React.ElementType> = {
   compliance: Shield,
   system: Server,
 };
-
-function downloadCsv(csv: string, filename: string) {
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.setAttribute('href', url);
-  link.setAttribute('download', filename);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
 
 interface AuditTrailPageProps {
   /** Back to the dashboard. */
@@ -176,7 +165,7 @@ export function AuditTrailPage({ onBack }: AuditTrailPageProps) {
     setExporting(true);
     try {
       const result = await adminAuditApi.getAll(matching);
-      downloadCsv(
+      saveCsv(
         auditEntriesToCsv(result.entries),
         `audit-trail-${new Date().toISOString().split('T')[0]}.csv`,
       );

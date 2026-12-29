@@ -58,6 +58,7 @@ import type { LinkedInConnectionStatus } from '../api';
 import { BRAND } from '../constants';
 import { Skeleton } from '../../../../ui/skeleton';
 import { ErrorState } from '../../../layout/page';
+import { formatNumber } from '../../../../../shared/formatting/format';
 
 // ============================================================================
 // Types
@@ -560,7 +561,7 @@ export function LinkedInConnector({ onStatusChange }: LinkedInConnectorProps) {
                   isOverLimit ? 'text-red-500 font-medium' : 'text-muted-foreground'
                 }`}
               >
-                {characterCount.toLocaleString()} / {CHARACTER_LIMIT.toLocaleString()}
+                {formatNumber(characterCount)} / {formatNumber(CHARACTER_LIMIT)}
               </div>
             </div>
 

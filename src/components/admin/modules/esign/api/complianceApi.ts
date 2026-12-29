@@ -1,4 +1,3 @@
-import { getApiBaseUrl } from './apiBase';
 /**
  * Audit search and export, retention policy, branding, reminders, signing mode.
  *
@@ -9,6 +8,7 @@ import { getApiBaseUrl } from './apiBase';
 import { api } from '../../../../../utils/api/client';
 import { logger } from '../../../../../utils/logger';
 import { ReminderConfig, SigningMode } from '../types';
+import { saveFile } from '../../../../../utils/platform/saveFile';
 
 export const complianceApi = {
   // ==================== AUDIT SEARCH (P7.3) ====================
@@ -211,36 +211,13 @@ export const complianceApi = {
   // ==================== PHASE 3: AUDIT EXPORT ====================
 
   /**
-   * Get audit trail export URL (opens CSV download in new tab)
-   */
-  getAuditExportUrl(envelopeId: string): string {
-    return `${getApiBaseUrl()}/envelopes/${envelopeId}/audit/export`;
-  },
-
-  /**
    * Download audit trail as CSV file
    */
   async downloadAuditTrailCsv(envelopeId: string): Promise<void> {
     try {
       const response = await api.get<Response>(`/esign/envelopes/${envelopeId}/audit/export`);
 
-      // The shared API client might return the raw Response for non-JSON content
-      let blob: Blob;
-      if (response instanceof Response) {
-        blob = await response.blob();
-      } else {
-        // Fallback: treat as string
-        blob = new Blob([JSON.stringify(response)], { type: 'text/csv' });
-      }
-
-      const blobUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = `audit-trail-${envelopeId.slice(0, 8)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(blobUrl);
-      document.body.removeChild(a);
+      saveFile(await response.blob(), `audit-trail-${envelopeId.slice(0, 8)}.csv`);
     } catch (err: unknown) {
       logger.error('Failed to download audit trail CSV', err, { envelopeId });
       throw err;

@@ -153,6 +153,7 @@ export function validateFormName(name: string): { valid: boolean; error?: string
 }
 
 import type { FormBlock } from './builder/types';
+import { formatDay } from '../../../../shared/formatting/format';
 
 /**
  * Sanitize form data for preview
@@ -231,7 +232,7 @@ export function generatePreviewData(
     },
 
     // Additional common fields
-    date: new Date().toLocaleDateString(),
+    date: formatDay(new Date()),
     applicationNumber: client?.applicationNumber || '',
   };
 }

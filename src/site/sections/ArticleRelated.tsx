@@ -41,7 +41,7 @@ function useRelatedArticles(articleId: string, categoryId: string | undefined) {
     retry: false,
     queryFn: async () => {
       const response = await api.get<{ data?: RelatedArticle[] }>(
-        `/publications/articles?status=published&category_id=${categoryId}&limit=${RELATED_LIMIT + 1}`,
+        `/publications/articles?status=published&view=cards&category_id=${categoryId}&limit=${RELATED_LIMIT + 1}`,
         { retryTransientFailures: false },
       );
       return (response?.data || [])

@@ -677,15 +677,7 @@ export function ArticleEditor({
       {/* Preview Tab */}
       {activeTab === 'preview' && (
         <ArticlePreview
-          article={
-            {
-              ...formData,
-              id: article?.id || 'preview',
-              created_at: article?.created_at || new Date().toISOString(),
-              updated_at: article?.updated_at || new Date().toISOString(),
-              view_count: article?.view_count || 0,
-            } as unknown as React.ComponentProps<typeof ArticlePreview>['article']
-          }
+          article={{ ...formData, published_at: article?.published_at }}
           categories={categories}
           types={types}
           onClose={() => setActiveTab('editor')}

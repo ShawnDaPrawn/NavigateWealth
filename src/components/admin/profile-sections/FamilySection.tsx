@@ -18,6 +18,7 @@ import {
 import { Users, Plus, Edit2, Trash2, X, Check, User } from 'lucide-react';
 import { EmptyState } from '../../pages/profile/EmptyState';
 import { emptyStateConfigs } from '../../pages/profile/emptyStateConfigs';
+import { formatDay } from '../../../shared/formatting/format';
 
 interface FamilyMember {
   id: string;
@@ -269,7 +270,7 @@ export function FamilySection({
                               <div>
                                 <p className="text-gray-600">Date of Birth</p>
                                 <p className="text-gray-900 text-[12px]">
-                                  {new Date(member.dateOfBirth).toLocaleDateString()}
+                                  {formatDay(member.dateOfBirth)}
                                 </p>
                               </div>
                             )}

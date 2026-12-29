@@ -75,18 +75,23 @@ export function EnvelopeInspector({
 
   // Fetch full envelope details (with signers/fields) when inspector opens
   useEffect(() => {
-    if (open && envelope?.id) {
-      setFullEnvelope(envelope);
-      // Fetch fresh envelope details to get signers
-      esignApi
-        .getEnvelope(envelope.id)
-        .then((data) => {
-          if (data) setFullEnvelope(data);
-        })
-        .catch(() => {
-          // Fallback to what we have
-        });
-    }
+    if (!open || !envelope?.id) return;
+    // The buttons act on this copy, so a slow answer for the document opened
+    // before must not stand in for this one.
+    let current = true;
+    setFullEnvelope(envelope);
+    // Fetch fresh envelope details to get signers
+    esignApi
+      .getEnvelope(envelope.id)
+      .then((data) => {
+        if (current && data) setFullEnvelope(data);
+      })
+      .catch(() => {
+        // Fallback to what we have
+      });
+    return () => {
+      current = false;
+    };
   }, [open, envelope?.id, envelope]);
 
   if (!envelope) return null;
@@ -397,7 +402,7 @@ export function EnvelopeInspector({
                 )}
 
                 {/* ============ ACTIVITY / AUDIT TAB ============ */}
-                {activeTab === 'audit' && <EnvelopeActivity envelopeId={envelope.id} />}
+                {activeTab === 'audit' && <EnvelopeActivity envelope={envelope} />}
               </div>
             </div>
           </div>

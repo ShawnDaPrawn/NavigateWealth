@@ -27,6 +27,7 @@ import { useClientKeys, useRecalculateClientKeys } from '../../client-keys';
 import { NoAccess } from '../../../layout/page';
 import { APIError } from '../../../../../utils/api';
 import { CATEGORY_ICONS } from '../../resources';
+import { formatDay } from '../../../../../shared/formatting/format';
 
 interface KeyInspectorTabProps {
   selectedClient: Client;
@@ -91,7 +92,7 @@ export function KeyInspectorTab({ selectedClient }: KeyInspectorTabProps) {
       case 'boolean':
         return value ? 'Yes' : 'No';
       case 'date':
-        return new Date(String(value)).toLocaleDateString();
+        return formatDay(String(value));
       default:
         return String(value);
     }

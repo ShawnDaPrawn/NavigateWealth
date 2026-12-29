@@ -80,7 +80,7 @@ function isWelcomeMessage(message: ChatMessage) {
 function formatTimestamp(value: string) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '';
-  return date.toLocaleString([], {
+  return date.toLocaleString('en-ZA', {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

@@ -35,6 +35,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('reads the names in a CSV as they were typed, whichever program saved it', async () => {
+  const lines = [Object.keys(person), ['André', 'Éloff', 'a@example.test', '+27820000000']];
+  const names = async (file: File) => (await readClientFile(file)).map(({ data }) => data);
+  const read = { firstName: 'André', lastName: 'Éloff' };
+  const sheets = lines.map((line) => line.join(',')).join('\n');
+  expect(await names(new File([sheets], 'sheets.csv'))).toMatchObject([read]);
+  const excel = Uint8Array.from(lines.map((line) => line.join(';')).join('\r\n'), (letter) =>
+    letter.charCodeAt(0),
+  );
+  expect(await names(new File([excel], 'excel.csv'))).toMatchObject([read]);
+});
+
 describe('a date of birth', () => {
   it.each([
     ['a date cell', 31213, '1985-06-15'],

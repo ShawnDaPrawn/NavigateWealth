@@ -18,6 +18,7 @@ import { Skeleton } from '../../../../ui/skeleton';
 import { ErrorState, StatCard, useUrlState } from '../../../layout/page';
 import { useSocialAnalytics } from '../hooks/useSocialAnalytics';
 import { PERIODS, analyticsToCsv, engagementTotal, formatMetric } from './analyticsModel';
+import { saveCsv } from '../../../../../utils/platform/saveFile';
 
 const PERIOD_IDS = PERIODS.map((p) => String(p.days));
 
@@ -31,13 +32,7 @@ export const SocialAnalyticsPanel = forwardRef<HTMLElement>(
 
     const exportCsv = () => {
       if (!summary) return;
-      const blob = new Blob([analyticsToCsv(summary)], { type: 'text/csv;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `social-analytics-${days}-days.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveCsv(analyticsToCsv(summary), `social-analytics-${days}-days.csv`);
       toast.success('Analytics exported');
     };
 

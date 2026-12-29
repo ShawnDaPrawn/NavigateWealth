@@ -19,6 +19,7 @@ import {
   type UpdateResourceRequest,
 } from '../types';
 import { resourceKeys } from './queryKeys';
+import { formatDay } from '../../../../../shared/formatting/format';
 
 /** Transform API response into application-level FormDefinition */
 function transformResource(resource: ResourceResponse): FormDefinition {
@@ -28,7 +29,7 @@ function transformResource(resource: ResourceResponse): FormDefinition {
     category: resource.category || 'Forms',
     description: resource.description || '',
     version: resource.version || '1.0',
-    lastUpdated: new Date(resource.createdAt).toLocaleDateString(),
+    lastUpdated: formatDay(resource.createdAt),
     updatedAt: resource.updatedAt || resource.createdAt,
     downloads: 0,
     size: 'Dynamic',

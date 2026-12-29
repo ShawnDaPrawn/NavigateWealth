@@ -2,6 +2,7 @@
 import React from 'react';
 import { CheckCircle } from 'lucide-react';
 import type { LinkedGoalStatus, SchemaField } from './PolicyTable';
+import { formatDay, formatRand } from '../../../shared/formatting/format';
 
 /** A heading of three words or more on two balanced lines, so a column stays narrow. */
 export function twoLineLabel(label: string): React.ReactNode {
@@ -41,7 +42,7 @@ export function goalHint(field: SchemaField, linkedGoal: LinkedGoalStatus | unde
       <span className="ds-meta">
         Goal:{' '}
         <span className="font-semibold text-blue-700">
-          R{Number(linkedGoal.targetAmount).toLocaleString()}
+          {formatRand(Number(linkedGoal.targetAmount))}
         </span>
       </span>
     );
@@ -56,9 +57,7 @@ export function goalHint(field: SchemaField, linkedGoal: LinkedGoalStatus | unde
     return (
       <span className="ds-meta">
         Goal:{' '}
-        <span className="font-semibold text-blue-700">
-          {new Date(linkedGoal.targetDate).toLocaleDateString()}
-        </span>
+        <span className="font-semibold text-blue-700">{formatDay(linkedGoal.targetDate)}</span>
       </span>
     );
   }
@@ -70,7 +69,7 @@ export function goalHint(field: SchemaField, linkedGoal: LinkedGoalStatus | unde
   ) {
     return (linkedGoal.requiredMonthly ?? 0) > 0 ? (
       <span className="inline-block rounded border border-red-100 bg-red-50 px-1.5 py-0.5 text-xs font-semibold text-red-700">
-        +{Math.round(linkedGoal.requiredMonthly ?? 0).toLocaleString()} /pm req
+        +{formatRand(Math.round(linkedGoal.requiredMonthly ?? 0))} /pm req
       </span>
     ) : (
       <span className="inline-flex items-center gap-1 text-xs font-semibold text-green-700">

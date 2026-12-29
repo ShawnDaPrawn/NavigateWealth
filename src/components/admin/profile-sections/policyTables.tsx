@@ -17,6 +17,7 @@ import { FUND_TABLE_TYPE, formatFundHoldingsText } from '@/shared/funds/holdings
 import { structuredFieldText } from '@/shared/policyFieldText';
 import type { PolicyRecord, SchemaField, LinkedGoalStatus } from './PolicyTable';
 import type { Dispatch, SetStateAction } from 'react';
+import { formatRand } from '@/shared/formatting/format';
 
 export const formatFieldValue = (
   field: { type?: string; options?: string[]; [key: string]: unknown },
@@ -33,7 +34,7 @@ export const formatFieldValue = (
 
   switch (field.type) {
     case 'currency':
-      return `R${Number(value).toLocaleString()}`;
+      return formatRand(Number(value));
     case 'percentage':
       return `${value}%`;
     case 'date':

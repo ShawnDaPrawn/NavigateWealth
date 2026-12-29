@@ -193,6 +193,19 @@ describe('POST /campaigns', () => {
     expect(campaign.results[1].signers[0]).toMatchObject({ email: 'pieter@example.com' });
   });
 
+  it('reads the list as Excel saves it with South African settings', async () => {
+    seedTemplate();
+    const csvText = '\uFEFF"Email";"Name"\r\n"thandi@example.com";"Mokoena, Thandi"\r\n';
+    const { campaign } = (await json(await createCampaign({ csvText }))) as unknown as {
+      campaign: { results: Array<{ signers: Array<{ name: string; email: string }> }> };
+    };
+    expect(campaign.results).toHaveLength(1);
+    expect(campaign.results[0].signers[0]).toMatchObject({
+      name: 'Mokoena, Thandi',
+      email: 'thandi@example.com',
+    });
+  });
+
   it('accepts an explicit rows[] instead of a CSV', async () => {
     seedTemplate();
     const res = await req('/campaigns', {

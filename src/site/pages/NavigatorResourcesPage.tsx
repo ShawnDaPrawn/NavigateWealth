@@ -88,7 +88,10 @@ export function NavigatorResourcesPage() {
 
   // ── Data: the live page's hooks ──
   const { categories, isLoading: categoriesLoading } = useCategories({ activeOnly: true });
-  const { articles, isLoading: articlesLoading } = useArticles({ status: 'published' });
+  const { articles, isLoading: articlesLoading } = useArticles({
+    status: 'published',
+    view: 'cards',
+  });
   const newsQuery = useMarketNews(activeTab === 'market-updates');
   // Fetched up front, not only when its tab opens: the tab shows the count.
   const { data: newsletters = [], isLoading: newslettersLoading } = usePublishedNewsletters(true);

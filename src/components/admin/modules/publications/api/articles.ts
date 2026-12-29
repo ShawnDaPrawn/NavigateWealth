@@ -63,6 +63,7 @@ export const ArticlesAPI = {
       params.append('is_featured', String(filters.is_featured));
     if (filters?.date_from) params.append('date_from', filters.date_from);
     if (filters?.date_to) params.append('date_to', filters.date_to);
+    if (filters?.view) params.append('view', filters.view);
 
     const url = `${BASE_URL}/articles${params.toString() ? `?${params.toString()}` : ''}`;
     // Since #348 the server returns unpublished articles only to an admin

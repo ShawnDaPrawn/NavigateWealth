@@ -40,6 +40,7 @@ import {
   getPortalFieldTitle,
   getPortalFieldColumnName,
 } from './portalHelpers';
+import { formatDayTime, formatTime } from '../../../../../../shared/formatting/format';
 
 interface PortalJobCardProps {
   job: PortalSyncJob;
@@ -144,9 +145,7 @@ export function PortalJobCard({
     job.documentArtifacts?.some((artifact) => artifact.enabled !== false) ||
     false,
   );
-  const liveViewCapturedLabel = job.liveView?.capturedAt
-    ? new Date(job.liveView.capturedAt).toLocaleTimeString()
-    : '';
+  const liveViewCapturedLabel = job.liveView?.capturedAt ? formatTime(job.liveView.capturedAt) : '';
   const cloudflareCheckpointActive = isCloudflareVerificationStep(job);
   const pushApprovalActive = isPushApprovalStep(job);
   const otpSubmittedForCurrentJob = Boolean(
@@ -171,7 +170,7 @@ export function PortalJobCard({
     },
   };
   const latestOutcome = outcomeBadge[job.status];
-  const finishedAtLabel = new Date(job.completedAt || job.updatedAt).toLocaleString();
+  const finishedAtLabel = formatDayTime(job.completedAt || job.updatedAt);
 
   return (
     <Card>
@@ -218,9 +217,7 @@ export function PortalJobCard({
           </div>
           <div className="rounded-lg border bg-gray-50 p-3">
             <p className="text-[10px] uppercase text-gray-500 font-medium">Updated</p>
-            <p className="text-sm font-semibold text-gray-900">
-              {new Date(job.updatedAt).toLocaleTimeString()}
-            </p>
+            <p className="text-sm font-semibold text-gray-900">{formatTime(job.updatedAt)}</p>
           </div>
         </div>
 

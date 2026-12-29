@@ -531,7 +531,7 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
                     </td>
                     <td className="hidden px-4 py-3 sm:table-cell">
                       <span className="tabular-nums text-nw-text-2">
-                        {article.view_count ? article.view_count.toLocaleString() : '—'}
+                        {article.view_count ? article.view_count.toLocaleString('en-US') : '—'}
                       </span>
                     </td>
                     <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
@@ -759,7 +759,7 @@ function ArticleCardItem({
             {categoryName && <span className="text-purple-600 font-medium">{categoryName}</span>}
             <span className="flex items-center gap-1">
               <Eye className="h-3 w-3" />
-              {(article.view_count || 0).toLocaleString()}
+              {(article.view_count || 0).toLocaleString('en-US')}
             </span>
           </div>
         </div>

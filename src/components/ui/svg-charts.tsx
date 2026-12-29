@@ -278,7 +278,7 @@ export function SVGBarChart({
                 <span className="text-gray-600">{v.seriesLabel}</span>
               </div>
               <span className="font-medium text-gray-900">
-                {tooltipFormatter ? tooltipFormatter(v.value) : v.value.toLocaleString()}
+                {tooltipFormatter ? tooltipFormatter(v.value) : v.value.toLocaleString('en-US')}
               </span>
             </div>
           ))}
@@ -503,7 +503,7 @@ export function SVGLineChart({
                   <span className="text-gray-600">{s.label}</span>
                 </div>
                 <span className="font-medium text-gray-900">
-                  {tooltipFormatter ? tooltipFormatter(val) : val.toLocaleString()}
+                  {tooltipFormatter ? tooltipFormatter(val) : val.toLocaleString('en-US')}
                 </span>
               </div>
             );

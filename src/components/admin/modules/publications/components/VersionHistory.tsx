@@ -19,6 +19,7 @@ import { cn } from '../../../../ui/utils';
 import { PublicationsAPI } from '../api';
 import type { ArticleVersion } from '../types';
 import { toast } from 'sonner';
+import { formatNumber } from '../../../../../shared/formatting/format';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -274,11 +275,11 @@ export function VersionHistory({
                         <div className="flex items-center gap-3 text-[10px] text-gray-400 mb-2">
                           <span className="flex items-center gap-1">
                             <Hash className="h-3 w-3" />
-                            {version.word_count.toLocaleString()} words
+                            {formatNumber(version.word_count)} words
                           </span>
                           <span className="flex items-center gap-1">
                             <Type className="h-3 w-3" />
-                            {version.char_count.toLocaleString()} chars
+                            {formatNumber(version.char_count)} chars
                           </span>
                           {change && (
                             <span className={cn('font-medium', change.color)}>{change.text}</span>

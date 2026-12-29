@@ -171,6 +171,17 @@ describe('public reads return public fields only', () => {
     expect(record).toMatchObject({ ...PUBLIC_FIELDS, ...PRIVATE_FIELDS });
   });
 
+  it.each([
+    ['a visitor', '/articles?status=published&view=cards', {}],
+    ['an admin', '/articles?view=cards', ADMIN],
+  ])('gives %s a list of cards without the texts', async (_who, path, headers) => {
+    const record = await recordFrom(await routes.request(path, { headers }));
+    const { body: _body, ...card } = PUBLIC_FIELDS;
+    expect(record).toMatchObject(card);
+    expect(record).not.toHaveProperty('body');
+    expect(record).not.toHaveProperty('internal_research_notes');
+  });
+
   it('keeps a field nobody has declared public private by default', () => {
     expect(
       toPublicArticle({ id: 'x', title: 'T', internal_next_idea: 'n', some_new_field: 1 }),

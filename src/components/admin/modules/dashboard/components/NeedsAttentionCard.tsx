@@ -1,6 +1,7 @@
 import { usePendingCounts } from '../../../hooks/usePendingCounts';
 import type { AdminModule } from '../../../layout/types';
 import { DsSection } from '../../../layout/page';
+import { formatNumber } from '../../../../../shared/formatting/format';
 
 interface NeedsAttentionCardProps {
   onModuleChange?: (module: string) => void;
@@ -95,7 +96,7 @@ export function NeedsAttentionCard({
                 tile.urgent && tile.count > 0 && !tile.failed ? { color: '#b91c1c' } : undefined
               }
             >
-              {tile.failed || tile.loading ? '—' : tile.count.toLocaleString()}
+              {tile.failed || tile.loading ? '—' : formatNumber(tile.count)}
             </span>
             <span className="k">{tile.label(tile.count)}</span>
             <span className="m">

@@ -36,6 +36,7 @@ import { Label } from '../../ui/label';
 import { formatCurrency } from '../../../utils/currencyFormatter';
 import { calculateRetirementMaturityValue } from '../../../utils/retirementCalculations';
 import { findFieldByKeyIds, type ProductField } from './policyFormModel';
+import { formatDay } from '../../../shared/formatting/format';
 
 export interface PolicyAssumptionsToolProps {
   /** The maturity-value field this tool writes its result into. */
@@ -173,16 +174,12 @@ export function PolicyAssumptionsTool({
             </div>
             <div className="flex justify-between">
               <span className="text-gray-500">Maturity Date:</span>
-              <span className="font-medium">
-                {maturityDate ? new Date(maturityDate).toLocaleDateString() : '-'}
-              </span>
+              <span className="font-medium">{maturityDate ? formatDay(maturityDate) : '-'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-gray-500">Inception (anniversary):</span>
               <span className="font-medium">
-                {inceptionRaw
-                  ? new Date(inceptionRaw as string | number | Date).toLocaleDateString()
-                  : '—'}
+                {inceptionRaw ? formatDay(inceptionRaw as string | number | Date) : '—'}
               </span>
             </div>
           </div>

@@ -20,6 +20,7 @@ import { Loader2, ShieldCheck } from 'lucide-react';
 import { esignApi } from '../api';
 import { toast } from 'sonner';
 import { logger } from '../../../../../utils/logger';
+import { formatDayTime } from '../../../../../shared/formatting/format';
 
 interface Props {
   open: boolean;
@@ -254,9 +255,7 @@ export function BrandingDialog({ open, onOpenChange, inline = false }: Props) {
           </div>
 
           {updatedAt && (
-            <p className="text-xs text-muted-foreground">
-              Last updated {new Date(updatedAt).toLocaleString()}
-            </p>
+            <p className="text-xs text-muted-foreground">Last updated {formatDayTime(updatedAt)}</p>
           )}
 
           <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2 pt-2 border-t border-border">

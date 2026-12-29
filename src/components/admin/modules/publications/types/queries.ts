@@ -32,6 +32,9 @@ export interface ArticleFilters {
   /** Filter by date range */
   date_from?: string;
   date_to?: string;
+
+  /** Leave the articles' texts out: a list of cards does not show them */
+  view?: 'cards';
 }
 
 /**

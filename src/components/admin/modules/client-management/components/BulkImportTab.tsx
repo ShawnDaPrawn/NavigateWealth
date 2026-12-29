@@ -32,6 +32,7 @@ import {
   type ImportResult,
   type ParsedRow,
 } from './clientImportFile';
+import { formatNumber } from '../../../../../shared/formatting/format';
 
 /** Clients in one request. One client takes about a second, and a long request is cut off. */
 const CLIENTS_PER_REQUEST = 25;
@@ -373,7 +374,7 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
               </p>
             ) : (
               <p className="mt-1 text-sm text-nw-text-3">
-                Up to {MAX_BULK_IMPORT_ROWS.toLocaleString()} clients per upload, .xlsx files only.
+                Up to {formatNumber(MAX_BULK_IMPORT_ROWS)} clients per upload, .xlsx files only.
               </p>
             )}
             <Button size="sm" className="mt-4" onClick={() => fileInputRef.current?.click()}>

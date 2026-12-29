@@ -206,7 +206,8 @@ export function TreasuryManagerPanel() {
                       {txn.description || txn.flowType || 'Transaction'}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {new Date(txn.created * 1000).toLocaleString()} · {statusLabel(txn.status)}
+                      {new Date(txn.created * 1000).toLocaleString('en-ZA')} ·{' '}
+                      {statusLabel(txn.status)}
                     </p>
                   </div>
                   <span

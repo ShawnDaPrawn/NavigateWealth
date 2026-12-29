@@ -23,6 +23,7 @@ import { describeOverrides } from '../adviserChanges';
 import type { InvestmentINASession, GoalCalculationResult } from '../types';
 import { InvestmentINACalculationService } from '../services/investmentINACalculationService';
 import { INAAffordabilityPanel, INAAssumptionsList, INAGoalWarnings } from './INAResultsDetails';
+import { formatDay } from '../../../../../shared/formatting/format';
 
 interface InvestmentINAResultsViewProps {
   session: InvestmentINASession;
@@ -78,7 +79,7 @@ export function InvestmentINAResultsView({
           <h2 className="text-2xl">Investment Goals Results</h2>
           <p className="text-muted-foreground">
             Version {session.version} • {session.status === 'published' ? 'Published' : 'Draft'} •{' '}
-            {new Date(session.createdAt).toLocaleDateString()}
+            {formatDay(session.createdAt)}
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">

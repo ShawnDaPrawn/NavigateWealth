@@ -30,6 +30,7 @@ import { useUpdatePersonnel, useUploadPersonnelDocument } from '../../hooks';
 import { useCurrentUserPermissions } from '../../hooks/usePermissions';
 import { personnelApi, type ComplianceDocumentType } from '../../api';
 import { openDocument } from '../../../../../../utils/platform/openDocument';
+import { formatDay } from '../../../../../../shared/formatting/format';
 
 interface TabComplianceProps {
   selectedPersonnel: Personnel;
@@ -187,7 +188,7 @@ export function TabCompliance({ selectedPersonnel }: TabComplianceProps) {
                     <span className="text-sm font-medium">{doc.name}</span>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span>{new Date(doc.uploadedAt).toLocaleDateString()}</span>
+                    <span>{formatDay(doc.uploadedAt)}</span>
                     <Button
                       variant="ghost"
                       size="icon"

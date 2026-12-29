@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../../../../ui/card
 import { Badge } from '../../../../../ui/badge';
 import { RoADraft } from '../DraftRoAInterface';
 import { Plus, Clock, FileText, User, Calendar, Lock, Trash2 } from 'lucide-react';
+import { formatDay } from '../../../../../../shared/formatting/format';
 
 interface RoAStepStartProps {
   onCreateNew: () => void;
@@ -64,7 +65,7 @@ export function RoAStepStart({
     if (diffInDays === 0) return 'Today';
     if (diffInDays === 1) return 'Yesterday';
     if (diffInDays < 7) return `${diffInDays} days ago`;
-    return d.toLocaleDateString();
+    return formatDay(d);
   };
 
   return (

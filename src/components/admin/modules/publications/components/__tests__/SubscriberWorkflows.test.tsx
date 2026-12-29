@@ -354,4 +354,8 @@ it('accepts exactly 500 data rows and rejects oversized inputs without partial i
   expect(rows[499]).toEqual({ email: 'test499@example.test', firstName: 'Lee', surname: '' });
   expect(await parse(csv(data + '\nmore@example.test,Lee'))).toEqual([]);
   expect(await parse(new File([new Uint8Array(1024 * 1024 + 1)], 'large.xlsx'))).toEqual([]);
+  // Google Sheets saves a CSV without the mark that says how its letters are written.
+  expect(await parse(csv('Email,First Name,Surname\na@example.test,André,Éloff'))).toEqual([
+    { email: 'a@example.test', firstName: 'André', surname: 'Éloff' },
+  ]);
 });

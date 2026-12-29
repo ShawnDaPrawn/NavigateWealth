@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../ui/card';
@@ -44,6 +44,7 @@ import type {
 } from '../types';
 import { Skeleton } from '../../../../ui/skeleton';
 import { ErrorState } from '../../../layout/page';
+import { formatNumber } from '../../../../../shared/formatting/format';
 
 const EMAIL_ENGAGEMENT_CHANGED_EVENT = 'publications:email-engagement-changed';
 
@@ -197,12 +198,15 @@ export function ArticleEmailEngagementPanel() {
   const [detailError, setDetailError] = useState<string | null>(null);
   const [retryingArticleId, setRetryingArticleId] = useState<string | null>(null);
 
+  // An answer counts only for what is shown now: the list with or without
+  // deleted articles, and the article opened last.
+  const wanted = useRef({ includeDeleted, articleId: '' });
+  wanted.current.includeDeleted = includeDeleted;
+
   const loadSummary = useCallback(
     async (options?: { silent?: boolean }) => {
       const silent = options?.silent === true;
-      if (!silent) {
-        setIsLoading(true);
-      }
+      if (!silent) setIsLoading(true);
       setError(null);
 
       try {
@@ -211,9 +215,8 @@ export function ArticleEmailEngagementPanel() {
           PublicationsAPI.Articles.getNotificationProcessorStatus(),
         ]);
 
-        if (summaryResult.status === 'rejected') {
-          throw summaryResult.reason;
-        }
+        if (wanted.current.includeDeleted !== includeDeleted) return;
+        if (summaryResult.status === 'rejected') throw summaryResult.reason;
 
         setSummaries(summaryResult.value.map(normalizeSummary));
         if (processorResult.status === 'fulfilled') {
@@ -222,9 +225,7 @@ export function ArticleEmailEngagementPanel() {
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load article email engagement');
       } finally {
-        if (!silent) {
-          setIsLoading(false);
-        }
+        if (!silent && wanted.current.includeDeleted === includeDeleted) setIsLoading(false);
       }
     },
     [includeDeleted],
@@ -246,6 +247,8 @@ export function ArticleEmailEngagementPanel() {
   }, [loadSummary]);
 
   const openDetail = useCallback(async (articleId: string) => {
+    const isWanted = () => wanted.current.articleId === articleId;
+    wanted.current.articleId = articleId;
     setSelectedArticleId(articleId);
     setIsDetailLoading(true);
     setDetail(null);
@@ -253,12 +256,12 @@ export function ArticleEmailEngagementPanel() {
     setDetailError(null);
     try {
       const result = await PublicationsAPI.Articles.getArticleEmailEngagement(articleId);
-      setDetail(normalizeDetail(result));
+      if (isWanted()) setDetail(normalizeDetail(result));
     } catch (err) {
-      setDetail(null);
+      if (!isWanted()) return;
       setDetailError(err instanceof Error ? err.message : 'Failed to load recipient activity');
     } finally {
-      setIsDetailLoading(false);
+      if (isWanted()) setIsDetailLoading(false);
     }
   }, []);
 
@@ -372,35 +375,35 @@ export function ArticleEmailEngagementPanel() {
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 [&>*:last-child:nth-child(odd)]:col-span-2 xl:[&>*:last-child:nth-child(odd)]:col-span-1">
           <MetricCard
             label="Emails Sent"
-            value={totals.sent.toLocaleString()}
+            value={formatNumber(totals.sent)}
             icon={Mail}
             accent="blue"
             sub={`${summaries.length} tracked article campaign(s)`}
           />
           <MetricCard
             label="Unique Opens"
-            value={totals.opened.toLocaleString()}
+            value={formatNumber(totals.opened)}
             icon={MailOpen}
             accent="purple"
             sub={formatRate(totals.openRate)}
           />
           <MetricCard
             label="Read Completions"
-            value={totals.read.toLocaleString()}
+            value={formatNumber(totals.read)}
             icon={BookOpenCheck}
             accent="green"
             sub={formatRate(totals.readRate)}
           />
           <MetricCard
             label="Pending Delivery"
-            value={totals.pending.toLocaleString()}
+            value={formatNumber(totals.pending)}
             icon={AlertCircle}
             accent="amber"
             sub="Recipients not yet confirmed as sent"
           />
           <MetricCard
             label="Delivery Failures"
-            value={totals.failed.toLocaleString()}
+            value={formatNumber(totals.failed)}
             icon={Activity}
             accent="amber"
             sub="Recipients that still need recovery"
@@ -435,14 +438,14 @@ export function ArticleEmailEngagementPanel() {
               />
               <MetricCard
                 label="Active Jobs"
-                value={(processorState?.activeJobCount ?? 0).toLocaleString()}
+                value={formatNumber(processorState?.activeJobCount ?? 0)}
                 icon={RefreshCw}
                 accent="blue"
                 sub={`${processorState?.queuedJobCount ?? 0} queued / ${processorState?.processingJobCount ?? 0} processing`}
               />
               <MetricCard
                 label="Stuck Jobs"
-                value={(processorState?.stuckJobCount ?? 0).toLocaleString()}
+                value={formatNumber(processorState?.stuckJobCount ?? 0)}
                 icon={AlertTriangle}
                 accent={processorState?.stuckJobCount ? 'amber' : 'green'}
                 sub={
@@ -606,16 +609,14 @@ export function ArticleEmailEngagementPanel() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        {(
+                        {formatNumber(
                           summary.intendedRecipientCount ??
-                          summary.sent + summary.publishUndelivered + summary.publishFailed
-                        ).toLocaleString()}
+                            summary.sent + summary.publishUndelivered + summary.publishFailed,
+                        )}
                       </TableCell>
-                      <TableCell>{summary.sent.toLocaleString()}</TableCell>
-                      <TableCell>{summary.pending.toLocaleString()}</TableCell>
-                      <TableCell>{summary.failed.toLocaleString()}</TableCell>
-                      <TableCell>{summary.opened.toLocaleString()}</TableCell>
-                      <TableCell>{summary.read.toLocaleString()}</TableCell>
+                      {(['sent', 'pending', 'failed', 'opened', 'read'] as const).map((key) => (
+                        <TableCell key={key}>{formatNumber(summary[key])}</TableCell>
+                      ))}
                       <TableCell>{formatRate(summary.openRate)}</TableCell>
                       <TableCell>{formatRate(summary.readRate)}</TableCell>
                       <TableCell>

@@ -11,7 +11,7 @@ import { Badge } from '../../../../ui/badge';
 import { Separator } from '../../../../ui/separator';
 import { Shield, HeartPulse, Briefcase } from 'lucide-react';
 import { formatCurrency } from '../utils';
-import { formatDate } from '../../../../../shared/formatting/format';
+import { formatDate, formatDayTime } from '../../../../../shared/formatting/format';
 import type { PublishedFNA } from '../types';
 
 interface RiskPlanningFNAResultsViewProps {
@@ -108,7 +108,7 @@ export function RiskPlanningFNAResultsView({ fna }: RiskPlanningFNAResultsViewPr
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Overridden by {need.advisorOverride!.overriddenBy} on{' '}
-                  {new Date(need.advisorOverride!.overriddenAt).toLocaleString()}
+                  {formatDayTime(need.advisorOverride!.overriddenAt)}
                 </p>
               </div>
             </div>
@@ -270,12 +270,12 @@ export function RiskPlanningFNAResultsView({ fna }: RiskPlanningFNAResultsViewPr
       {/* Metadata */}
       <div className="text-xs text-muted-foreground space-y-1">
         <p>FNA ID: {fna.id}</p>
-        <p>Created: {new Date(fna.createdAt).toLocaleString()}</p>
-        <p>Last Updated: {new Date(fna.updatedAt).toLocaleString()}</p>
+        <p>Created: {formatDayTime(fna.createdAt)}</p>
+        <p>Last Updated: {formatDayTime(fna.updatedAt)}</p>
         <p>Version: {fna.version}</p>
         {fna.calculations?.metadata && (
           <div className="contents">
-            <p>Calculated: {new Date(fna.calculations.metadata.calculatedAt).toLocaleString()}</p>
+            <p>Calculated: {formatDayTime(fna.calculations.metadata.calculatedAt)}</p>
             <p>System Version: {fna.calculations.metadata.systemVersion}</p>
             <p>Calculated By: {fna.calculations.metadata.calculatedBy}</p>
           </div>

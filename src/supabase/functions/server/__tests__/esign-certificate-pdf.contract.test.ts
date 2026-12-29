@@ -24,13 +24,13 @@ import { readPdfPages } from '../../../../test/pdfText.ts';
 import { renderCertificatePdf } from '../esign-certificate-pdf.ts';
 import {
   auditActor,
-  describeAction,
   describeDevice,
   fmtDateTime,
   fmtDuration,
   fmtTime,
   maskPhone,
 } from '../esign-certificate-format.ts';
+import { describeAction } from '../../../../shared/esign/eventWords.ts';
 import type { CertificateData, CertificateSigner } from '../esign-certificate-pdf.ts';
 
 const signer = (over: Partial<CertificateSigner> = {}): CertificateSigner => ({

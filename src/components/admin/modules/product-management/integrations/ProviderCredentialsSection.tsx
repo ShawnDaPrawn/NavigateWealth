@@ -18,6 +18,7 @@ import { AlertCircle, CheckCircle2, KeyRound, Loader2 } from 'lucide-react';
 import { cn } from '../../../../ui/utils';
 import type { PortalCredentialStatus, PortalProviderFlow } from '../types';
 import { SetupStepIndicator } from './SetupStepIndicator';
+import { formatDayTime } from '../../../../../shared/formatting/format';
 
 interface ProviderCredentialsSectionProps {
   setupSteps: { complete: boolean }[];
@@ -111,7 +112,7 @@ export function ProviderCredentialsSection({
               </div>
               <p className="mt-1 text-xs">
                 {credentialsSaved
-                  ? `Stored in Supabase${credentialStatus?.updatedAt ? ` on ${new Date(credentialStatus.updatedAt).toLocaleString()}` : ''}. For security, the saved password is never shown again in the browser.`
+                  ? `Stored in Supabase${credentialStatus?.updatedAt ? ` on ${formatDayTime(credentialStatus.updatedAt)}` : ''}. For security, the saved password is never shown again in the browser.`
                   : 'Enter both the username and password once, then click Save Credentials before creating a portal job.'}
               </p>
             </div>

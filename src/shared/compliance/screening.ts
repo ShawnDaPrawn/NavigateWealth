@@ -10,6 +10,7 @@
  *
  * Pure functions, no I/O. Imported by the SPA and by the Deno edge function.
  */
+import { csvDelimiter, csvRows } from '../formatting/csv.ts';
 
 export type ListType = 'sanctions' | 'pep' | 'internal' | 'other';
 export const LIST_TYPE_LABELS: Record<ListType, string> = {
@@ -283,49 +284,6 @@ export const LIST_UPLOAD_PART_ENTRIES = 500;
 export const MAX_LIST_ENTRIES = 500_000;
 
 const NO_NAMES = 'No names were found. Use the UN consolidated XML, or a CSV with a “Name” column.';
-
-/** Split CSV text into rows of cells, honouring quotes and embedded newlines. */
-export function parseCsv(text: string): string[][] {
-  return [...csvRows(text, csvDelimiter(text))];
-}
-
-function csvDelimiter(text: string): ',' | ';' {
-  const first = text.split('\n', 1)[0];
-  return (first.match(/;/g) ?? []).length > (first.match(/,/g) ?? []).length ? ';' : ',';
-}
-
-function* csvRows(text: string, delimiter: string): Generator<string[]> {
-  let row: string[] = [];
-  let cell = '';
-  let quoted = false;
-  const finish = (): string[] | null => {
-    row.push(cell);
-    cell = '';
-    const done = row;
-    row = [];
-    return done.some((c) => c.trim()) ? done : null;
-  };
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (quoted) {
-      if (ch === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i += 1;
-      } else if (ch === '"') quoted = false;
-      else cell += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === delimiter) {
-      row.push(cell);
-      cell = '';
-    } else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i += 1;
-      const done = finish();
-      if (done) yield done;
-    } else cell += ch;
-  }
-  const tail = finish();
-  if (tail) yield tail;
-}
 
 const HEADER_KEYS: Array<[keyof ScreeningEntry | 'first' | 'last', RegExp]> = [
   ['name', /^(full ?names?|names?|entity ?name|primary ?name)$/],

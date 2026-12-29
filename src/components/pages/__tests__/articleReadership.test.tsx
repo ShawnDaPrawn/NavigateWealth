@@ -143,7 +143,7 @@ it('preserves metadata, sanitises the printable body and points duplicate editio
     'Tax year',
     'Featured',
     '1 view',
-    'Updated March 7, 2026',
+    'Updated 7 March 2026',
   ]) {
     expect(screen.getByText(text)).toBeTruthy();
   }

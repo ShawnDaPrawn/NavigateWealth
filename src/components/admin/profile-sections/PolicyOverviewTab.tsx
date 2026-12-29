@@ -32,7 +32,7 @@ import { fnaKeys } from '../../../utils/queryKeys';
 import { PolicyComparisonPanel } from './PolicyComparisonPanel';
 import { formatFieldValue } from './policyTables';
 import { DsButton, DsCount, ErrorState } from '../layout/page';
-import { formatDate } from '../../../shared/formatting/format';
+import { formatDate, formatDay, formatRand } from '../../../shared/formatting/format';
 
 import type { PolicyRecord, SchemaField, LinkedGoalStatus } from './PolicyTable';
 
@@ -491,7 +491,7 @@ function OverviewSection({ section, clientId, onOpen, onOpenFna, variant }: Over
                                 Target Goal
                               </span>
                               <span className="font-semibold text-blue-700">
-                                R{Number(linkedGoal.targetAmount).toLocaleString()}
+                                {formatRand(Number(linkedGoal.targetAmount))}
                               </span>
                             </div>
                           );
@@ -510,7 +510,7 @@ function OverviewSection({ section, clientId, onOpen, onOpenFna, variant }: Over
                                 Target Date
                               </span>
                               <span className="font-semibold text-blue-700">
-                                {targetDate.toLocaleDateString()}
+                                {formatDay(targetDate)}
                               </span>
                             </div>
                           );
@@ -527,7 +527,7 @@ function OverviewSection({ section, clientId, onOpen, onOpenFna, variant }: Over
                               <div className="text-[10px] text-red-400 uppercase tracking-wider font-semibold">
                                 Shortfall
                               </div>
-                              +{Math.round(linkedGoal.requiredMonthly ?? 0).toLocaleString()} /pm
+                              +{formatRand(Math.round(linkedGoal.requiredMonthly ?? 0))} /pm
                             </div>
                           ) : (
                             <div className="mt-1 text-xs font-bold text-green-700 bg-green-50 px-2 py-1 rounded border border-green-100 flex items-center gap-1">
@@ -565,7 +565,7 @@ function OverviewSection({ section, clientId, onOpen, onOpenFna, variant }: Over
                       className={`${field.type === 'currency' ? 'text-right' : ''} whitespace-nowrap px-6 py-4`}
                     >
                       {field.type === 'currency'
-                        ? `R${calculateTotal(field.id, tablePolicies).toLocaleString()}`
+                        ? formatRand(calculateTotal(field.id, tablePolicies))
                         : ''}
                     </TableCell>
                   ))}
@@ -588,9 +588,7 @@ function OverviewSection({ section, clientId, onOpen, onOpenFna, variant }: Over
                         key={field.id}
                         className={`${isCurrency ? 'text-right' : ''} whitespace-nowrap px-6 py-4`}
                       >
-                        {isCurrency && needed !== null
-                          ? `R${needed.toLocaleString()}`
-                          : needed || ''}
+                        {isCurrency && needed !== null ? formatRand(needed) : needed || ''}
                       </TableCell>
                     );
                   })}

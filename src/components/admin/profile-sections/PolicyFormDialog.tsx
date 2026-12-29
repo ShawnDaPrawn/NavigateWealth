@@ -4,7 +4,7 @@
  * and Provider Configuration for provider selection
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Button } from '../../ui/button';
 import {
   AlertCircle,
@@ -21,7 +21,6 @@ import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../utils/api';
 import { invalidateClientPolicies } from '../../../shared/api/clientPolicies';
-import { DEFAULT_SCHEMAS } from './default-schemas';
 import { calculateRetirementMaturityValue } from '../../../utils/retirementCalculations';
 import { PolicyDocumentUpload } from './PolicyDocumentUpload';
 import {
@@ -38,6 +37,7 @@ import {
 } from './policyFormModel';
 import { useClientSubCrumbs } from '../layout/page';
 import { renderPolicyFieldInput } from './policyFieldInputs';
+import { usePolicyFormOptions } from './usePolicyFormOptions';
 
 const RETIRED_PARENT_IDS = ['retirement_planning', 'investments', 'employee_benefits'];
 
@@ -70,11 +70,8 @@ export function PolicyFormDialog({
 }: PolicyFormDialogProps) {
   const queryClient = useQueryClient();
   const [step, setStep] = useState<'subcategory' | 'provider' | 'details'>('provider');
-  const [providers, setProviders] = useState<Provider[]>([]);
   const [selectedProvider, setSelectedProvider] = useState<Provider | null>(null);
-  const [tableStructure, setTableStructure] = useState<ProductField[]>([]);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
-  const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   /** True after any field edit while editing — drives "Recalculate & update" footer label when maturity projection applies. */
@@ -83,6 +80,11 @@ export function PolicyFormDialog({
   // Resolve initial category ID from the subtab
   const initialCategoryId = SUBTAB_TO_CATEGORY[categorySubtabId];
   const [activeCategoryId, setActiveCategoryId] = useState(initialCategoryId);
+  // A product has to be chosen before there is anything to offer.
+  const { providers, tableStructure, isLoading } = usePolicyFormOptions(
+    activeCategoryId,
+    isOpen && step !== 'subcategory',
+  );
 
   // Initialize flow when dialog opens
   useEffect(() => {
@@ -127,110 +129,6 @@ export function PolicyFormDialog({
       }
     }
   }, [isOpen, initialCategoryId, editingPolicy]);
-
-  const loadProviders = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const data = await api.get<{
-        providers?: Array<{
-          id: string;
-          name: string;
-          description?: string;
-          category_ids?: string[];
-          categoryIds?: string[];
-          logo_url?: string;
-          logoUrl?: string;
-        }>;
-      }>('/product-management/providers');
-
-      // Map server response (snake_case) to component interface (camelCase)
-      // Belt-and-suspenders: accept both legacy camelCase and canonical snake_case
-      // fields, since KV data may predate the naming convention migration
-      const allProviders = (data.providers || []).map((p) => ({
-        id: p.id,
-        name: p.name,
-        description: p.description || '',
-        categoryIds: p.category_ids || p.categoryIds || [],
-        logoUrl: p.logo_url || p.logoUrl,
-      }));
-
-      // Filter providers that support this category
-      // For employee-benefit subcategories, we also accept providers linked to the general
-      // Employee Benefits category. Retirement and Investments have no such fallback: each is
-      // only a heading, and providers carry its subcategories directly.
-      const filteredProviders = allProviders.filter((p: Provider) => {
-        if (p.categoryIds.includes(activeCategoryId)) return true;
-
-        // Fallback: If looking for sub-category, accept parent category providers
-        if (
-          (activeCategoryId === 'employee_benefits_risk' ||
-            activeCategoryId === 'employee_benefits_retirement') &&
-          p.categoryIds.includes('employee_benefits')
-        ) {
-          return true;
-        }
-
-        return false;
-      });
-      setProviders(filteredProviders);
-    } catch (err) {
-      console.error('Error loading providers:', err);
-      toast.error('Failed to load providers');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [activeCategoryId]);
-
-  const loadTableStructure = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const raw = await api.get<unknown>(`/integrations/schemas?categoryId=${activeCategoryId}`);
-      // Handle both formats: direct fields array or wrapped in object
-      if (
-        raw &&
-        typeof raw === 'object' &&
-        !Array.isArray(raw) &&
-        (raw as { fields?: ProductField[] }).fields
-      ) {
-        setTableStructure((raw as { fields: ProductField[] }).fields);
-      } else if (Array.isArray(raw)) {
-        setTableStructure(raw as ProductField[]);
-      } else {
-        setTableStructure([]);
-      }
-    } catch (err) {
-      console.warn('Error loading table structure, using fallback:', err);
-      // Fallback to default schema
-      const defaultSchema = DEFAULT_SCHEMAS[activeCategoryId];
-      if (defaultSchema && defaultSchema.fields) {
-        setTableStructure(defaultSchema.fields);
-      } else {
-        setTableStructure([]);
-        // Don't show error for new subcategories that might not have defaults yet
-        if (
-          activeCategoryId !== 'retirement_pre' &&
-          activeCategoryId !== 'retirement_post' &&
-          activeCategoryId !== 'retirement_post_fixed' &&
-          activeCategoryId !== 'investments_voluntary' &&
-          activeCategoryId !== 'investments_guaranteed' &&
-          activeCategoryId !== 'employee_benefits_risk' &&
-          activeCategoryId !== 'employee_benefits_retirement'
-        ) {
-          toast.error('Failed to load product structure');
-        }
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  }, [activeCategoryId]);
-
-  // Load providers and structure whenever activeCategoryId changes (and we are past subcategory step)
-  useEffect(() => {
-    if (isOpen && activeCategoryId && step !== 'subcategory') {
-      loadProviders();
-      loadTableStructure();
-    }
-  }, [isOpen, activeCategoryId, step, loadProviders, loadTableStructure]);
 
   useEffect(() => {
     if (!isOpen || !editingPolicy || tableStructure.length === 0 || hasUnsavedEdits) return;

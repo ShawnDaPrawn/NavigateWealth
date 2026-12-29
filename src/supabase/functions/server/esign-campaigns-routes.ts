@@ -30,9 +30,9 @@ import {
   listCampaigns,
   cancelCampaign,
   recordCampaignRowResult,
-  parseCsv,
   mapCsvToRows,
 } from './esign-campaign-service.ts';
+import { parseCsv } from '../../../shared/formatting/csv.ts';
 import {
   createPacket,
   getPacket,
@@ -85,8 +85,8 @@ campaignsRoutes.post(
       let rows: Awaited<ReturnType<typeof mapCsvToRows>>['rows'] = [];
       let warnings: string[] = [];
       if (typeof csvText === 'string' && csvText.trim().length > 0) {
-        const parsed = parseCsv(csvText);
-        const mapped = mapCsvToRows(parsed.headers, parsed.rows, template);
+        const [headers = [], ...lines] = parseCsv(csvText);
+        const mapped = mapCsvToRows(headers, lines, template);
         rows = mapped.rows;
         warnings = mapped.warnings;
       } else if (Array.isArray(rawRows)) {

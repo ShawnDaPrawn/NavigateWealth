@@ -742,7 +742,7 @@ export function ClientManagementModule() {
                     </Button>
                   )}
                   <span className="ml-auto text-sm text-nw-text-3">
-                    {filteredSortedClients.length.toLocaleString()}{' '}
+                    {filteredSortedClients.length.toLocaleString('en-US')}{' '}
                     {filteredSortedClients.length === 1 ? 'client' : 'clients'} · A–Z by first name
                   </span>
                 </div>
@@ -752,7 +752,6 @@ export function ClientManagementModule() {
                   onRowClick={handleRowClick as unknown as (row: Record<string, unknown>) => void}
                   loading={loading}
                   searchable={false}
-                  exportable={false}
                   bordered={false}
                   pageSize={25}
                   getRowKey={(row) => row.id as React.Key}

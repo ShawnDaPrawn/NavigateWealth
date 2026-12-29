@@ -218,52 +218,6 @@ export async function cancelCampaign(
   return { campaign };
 }
 
-// ---------------------------------------------------------------------------
-// CSV parsing (stand-alone — no third-party dep)
-// ---------------------------------------------------------------------------
-
-/**
- * Tiny RFC-4180 CSV parser. Supports quoted fields, escaped quotes,
- * CRLF/LF line endings, and a mandatory header row. Does NOT handle
- * multi-line quoted cells (rare in real-world recipient lists).
- */
-export function parseCsv(text: string): { headers: string[]; rows: string[][] } {
-  const lines = text
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .filter((l) => l.trim().length > 0);
-  if (lines.length === 0) return { headers: [], rows: [] };
-  const splitLine = (line: string): string[] => {
-    const out: string[] = [];
-    let cur = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (inQuotes) {
-        if (ch === '"' && line[i + 1] === '"') {
-          cur += '"';
-          i++;
-        } else if (ch === '"') {
-          inQuotes = false;
-        } else {
-          cur += ch;
-        }
-      } else {
-        if (ch === '"') inQuotes = true;
-        else if (ch === ',') {
-          out.push(cur);
-          cur = '';
-        } else cur += ch;
-      }
-    }
-    out.push(cur);
-    return out.map((s) => s.trim());
-  };
-  const headers = splitLine(lines[0]).map((h) => h.trim().toLowerCase());
-  const rows = lines.slice(1).map(splitLine);
-  return { headers, rows };
-}
-
 /**
  * Map a parsed CSV into per-row signer arrays for a given template.
  * Recognised column shapes (case-insensitive):
@@ -278,13 +232,14 @@ export function mapCsvToRows(
   template: { recipients: Array<{ name: string; email: string; role?: string; order: number }> },
 ): { rows: CampaignRowInput[]; warnings: string[] } {
   const warnings: string[] = [];
+  const columns = headers.map((header) => header.trim().toLowerCase());
   const recipientCount = template.recipients.length;
   const out: CampaignRowInput[] = [];
 
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r];
     const cell = (key: string): string | undefined => {
-      const idx = headers.indexOf(key.toLowerCase());
+      const idx = columns.indexOf(key.toLowerCase());
       if (idx < 0) return undefined;
       return row[idx]?.trim();
     };

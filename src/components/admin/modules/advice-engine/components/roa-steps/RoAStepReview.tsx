@@ -35,6 +35,7 @@ import {
   isConversationModule,
 } from './roaReviewRender';
 import { ModuleNarrativesEditor } from './ModuleNarrativesEditor';
+import { formatDay, formatDayTime } from '../../../../../../shared/formatting/format';
 
 interface RoAStepReviewProps {
   draft: RoADraft | null;
@@ -268,9 +269,7 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Generated</p>
-              <p className="text-sm font-medium">
-                {new Date(compilation.generatedAt).toLocaleString()}
-              </p>
+              <p className="text-sm font-medium">{formatDayTime(compilation.generatedAt)}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Status</p>
@@ -375,7 +374,7 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
             </div>
             <div>
               <Label className="font-medium">Date:</Label>
-              <p className="text-sm">{new Date().toLocaleDateString()}</p>
+              <p className="text-sm">{formatDay(new Date())}</p>
               <p className="text-xs text-muted-foreground">Version {draft.version}</p>
             </div>
             <div>
@@ -409,7 +408,7 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
                   <h1 className="text-2xl font-bold">RECORD OF ADVICE</h1>
                   <p className="text-lg">{clientName}</p>
                   <p className="text-sm text-muted-foreground">
-                    Prepared by Navigate Wealth | {new Date().toLocaleDateString()}
+                    Prepared by Navigate Wealth | {formatDay(new Date())}
                   </p>
                 </div>
 

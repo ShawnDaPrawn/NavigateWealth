@@ -7,7 +7,7 @@
  * fetch article (404)".
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 vi.mock('../../../../utils/supabase/info', () => ({
   publicAnonKey: 'test-anon-key',
@@ -41,6 +41,48 @@ describe('useArticleBySlug', () => {
     expect(result.current.article).toBeNull();
     expect(result.current.isLoading).toBe(false);
     expect(errorLog).not.toHaveBeenCalled();
+  });
+
+  it('shows the article of the present address when the one before answers last', async () => {
+    const first = Promise.withResolvers<Response>();
+    const views = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/increment-views')) views(url);
+        return url.endsWith('/slug/first')
+          ? first.promise
+          : Response.json({ data: { id: '2', title: 'Second' } });
+      }),
+    );
+    const { result, rerender } = renderHook(({ slug }) => useArticleBySlug(slug), {
+      initialProps: { slug: 'first' },
+    });
+    rerender({ slug: 'second' });
+    await waitFor(() => expect(result.current.article?.title).toBe('Second'));
+    await act(async () => first.resolve(Response.json({ data: { id: '1', title: 'First' } })));
+    expect(result.current.article?.title).toBe('Second');
+    expect(result.current.isLoading).toBe(false);
+    // Nobody saw the first one, so it is not counted as read.
+    expect(views).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not go on showing the article before when the next one cannot be loaded', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.endsWith('/slug/gone')
+          ? new Response('{}', { status: 404 })
+          : Response.json({ data: { id: '1', title: 'First' } }),
+      ),
+    );
+    const { result, rerender } = renderHook(({ slug }) => useArticleBySlug(slug), {
+      initialProps: { slug: 'first' },
+    });
+    await waitFor(() => expect(result.current.article?.title).toBe('First'));
+    rerender({ slug: 'gone' });
+    await waitFor(() => expect(result.current.error).toBe('Failed to fetch article (404)'));
+    expect(result.current.article).toBeNull();
   });
 
   it('still logs a server failure', async () => {

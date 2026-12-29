@@ -1,6 +1,7 @@
 /** Reads a platform's fund list from an Excel or CSV file, in the browser. */
 import type { WorkSheet } from 'xlsx';
 
+import { spreadsheetSource } from '@/shared/formatting/csv';
 import { readPlatformList, type PlatformList } from '@/shared/funds/platforms';
 
 export const PLATFORM_FILE_TYPES = '.xlsx,.xls,.csv';
@@ -36,7 +37,8 @@ export async function readPlatformFile(file: File): Promise<PlatformList> {
   const XLSX = await import('xlsx');
   let sheets: WorkSheet[];
   try {
-    const book = XLSX.read(await file.arrayBuffer(), { type: 'array', sheetRows: ROWS_MAX });
+    const { data, type } = spreadsheetSource(new Uint8Array(await file.arrayBuffer()));
+    const book = XLSX.read(data, { type, sheetRows: ROWS_MAX });
     sheets = book.SheetNames.map((name) => book.Sheets[name]);
   } catch {
     throw new Error('The file could not be opened. Use an Excel or CSV file.');

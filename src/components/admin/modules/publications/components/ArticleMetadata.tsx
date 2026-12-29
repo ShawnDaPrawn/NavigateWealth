@@ -6,6 +6,7 @@
 
 import { Calendar, Clock, User, Eye } from 'lucide-react';
 import { formatDate, formatDateTime, getRelativeTime } from '../utils';
+import { formatNumber } from '../../../../../shared/formatting/format';
 
 interface ArticleMetadataProps {
   author?: string;
@@ -50,7 +51,7 @@ export function ArticleMetadata({
       {viewCount !== undefined && viewCount > 0 && (
         <div className="flex items-center gap-1.5">
           <Eye className="w-4 h-4" />
-          <span>{viewCount.toLocaleString()} views</span>
+          <span>{formatNumber(viewCount)} views</span>
         </div>
       )}
     </div>

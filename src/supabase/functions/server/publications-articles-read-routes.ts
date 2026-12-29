@@ -19,6 +19,10 @@
  * auth-checked (above), it gets the public view even from an admin. The admin
  * publications module lists without a status filter, so it is identified and
  * still gets full records.
+ *
+ * `GET /articles?view=cards` LEAVES THE TEXTS OUT. The public library, the
+ * featured and the related lists show titles and pictures, and the texts made
+ * the answer ten times as large. Whoever needs them asks without it.
  */
 import { Hono } from 'npm:hono';
 import type { Context } from 'npm:hono';
@@ -37,6 +41,7 @@ import {
   type Article,
   type ArticleCategory,
   type ArticleType,
+  toArticleCard,
   toPublicArticle,
 } from './publications-route-helpers.ts';
 
@@ -79,6 +84,7 @@ articlesReadRoutes.get('/articles', async (c) => {
     const is_featured = c.req.query('is_featured');
     const page = parseInt(c.req.query('page') || '1');
     const limit = parseInt(c.req.query('limit') || '1000');
+    const asCards = c.req.query('view') === 'cards';
 
     // Keep the three independent reads parallel. Waiting for the list before
     // fetching labels adds a round trip on every public page.
@@ -135,7 +141,11 @@ articlesReadRoutes.get('/articles', async (c) => {
 
     return c.json({
       success: true,
-      data: isAdmin ? paginatedArticles : paginatedArticles.map(toPublicArticle),
+      data: asCards
+        ? paginatedArticles.map(toArticleCard)
+        : isAdmin
+          ? paginatedArticles
+          : paginatedArticles.map(toPublicArticle),
       pagination: {
         page,
         limit,

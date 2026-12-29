@@ -8,6 +8,7 @@
 import { format } from 'date-fns';
 import type { DsTone } from '../../../layout/page';
 import type { AdminAuditEntry, AuditActionCategory, AuditActorType, AuditSeverity } from '../types';
+import { toCsv } from '../../../../../shared/formatting/csv';
 
 // ── Categories and severities ───────────────────────────────────────────────
 
@@ -238,17 +239,6 @@ function metadataValue(value: unknown): string {
 
 // ── Export ──────────────────────────────────────────────────────────────────
 
-/**
- * One CSV cell. Always quoted. A value a spreadsheet would run as a formula
- * (it starts with =, +, - or @) is prefixed with an apostrophe, because
- * summaries carry text people typed, such as an article's title.
- */
-function csvCell(value: string | undefined): string {
-  const text = value ?? '';
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return `"${safe.replace(/"/g, '""')}"`;
-}
-
 const CSV_HEADERS = [
   'Date',
   'Time',
@@ -266,23 +256,19 @@ const CSV_HEADERS = [
 
 /** The audit entries as CSV, newest first (as shown). */
 export function auditEntriesToCsv(entries: AdminAuditEntry[]): string {
-  const rows = entries.map((entry) =>
-    [
-      formatAuditDate(entry.timestamp),
-      formatOr(entry.timestamp, 'HH:mm:ss', ''),
-      entry.timestamp,
-      actorLabel(entry),
-      roleLabel(entry.actorRole),
-      categoryLabel(entry.category),
-      SEVERITY_LABEL[entry.severity] ?? entry.severity,
-      entry.summary,
-      entry.action,
-      entry.entityType,
-      entry.entityId,
-      entry.requestId,
-    ]
-      .map(csvCell)
-      .join(','),
-  );
-  return [CSV_HEADERS.map(csvCell).join(','), ...rows].join('\n');
+  const rows = entries.map((entry) => [
+    formatAuditDate(entry.timestamp),
+    formatOr(entry.timestamp, 'HH:mm:ss', ''),
+    entry.timestamp,
+    actorLabel(entry),
+    roleLabel(entry.actorRole),
+    categoryLabel(entry.category),
+    SEVERITY_LABEL[entry.severity] ?? entry.severity,
+    entry.summary,
+    entry.action,
+    entry.entityType,
+    entry.entityId,
+    entry.requestId,
+  ]);
+  return toCsv([CSV_HEADERS, ...rows]);
 }

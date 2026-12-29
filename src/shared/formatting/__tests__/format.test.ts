@@ -1,3 +1,6 @@
+// @vitest-environment node
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   formatNumber,
@@ -7,7 +10,10 @@ import {
   formatDate,
   formatTime,
   formatDateTime,
+  formatDay,
+  formatDayTime,
   formatFileSize,
+  formatRand,
 } from '../format';
 
 describe('formatNumber', () => {
@@ -92,4 +98,46 @@ describe('formatFileSize', () => {
     expect(formatFileSize(2.34 * 1024 * 1024)).toBe('2.34 MB');
     expect(formatFileSize(3 * 1024 * 1024 * 1024)).toBe('3 GB');
   });
+});
+
+describe('formatRand', () => {
+  it('writes an amount with its cents only when it has any', () => {
+    expect(formatRand(1250000)).toBe('R1,250,000');
+    expect(formatRand(1250000.5)).toBe('R1,250,000.50');
+    expect(formatRand(-55000)).toBe('-R55,000');
+  });
+
+  it('leaves out the tail of a sum of fractions', () => {
+    expect(formatRand(1000.1 + 2000.2)).toBe('R3,000.30');
+  });
+});
+
+describe('formatDay and formatDayTime', () => {
+  it('write the day first, and a dash for what is no date', () => {
+    expect(formatDay(new Date(2026, 10, 2))).toBe('02 Nov 2026');
+    expect(formatDayTime(new Date(2026, 10, 2, 14, 5))).toBe('02 Nov 2026, 14:05');
+    expect(formatDay('not a date')).toBe('—');
+    expect(formatDayTime('')).toBe('—');
+  });
+});
+
+/**
+ * WHY THIS EXISTS: without a locale a date or a number follows the language of the
+ * reader's browser. Many computers here run in American English, and there 2 November
+ * stood as "11/2/2026" on records of advice, policies and signed forms: 11 February to
+ * everybody else.
+ * WHEN THIS FAILS: use `formatDay`, `formatDayTime`, `formatTime`, `formatNumber` or
+ * `formatRand` from this folder, or name the locale: 'en-ZA' for a day or a time,
+ * 'en-US' for a number.
+ */
+it('no date or number follows the language of the browser', () => {
+  const byBrowser = /\.toLocale(?:Date|Time)?String\(\s*(?:\)|\[\]|undefined\b)/;
+  const found = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'src'], {
+    encoding: 'utf8',
+    maxBuffer: 1024 * 1024 * 64,
+  })
+    .split('\n')
+    .filter((file) => /\.tsx?$/.test(file) && !file.includes('__tests__') && existsSync(file))
+    .filter((file) => byBrowser.test(readFileSync(file, 'utf8')));
+  expect(found).toEqual([]);
 });

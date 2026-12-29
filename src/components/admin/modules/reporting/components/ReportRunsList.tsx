@@ -17,6 +17,7 @@ import {
 import { toast } from 'sonner';
 import { ReportRun, Report, ReportCategory } from '../types';
 import { redownloadReport } from '../utils';
+import { formatDayTime } from '../../../../../shared/formatting/format';
 
 /**
  * Maps report category to an icon component for run list entries.
@@ -74,7 +75,7 @@ export function ReportRunsList({ runs, reports }: ReportRunsListProps) {
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-sm">{report?.name || 'Unknown Report'}</div>
                   <div className="text-xs text-muted-foreground">
-                    Started: {new Date(run.startedAt).toLocaleString()}
+                    Started: {formatDayTime(run.startedAt)}
                   </div>
                   {run.outputFile && run.status === 'Completed' && (
                     <div className="text-xs text-muted-foreground mt-0.5">

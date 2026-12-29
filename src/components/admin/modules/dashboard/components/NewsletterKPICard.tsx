@@ -16,6 +16,7 @@ import { CAMPAIGN_STATUS_CONFIG, useStudioDashboard } from '../../newsletter';
 import { CardError } from './CardError';
 import { api } from '../../../../../utils/api';
 import { newsletterKeys } from '../../../../../utils/queryKeys';
+import { formatNumber } from '../../../../../shared/formatting/format';
 
 interface NewsletterStats {
   activeSubscribers: number;
@@ -84,7 +85,7 @@ export function NewsletterKPICard({ onModuleChange }: NewsletterKPICardProps = {
             {figures.map((f) => (
               <div key={f.label}>
                 <span>{f.label}</span>
-                {loading ? <Skeleton className="h-5 w-8" /> : f.value.toLocaleString()}
+                {loading ? <Skeleton className="h-5 w-8" /> : formatNumber(f.value)}
               </div>
             ))}
           </div>

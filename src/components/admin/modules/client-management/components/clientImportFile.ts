@@ -7,6 +7,7 @@
  * what the person meant, or says what to write instead.
  */
 import * as XLSX from 'xlsx';
+import { spreadsheetSource } from '@/shared/formatting/csv';
 import { readSaId } from '@/shared/wills/saId';
 
 const COLUMNS = [
@@ -301,10 +302,8 @@ export async function readClientFile(file: File): Promise<ParsedRow[]> {
     );
   }
 
-  const book = XLSX.read(await bytesOf(file), {
-    type: 'array',
-    sheetRows: MAX_BULK_IMPORT_ROWS + 2,
-  });
+  const { data, type } = spreadsheetSource(await bytesOf(file));
+  const book = XLSX.read(data, { type, sheetRows: MAX_BULK_IMPORT_ROWS + 2 });
   const cells: Cell[][] = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1 });
 
   if (cells.length < 2) {

@@ -143,6 +143,7 @@ function LegacyResourcesPage() {
   });
   const { articles: articlesList = [], isLoading: _articlesLoading } = useArticles({
     status: 'published',
+    view: 'cards',
   });
   const {
     data: newsData,

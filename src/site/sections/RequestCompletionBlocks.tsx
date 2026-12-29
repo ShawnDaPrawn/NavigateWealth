@@ -28,6 +28,7 @@ import {
   yesNoAnswerKey,
   yesNoDetailsKey,
 } from '@/shared/forms/answerKeys';
+import { formatDay } from '@/shared/formatting/format';
 
 function cx(...names: Array<string | false | null | undefined>): string {
   return names.filter(Boolean).join(' ');
@@ -298,9 +299,7 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
                 {signed ? (
                   <div className="nwrc-sign-pad nwrc-sign-pad--done">
                     <p className="nwrc-sign-name">{String(responses[sigKey] ?? '')}</p>
-                    <p className="nwrc-sign-when">
-                      Digitally Signed on {new Date().toLocaleDateString()}
-                    </p>
+                    <p className="nwrc-sign-when">Digitally Signed on {formatDay(new Date())}</p>
                   </div>
                 ) : (
                   <button
@@ -313,7 +312,7 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
                   </button>
                 )}
                 {data.showDate ? (
-                  <p className="nwrc-sign-date">Date: {new Date().toLocaleDateString()}</p>
+                  <p className="nwrc-sign-date">Date: {formatDay(new Date())}</p>
                 ) : null}
               </div>
             );

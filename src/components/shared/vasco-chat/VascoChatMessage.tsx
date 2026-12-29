@@ -88,7 +88,7 @@ export function VascoChatMessage({
               isUser ? 'text-purple-200' : 'text-gray-400'
             }`}
           >
-            {message.timestamp.toLocaleTimeString([], {
+            {message.timestamp.toLocaleTimeString('en-ZA', {
               hour: '2-digit',
               minute: '2-digit',
             })}

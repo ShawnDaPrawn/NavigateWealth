@@ -264,7 +264,8 @@ describe('Navigator Resources page', () => {
     const urls = fetchedUrls();
     const route = (path: string) =>
       urls.some((u) => u.endsWith(`/functions/v1/make-server-91ed8379${path}`));
-    expect(route('/publications/articles?status=published')).toBe(true);
+    // Cards only: with their texts the list is ten times as large.
+    expect(route('/publications/articles?status=published&view=cards')).toBe(true);
     expect(route('/publications/categories')).toBe(true);
     expect(api.get).toHaveBeenCalledWith('/newsletter-site/newsletters');
     // Market news is fetched only once its tab is open, as on the live page.

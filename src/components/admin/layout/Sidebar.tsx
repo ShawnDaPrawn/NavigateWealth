@@ -43,6 +43,7 @@ import { InstallAppMenuItem } from './InstallAppMenuItem';
 import { InstallHelpDialog } from './InstallHelpDialog';
 import { usePWAInstall } from '../../../hooks/usePWAInstall';
 import { readClosedGroups, writeClosedGroups } from './sidebarState';
+import { formatNumber } from '../../../shared/formatting/format';
 
 interface SidebarProps {
   activeModule: AdminModule;
@@ -277,7 +278,7 @@ function SidebarContent({
                   : 'bg-nw-paper-2 text-nw-text-strong',
             )}
           >
-            {count.toLocaleString()}
+            {formatNumber(count)}
           </span>
         )}
         {rail && counted && count > 0 && (

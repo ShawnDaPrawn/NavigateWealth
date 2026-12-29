@@ -173,7 +173,7 @@ export function EntityDocumentsDialog({ open, onOpenChange, entity }: EntityDocu
                         <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                         <span className="truncate">{doc.fileName}</span>
                         <span className="text-xs text-muted-foreground shrink-0">
-                          {new Date(doc.uploadedAt).toLocaleDateString()}
+                          {new Date(doc.uploadedAt).toLocaleDateString('en-ZA')}
                         </span>
                       </div>
                       <div className="flex items-center gap-1 shrink-0 flex-wrap">
