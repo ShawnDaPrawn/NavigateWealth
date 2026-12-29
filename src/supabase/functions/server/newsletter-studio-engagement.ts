@@ -13,6 +13,7 @@
 import { NotFoundError } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { removeNewsletterSubscriber } from './newsletter-group-service.ts';
+import { getErrMsg } from './shared-logger-utils.ts';
 import { signedNewsletterPdfUrl } from './newsletter-studio-storage.ts';
 import {
   newsletterAudiences,
@@ -24,6 +25,7 @@ import {
 import { PDF_LINK_ID } from './newsletter-studio-types.ts';
 import type {
   NewsletterAudienceItem,
+  NewsletterCampaign,
   NewsletterCampaignRecipient,
   NewsletterCampaignStats,
 } from './newsletter-studio-types.ts';
@@ -35,6 +37,11 @@ export const RECIPIENT_FETCH_CHUNK = 100;
 
 /** Engagement counters cached on terminal campaigns are refreshed at most this often. */
 const STATS_CACHE_TTL_MS = 60_000;
+
+/** The list and the dashboard count a sent newsletter's readers again at most this often... */
+const LIST_COUNT_TTL_MS = 5 * 60_000;
+/** ...and only while readers can still be expected. */
+const READERS_COME_FOR_MS = 90 * 24 * 60 * 60_000;
 
 const nowIso = () => new Date().toISOString();
 
@@ -138,19 +145,56 @@ export async function getCampaignStats(campaignId: string): Promise<NewsletterCa
     readRate: sent > 0 ? Math.round((read / sent) * 1000) / 10 : 0,
   };
 
-  const isTerminal = campaign.status === 'finished' || campaign.status === 'cancelled';
-  const cacheStale =
-    !campaign.statsRefreshedAt ||
-    Date.now() - new Date(campaign.statsRefreshedAt).getTime() > STATS_CACHE_TTL_MS;
-  if (isTerminal && cacheStale) {
-    await newsletterCampaigns.put(campaignId, {
-      ...campaign,
-      readCount: read,
-      statsRefreshedAt: nowIso(),
-    });
+  const countable = items.length > 0 && isTerminal(campaign);
+  if (countable && Date.now() - countedAt(campaign) > STATS_CACHE_TTL_MS) {
+    // Read again: counting takes a while, and the newsletter may have been put on the
+    // website, taken off it or deleted meanwhile.
+    const current = await newsletterCampaigns.get(campaignId);
+    if (current) {
+      await newsletterCampaigns.put(campaignId, {
+        ...current,
+        readCount: read,
+        statsRefreshedAt: nowIso(),
+      });
+    }
   }
 
   return stats;
+}
+
+const isTerminal = (campaign: NewsletterCampaign) =>
+  campaign.status === 'finished' || campaign.status === 'cancelled';
+
+const countedAt = (campaign: NewsletterCampaign) =>
+  Date.parse(campaign.statsRefreshedAt || '') || 0;
+
+/**
+ * The same campaigns with their readers counted up to now. Readers come in for days after
+ * a newsletter was sent, and a list that shows the last count says "0% read" until
+ * somebody opens the newsletter's own page.
+ */
+export async function withCurrentReads(
+  campaigns: NewsletterCampaign[],
+): Promise<NewsletterCampaign[]> {
+  return Promise.all(
+    campaigns.map(async (campaign) => {
+      const lastReaders = Date.parse(campaign.completedAt || campaign.updatedAt);
+      const done = countedAt(campaign) > lastReaders + READERS_COME_FOR_MS;
+      const fresh = Date.now() - countedAt(campaign) <= LIST_COUNT_TTL_MS;
+      if (!isTerminal(campaign) || !campaign.sentCount || done || fresh) return campaign;
+      try {
+        const { recipientCount, readCount } = await getCampaignStats(campaign.id);
+        // A newsletter of the studio before this one has no recipients to count.
+        return recipientCount > 0 ? { ...campaign, readCount } : campaign;
+      } catch (error) {
+        log.warn('Readers could not be counted; showing the last count', {
+          campaignId: campaign.id,
+          error: getErrMsg(error),
+        });
+        return campaign;
+      }
+    }),
+  );
 }
 
 /**

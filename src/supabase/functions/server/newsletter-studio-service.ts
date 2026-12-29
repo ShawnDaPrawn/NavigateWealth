@@ -16,7 +16,7 @@ import {
   resolveAudience,
   resolveListNames,
 } from './newsletter-studio-audience.ts';
-import { RECIPIENT_FETCH_CHUNK } from './newsletter-studio-engagement.ts';
+import { RECIPIENT_FETCH_CHUNK, withCurrentReads } from './newsletter-studio-engagement.ts';
 import {
   NewsletterPdfValidationError,
   removeNewsletterPdf,
@@ -215,8 +215,9 @@ export async function listCampaigns(
 
   const total = campaigns.length;
   const start = (page - 1) * limit;
+  const shown = await withCurrentReads(campaigns.slice(start, start + limit));
   return {
-    campaigns: campaigns.slice(start, start + limit).map(toCampaignView),
+    campaigns: shown.map(toCampaignView),
     total,
     page,
     limit,
@@ -626,7 +627,7 @@ export async function cancelCampaign(id: string): Promise<NewsletterCampaignView
 
 export async function getDashboardSummary(): Promise<NewsletterDashboardSummary> {
   const [campaigns, subscriberStats, processor, lists] = await Promise.all([
-    listCampaignRecords(),
+    listCampaignRecords().then(withCurrentReads),
     getSubscriberStats().catch(() => null),
     newsletterProcessorState.get(NEWSLETTER_PROCESSOR_STATE_ID),
     listAudienceLists().catch(() => [] as NewsletterListView[]),
