@@ -10,11 +10,12 @@
  * follow-up change.
  */
 
+import { marketingAnswer } from '../../../shared/compliance/clientConsents.ts';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { newsletterSubscriberRecords } from './repositories/newsletter-studio-repository.ts';
 import { resolveClientFirstName, resolveClientLastName } from './client-display-name.ts';
-import { isClosedOrSuspended } from './closed-client-emails.ts';
+import { clientAddress, isClosedOrSuspended } from './closed-client-emails.ts';
 import {
   addNewsletterSubscriber,
   addNewsletterSubscribersBulk,
@@ -281,6 +282,7 @@ export async function removeSubscriberByEmail(email: string): Promise<void> {
  */
 export async function resubscribeByEmail(
   email: string,
+  by = 'admin',
 ): Promise<{ alreadyActive: boolean; message: string }> {
   const normEmail = email.trim().toLowerCase();
   const subscriptionKey = `newsletter:${normEmail}`;
@@ -307,12 +309,12 @@ export async function resubscribeByEmail(
     unsubscribedAt: null,
     removedBy: null,
     resubscribedAt: timestamp,
-    resubscribedBy: 'admin',
+    resubscribedBy: by,
   });
 
   const composedName = composeName(existing.firstName, existing.surname, existing.name);
   await addNewsletterSubscriber(normEmail, composedName);
-  log.info('Admin re-subscribed newsletter subscriber', { email: normEmail });
+  log.info('Newsletter subscriber re-subscribed', { by });
 
   return {
     alreadyActive: false,
@@ -478,14 +480,8 @@ export async function reconcileClientsToSubscribers(): Promise<{
 
   for (const profile of profiles) {
     if (!profile || isClosedOrSuspended(profile)) continue;
-    const profileEmail = (
-      profile.email ||
-      profile.personalInformation?.email ||
-      profile.contactDetails?.email
-    )
-      ?.trim()
-      .toLowerCase();
-
+    if (marketingAnswer(profile).status === 'declined') continue;
+    const profileEmail = clientAddress(profile);
     if (!profileEmail) continue;
 
     // Through the shared resolver, which reads the flat root BEFORE the nested

@@ -318,6 +318,26 @@ describe('what the advisor is told', () => {
     // The consenting client must NOT be flagged.
     expect(mail.text).toMatch(/Consented \(turning 35\) — x@example\.com$/m);
   });
+
+  it("goes by the client's own answer on their profile first", async () => {
+    vi.setSystemTime(new Date('2026-06-15T08:00:00Z'));
+    getAllClients.mockResolvedValue([
+      client({
+        firstName: 'Refused',
+        lastName: 'Later',
+        dateOfBirth: '1990-06-15',
+        profile: {
+          _applicationMeta: { communicationConsent: true },
+          complianceDeclarations: { consents: { marketing: { status: 'declined' } } },
+        },
+      }),
+    ]);
+
+    await run();
+
+    const mail = sendEmail.mock.calls[0][0] as { text: string };
+    expect(mail.text).toMatch(/Refused Later .*\[no marketing consent\]$/m);
+  });
 });
 
 describe('the name a client typed', () => {

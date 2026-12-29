@@ -29,6 +29,7 @@ import { requireCronAuth } from './cron-auth.ts';
 import { withLinkedClient } from './calendar-client-link.ts';
 import type { CalendarEvent } from './calendar-types.ts';
 import { meetingsBetween } from '../../../shared/calendar/recurrence.ts';
+import { clientConsents } from '../../../shared/compliance/clientConsents.ts';
 import { getAllClients } from './communication-business-logic.ts';
 import type { CommunicationClient, SupabaseAdminClient } from './communication-types.ts';
 import { sendEmail, createEmailTemplate, getFooterSettings } from './email-service.ts';
@@ -367,25 +368,6 @@ function resolveDateOfBirth(client: CommunicationClient): string | undefined {
   return typeof nested === 'string' && nested ? nested : undefined;
 }
 
-/**
- * Marketing consent, read from where it is actually stored.
- *
- * Deliberately does NOT use `client.hasEmailOptIn`: `getAllClients` hard-codes
- * that field to `true` for every client, and nothing else in the codebase reads
- * it. Reporting treats `_applicationMeta.communicationConsent === true` as the
- * marketing-consent flag (reporting-service-audits.ts, reporting-service-clients.ts),
- * so this matches that.
- *
- * This mattered: the first version of this route rendered the hard-coded flag,
- * so every row read "Email OK" — telling the advisor they could mail clients who
- * had declined consent.
- */
-function resolveMarketingConsent(client: CommunicationClient): boolean {
-  const profile = (client.profile || {}) as Record<string, unknown>;
-  const meta = (profile._applicationMeta || {}) as Record<string, unknown>;
-  return meta.communicationConsent === true;
-}
-
 // ---------------------------------------------------------------------------
 // POST /calendar-digest/send-birthdays
 // ---------------------------------------------------------------------------
@@ -464,7 +446,9 @@ app.post(
           name,
           email: client.email,
           turning: todayYear - dob.getUTCFullYear(),
-          marketingConsent: resolveMarketingConsent(client),
+          // Not `client.hasEmailOptIn`: `getAllClients` hard-codes that to `true`, and the
+          // first version of this route told the adviser "Email OK" for everybody.
+          marketingConsent: clientConsents(client.profile).marketing,
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));

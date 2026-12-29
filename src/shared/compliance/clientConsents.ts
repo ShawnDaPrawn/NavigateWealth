@@ -33,6 +33,24 @@ export interface ClientConsents {
 const fields = (value: unknown): Fields =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Fields) : {};
 
+/** What a client answered under "Consents" on their profile. */
+export interface OwnAnswer {
+  /** '' while they have not answered. */
+  status: '' | 'granted' | 'declined';
+  recordedAt: string;
+}
+
+function ownAnswer(profile: unknown, name: string): OwnAnswer {
+  const given = fields(fields(fields(fields(profile).complianceDeclarations).consents)[name]);
+  return {
+    status: given.status === 'granted' || given.status === 'declined' ? given.status : '',
+    recordedAt: typeof given.recordedAt === 'string' ? given.recordedAt : '',
+  };
+}
+
+/** The client's own answer about newsletters, market updates and offers. */
+export const marketingAnswer = (profile: unknown): OwnAnswer => ownAnswer(profile, 'marketing');
+
 /**
  * @param profile the client's stored profile
  * @param sentIn the answers of the application they sent in (`application_data`),
@@ -42,12 +60,10 @@ const fields = (value: unknown): Fields =>
 export function clientConsents(profile: unknown, sentIn?: unknown): ClientConsents {
   const stored = fields(profile);
   const places = [stored._applicationMeta, stored._termsConsent, sentIn].map(fields);
-  const own = fields(fields(stored.complianceDeclarations).consents);
 
   const agreed = (name: string, ownName?: string) => {
-    const answer = ownName && fields(own[ownName]).status;
-    if (answer === 'granted' || answer === 'declined') return answer === 'granted';
-    return places.some((place) => place[name] === true);
+    const answer = ownName ? ownAnswer(profile, ownName).status : '';
+    return answer ? answer === 'granted' : places.some((place) => place[name] === true);
   };
   return {
     popia: agreed('popiaConsent', 'dataProcessing'),
