@@ -54,6 +54,8 @@ export function MessageRow({ communication: comm, selected, onSelect }: MessageR
         <span className="line-clamp-1 text-sm text-[#5e6676] wrap-anywhere">{preview}</span>
         <span className="text-xs text-[#5e6676]">
           {cfg.label}
+          {comm.files.length > 0 &&
+            ` · ${comm.files.length} ${comm.files.length === 1 ? 'file' : 'files'}`}
           {!comm.read && <span className="sr-only">, Unread</span>}
         </span>
       </span>

@@ -3,7 +3,7 @@
  *
  * A checkbox list of the communication groups. "Newsletter Contacts" (every
  * confirmed subscriber) is the default and sits first. Membership is managed
- * in Communication → Groups; this picker only chooses among them.
+ * in Client Management → Groups; this picker only chooses among them.
  */
 import { Users } from 'lucide-react';
 import { Checkbox } from '../../../../ui/checkbox';
@@ -11,7 +11,7 @@ import { Skeleton } from '../../../../ui/skeleton';
 import { cn } from '../../../../ui/utils';
 import { SUBSCRIBER_LIST_ID } from '../constants';
 import type { NewsletterListView } from '../types';
-import { formatNumber, pluralize } from '../utils/format';
+import { pluralize } from '../utils/format';
 import { ErrorState } from '../../../layout/page';
 
 export function AudiencePicker({
@@ -57,7 +57,7 @@ export function AudiencePicker({
         />
       ) : lists.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-          No audiences yet. Create a group in Communication → Groups first.
+          No audiences yet. Create a group under Client Management → Groups first.
         </p>
       ) : (
         <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/60">
@@ -113,7 +113,7 @@ export function AudiencePicker({
         <Users className="h-3.5 w-3.5" aria-hidden />
         {value.length === 0
           ? 'No audience chosen — this newsletter can still be published on the website without being emailed.'
-          : `About ${formatNumber(reach)} recipients before de-duplication and opt-outs. Manage membership in Communication → Groups.`}
+          : `About ${pluralize(reach, 'recipient')} before de-duplication and opt-outs. Manage membership under Client Management → Groups.`}
       </p>
     </div>
   );

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@/test/utils';
+import { cleanup, fireEvent, renderInRouter, screen } from '@/test/utils';
 
 vi.mock('react-quill-new', async () => {
   const { forwardRef } = await import('react');
@@ -22,7 +22,7 @@ function fileOf(name: string, megabytes: number): File {
 
 describe('attachments on a message to one client', () => {
   it('says when they are too large to email, before Send, and what to do', () => {
-    const { container } = render(
+    const { container } = renderInRouter(
       <ComposeForm
         clientFirstName="Elsa"
         clientLastName="Example"

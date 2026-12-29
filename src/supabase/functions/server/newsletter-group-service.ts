@@ -76,103 +76,67 @@ async function ensureNewsletterGroup(): Promise<Group> {
   return group;
 }
 
+/**
+ * The clients behind the subscribers' addresses. Read before the group itself: this takes
+ * a while, and a group that was read first would be written back without whoever
+ * subscribed meanwhile.
+ */
+async function clientsByEmail(): Promise<Map<string, string[]>> {
+  const clients = new Map<string, string[]>();
+  try {
+    for (const profile of await kv.getByPrefix('user_profile:')) {
+      const email = emailKey(
+        profile?.email || profile?.personalInformation?.email || profile?.contactDetails?.email,
+      );
+      const id = profile?.userId || profile?.id;
+      if (email && id) clients.set(email, [...(clients.get(email) ?? []), id]);
+    }
+  } catch (error) {
+    log.error('Client lookup for newsletter subscribers failed (non-blocking)', error);
+  }
+  return clients;
+}
+
+const emailKey = (email: unknown) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
+
+/** The contacts who do not stand in the group as a client already. */
+const notAlsoClients = (
+  contacts: ExternalContact[],
+  clientIds: string[],
+  clients: Map<string, string[]>,
+) => contacts.filter((c) => !clients.get(emailKey(c.email))?.some((id) => clientIds.includes(id)));
+
+async function writeMembers(
+  group: Group,
+  clientIds: string[],
+  externalContacts: ExternalContact[],
+): Promise<void> {
+  await kv.set(`communication:groups:${NEWSLETTER_GROUP_ID}`, {
+    ...group,
+    clientIds,
+    externalContacts,
+    clientCount: clientIds.length + externalContacts.length,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 export async function getNewsletterGroupBackfillState(): Promise<NewsletterGroupBackfillState | null> {
   return (await kv.get(LEGACY_BACKFILL_STATE_KEY)) as NewsletterGroupBackfillState | null;
 }
 
 // ── Public API ───────────────────────────────────────────────────────────────
 
-/**
- * Add a confirmed newsletter subscriber to the Newsletter Contacts group.
- *
- * - If the subscriber email matches an existing client, they are added
- *   to `clientIds` (looked up by scanning `user_profile:*:personal_info`).
- * - Otherwise they are added as an `externalContact`.
- * - Duplicate emails are silently ignored.
- */
+/** Add one confirmed subscriber; see `addNewsletterSubscribersBulk`. */
 export async function addNewsletterSubscriber(email: string, name?: string): Promise<void> {
-  try {
-    const group = await ensureNewsletterGroup();
-
-    const externalContacts: ExternalContact[] = group.externalContacts || [];
-    const clientIds: string[] = group.clientIds || [];
-
-    // Check for duplicate
-    const alreadyExternal = externalContacts.some(
-      (c: ExternalContact) => c.email.toLowerCase() === email.toLowerCase(),
-    );
-
-    // Try to find an existing client with this email
-    let matchedClientId: string | null = null;
-    try {
-      const profiles = await kv.getByPrefix('user_profile:');
-      for (const profile of profiles) {
-        const profileEmail =
-          profile?.email || profile?.personalInformation?.email || profile?.contactDetails?.email;
-        if (profileEmail && profileEmail.toLowerCase() === email.toLowerCase()) {
-          // Extract userId from key pattern  user_profile:{userId}:personal_info
-          // The profile itself should have an id or userId field
-          matchedClientId = profile.userId || profile.id || null;
-          break;
-        }
-      }
-    } catch (lookupErr) {
-      log.error('Client lookup for newsletter subscriber failed (non-blocking)', lookupErr);
-    }
-
-    if (matchedClientId) {
-      // Existing client — add to clientIds if not already present
-      if (!clientIds.includes(matchedClientId)) {
-        clientIds.push(matchedClientId);
-        log.info('Added existing client to Newsletter Contacts group', {
-          clientId: matchedClientId,
-          email,
-        });
-      } else {
-        log.info('Client already in Newsletter Contacts group', {
-          clientId: matchedClientId,
-        });
-      }
-    } else if (!alreadyExternal) {
-      // External subscriber — add to externalContacts
-      externalContacts.push({
-        email,
-        name: name || undefined,
-        source: 'newsletter',
-        subscribedAt: new Date().toISOString(),
-      });
-      log.info('Added external subscriber to Newsletter Contacts group', { email });
-    } else {
-      log.info('Subscriber already in Newsletter Contacts group', { email });
-      return; // No change needed
-    }
-
-    // Persist — update both arrays and recalculate count
-    const updatedGroup = {
-      ...group,
-      clientIds,
-      externalContacts,
-      clientCount: clientIds.length + externalContacts.length,
-      updatedAt: new Date().toISOString(),
-    };
-
-    await kv.set(`communication:groups:${NEWSLETTER_GROUP_ID}`, updatedGroup);
-    log.info('Newsletter Contacts group updated', {
-      clientCount: updatedGroup.clientCount,
-    });
-  } catch (error) {
-    log.error('Failed to add subscriber to Newsletter Contacts group', error);
-    // Non-blocking — the subscription itself should still succeed
-  }
+  await addNewsletterSubscribersBulk([{ email, name }]);
 }
 
 /**
- * Bulk-add confirmed newsletter subscribers to the Newsletter Contacts group.
+ * Add confirmed newsletter subscribers to the Newsletter Contacts group: a subscriber who
+ * is a client as that client, anybody else as an external contact. Someone who subscribed
+ * first and became a client later stood in the group as both, and was counted twice.
  *
- * Performs the expensive `user_profile:` prefix scan ONCE and then resolves
- * all subscribers against the cached result in-memory.  This replaces
- * calling `addNewsletterSubscriber` inside a loop, which would scan
- * profiles N times and cause request timeouts on bulk imports.
+ * The clients are read once for all of them. Never blocks the subscription itself.
  */
 export async function addNewsletterSubscribersBulk(
   entries: { email: string; name?: string }[],
@@ -180,75 +144,48 @@ export async function addNewsletterSubscribersBulk(
   if (entries.length === 0) return;
 
   try {
+    const clients = await clientsByEmail();
     const group = await ensureNewsletterGroup();
-
-    const externalContacts: ExternalContact[] = [...(group.externalContacts || [])];
-    const clientIds: string[] = [...(group.clientIds || [])];
-
-    // One-time profile scan — build email→clientId map
-    const emailToClientId = new Map<string, string>();
-    try {
-      const profiles = await kv.getByPrefix('user_profile:');
-      for (const profile of profiles) {
-        const profileEmail = (
-          profile?.email ||
-          profile?.personalInformation?.email ||
-          profile?.contactDetails?.email
-        )?.toLowerCase();
-        const cid = profile?.userId || profile?.id;
-        if (profileEmail && cid) {
-          emailToClientId.set(profileEmail, cid);
-        }
-      }
-    } catch (lookupErr) {
-      log.error('Client lookup for bulk subscriber import failed (non-blocking)', lookupErr);
-    }
-
-    let changed = false;
-    const now = new Date().toISOString();
+    const clientIds = [...(group.clientIds || [])];
+    const added: ExternalContact[] = [];
+    const known = new Set((group.externalContacts || []).map((c) => emailKey(c.email)));
 
     for (const { email, name } of entries) {
-      const normEmail = email.toLowerCase();
-      const matchedClientId = emailToClientId.get(normEmail) || null;
-
-      if (matchedClientId) {
-        if (!clientIds.includes(matchedClientId)) {
-          clientIds.push(matchedClientId);
-          changed = true;
-        }
-      } else {
-        const alreadyExternal = externalContacts.some(
-          (c: ExternalContact) => c.email.toLowerCase() === normEmail,
-        );
-        if (!alreadyExternal) {
-          externalContacts.push({
-            email: normEmail,
-            name: name || undefined,
-            source: 'newsletter',
-            subscribedAt: now,
-          });
-          changed = true;
-        }
+      const address = emailKey(email);
+      const [clientId] = clients.get(address) ?? [];
+      if (clientId) {
+        if (!clientIds.includes(clientId)) clientIds.push(clientId);
+      } else if (!known.has(address)) {
+        known.add(address);
+        added.push({
+          email: address,
+          name: name || undefined,
+          source: 'newsletter',
+          subscribedAt: new Date().toISOString(),
+        });
       }
     }
 
-    if (changed) {
-      const updatedGroup = {
-        ...group,
-        clientIds,
-        externalContacts,
-        clientCount: clientIds.length + externalContacts.length,
-        updatedAt: now,
-      };
-
-      await kv.set(`communication:groups:${NEWSLETTER_GROUP_ID}`, updatedGroup);
-      log.info('Newsletter Contacts group bulk-updated', {
-        clientCount: updatedGroup.clientCount,
-        newEntries: entries.length,
-      });
+    const externalContacts = notAlsoClients(
+      [...(group.externalContacts || []), ...added],
+      clientIds,
+      clients,
+    );
+    if (
+      clientIds.length === (group.clientIds || []).length &&
+      externalContacts.length === (group.externalContacts || []).length &&
+      added.length === 0
+    ) {
+      return;
     }
+
+    await writeMembers(group, clientIds, externalContacts);
+    log.info('Newsletter Contacts group updated', {
+      clientCount: clientIds.length + externalContacts.length,
+      newEntries: entries.length,
+    });
   } catch (error) {
-    log.error('Failed to bulk-add subscribers to Newsletter Contacts group', error);
+    log.error('Failed to add subscribers to Newsletter Contacts group', error);
     // Non-blocking — the subscriptions themselves should still succeed
   }
 }
@@ -258,42 +195,16 @@ export async function addNewsletterSubscribersBulk(
  */
 export async function removeNewsletterSubscriber(email: string): Promise<void> {
   try {
+    const address = emailKey(email);
+    const clients = await clientsByEmail();
+    const leaving = clients.get(address) ?? [];
     const group = await repo.getGroupById(NEWSLETTER_GROUP_ID);
     if (!group) return;
 
-    const externalContacts: ExternalContact[] = (group.externalContacts || []).filter(
-      (c: ExternalContact) => c.email.toLowerCase() !== email.toLowerCase(),
-    );
-
-    // Also check client match
-    let clientIds: string[] = group.clientIds || [];
-    try {
-      const profiles = await kv.getByPrefix('user_profile:');
-      for (const profile of profiles) {
-        const profileEmail =
-          profile?.email || profile?.personalInformation?.email || profile?.contactDetails?.email;
-        if (profileEmail && profileEmail.toLowerCase() === email.toLowerCase()) {
-          const cid = profile.userId || profile.id;
-          if (cid) {
-            clientIds = clientIds.filter((id: string) => id !== cid);
-          }
-          break;
-        }
-      }
-    } catch {
-      // best-effort
-    }
-
-    const updatedGroup = {
-      ...group,
-      clientIds,
-      externalContacts,
-      clientCount: clientIds.length + externalContacts.length,
-      updatedAt: new Date().toISOString(),
-    };
-
-    await kv.set(`communication:groups:${NEWSLETTER_GROUP_ID}`, updatedGroup);
-    log.info('Subscriber removed from Newsletter Contacts group', { email });
+    const clientIds = (group.clientIds || []).filter((id) => !leaving.includes(id));
+    const contacts = (group.externalContacts || []).filter((c) => emailKey(c.email) !== address);
+    await writeMembers(group, clientIds, notAlsoClients(contacts, clientIds, clients));
+    log.info('Subscriber removed from Newsletter Contacts group');
   } catch (error) {
     log.error('Failed to remove subscriber from Newsletter Contacts group', error);
   }
@@ -346,15 +257,8 @@ export async function updateNewsletterSubscriberContact(
       name: nextName,
     };
 
-    const updatedGroup = {
-      ...group,
-      externalContacts,
-      clientCount: (group.clientIds || []).length + externalContacts.length,
-      updatedAt: new Date().toISOString(),
-    };
-
-    await kv.set(`communication:groups:${NEWSLETTER_GROUP_ID}`, updatedGroup);
-    log.info('Updated Newsletter Contacts external subscriber details', { email: normNext });
+    await writeMembers(group, group.clientIds || [], externalContacts);
+    log.info('Updated Newsletter Contacts external subscriber details');
   } catch (error) {
     log.error('Failed to update subscriber in Newsletter Contacts group', error);
   }

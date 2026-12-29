@@ -66,6 +66,58 @@ describe('newsletter contact membership', () => {
     });
   });
 
+  it('counts somebody who subscribed before becoming a client once, also when stored twice', async () => {
+    await addNewsletterSubscriber(email, 'Sam');
+    kvStore.set('user_profile:member:personal_info', { userId: 'member', email });
+    await addNewsletterSubscriber(email, 'Sam');
+    const once = { clientIds: ['member'], externalContacts: [], clientCount: 1 };
+    expect(kvStore.get(groupKey)).toMatchObject(once);
+
+    kvStore.set(groupKey, {
+      ...(kvStore.get(groupKey) as object),
+      externalContacts: [{ email, name: 'Sam' }],
+      clientCount: 2,
+    });
+    await addNewsletterSubscriber('guest@example.com');
+    expect(kvStore.get(groupKey)).toMatchObject({
+      clientIds: ['member'],
+      externalContacts: [{ email: 'guest@example.com' }],
+      clientCount: 2,
+    });
+  });
+
+  it('keeps whoever subscribes while another subscriber is being looked up', async () => {
+    let clientsRead = (_profiles: unknown[]) => {};
+    vi.mocked(kv.getByPrefix).mockImplementationOnce(
+      () => new Promise((resolve) => (clientsRead = resolve as typeof clientsRead)),
+    );
+    const slow = addNewsletterSubscriber('slow@example.com');
+    await addNewsletterSubscriber('quick@example.com');
+    clientsRead([]);
+    await slow;
+    expect(kvStore.get(groupKey)).toMatchObject({
+      externalContacts: [{ email: 'quick@example.com' }, { email: 'slow@example.com' }],
+      clientCount: 2,
+    });
+  });
+
+  it('takes everybody on an address out when it is unsubscribed', async () => {
+    kvStore.set('user_profile:child:personal_info', { userId: 'child', email });
+    kvStore.set('user_profile:parent:personal_info', { userId: 'parent', email });
+    kvStore.set('user_profile:other:personal_info', { userId: 'other', email: 'o@example.com' });
+    kvStore.set(groupKey, {
+      clientIds: ['child', 'other', 'parent'],
+      externalContacts: [{ email }, { email: 'O@example.com' }],
+      clientCount: 5,
+    });
+    await removeNewsletterSubscriber(email);
+    expect(kvStore.get(groupKey)).toMatchObject({
+      clientIds: ['other'],
+      externalContacts: [],
+      clientCount: 1,
+    });
+  });
+
   it('normalizes changes of name and email and reclassifies the replacement as a client', async () => {
     await updateNewsletterSubscriberContact(email, email, ' Sam ');
     await updateNewsletterSubscriberContact('second@example.com', 'second@example.com', 'Lee');

@@ -638,6 +638,7 @@ export function CalendarModule() {
         open={showPDFModal}
         onClose={() => setShowPDFModal(false)}
         events={allEvents}
+        showCancelled={statusValue === 'cancelled'}
       />
       {confirmDialog}
     </>

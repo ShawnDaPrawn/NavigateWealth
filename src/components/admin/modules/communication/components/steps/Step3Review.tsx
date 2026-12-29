@@ -222,7 +222,8 @@ export function Step3Review({
                   ) : (
                     <div>
                       <p className="font-medium text-lg">
-                        {draft.selectedRecipients.length} Client(s) Selected
+                        {draft.selectedRecipients.length}{' '}
+                        {draft.selectedRecipients.length === 1 ? 'client' : 'clients'} selected
                       </p>
                       <div className="flex flex-wrap gap-2 mt-2">
                         {draft.selectedRecipients.slice(0, 5).map((c) => (

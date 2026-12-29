@@ -8,6 +8,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { newsletterStudioApi } from '../api';
+import { pluralize } from '../utils/format';
 import { newsletterKeys } from './queryKeys';
 import type { CreateCampaignInput, NewsletterCampaign, UpdateCampaignInput } from '../types';
 
@@ -105,10 +106,13 @@ export function useCreateCampaign() {
 
 export function useUpdateCampaign() {
   const invalidate = useInvalidateCampaigns();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: UpdateCampaignInput }) =>
       newsletterStudioApi.updateCampaign(id, patch),
     onSuccess: (campaign) => {
+      // The page shows what is stored: at once, not only after the next read.
+      queryClient.setQueryData(newsletterKeys.campaign(campaign.id), campaign);
       invalidate(campaign.id);
       toast.success('Newsletter saved');
     },
@@ -183,7 +187,7 @@ export function useSendTest() {
     onSuccess: (results) => {
       const failed = results.filter((r) => !r.ok);
       if (failed.length === 0) {
-        toast.success(`Test sent to ${results.length} address(es)`);
+        toast.success(`Test sent to ${pluralize(results.length, 'address', 'addresses')}`);
       } else {
         toast.error(`Test failed for ${failed.map((f) => f.email).join(', ')}`);
       }
@@ -213,7 +217,7 @@ export function useSendCampaignNow() {
       invalidate(campaign.id);
       toast.success(
         campaign.recipientCount > 0
-          ? `Delivery started to ${campaign.recipientCount} recipient(s)`
+          ? `Delivery started to ${pluralize(campaign.recipientCount, 'recipient')}`
           : 'Nothing to send — no eligible recipients',
       );
     },

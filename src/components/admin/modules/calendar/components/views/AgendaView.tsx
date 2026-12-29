@@ -11,27 +11,17 @@ import {
   startOfWeek,
 } from 'date-fns';
 import type { CalendarEvent } from '../../types';
-import { EVENT_TYPE_COLORS, EVENT_TYPE_LABELS, LOCATION_TYPE_LABELS } from '../../constants';
+import { EVENT_TYPE_COLORS, EVENT_TYPE_LABELS } from '../../constants';
+import { heldAs, isSystemEvent } from '../../eventWords';
 import { useCalendarEvents } from '../../hooks/useCalendarEvents';
 
 /** The list views: one week, one day, or the next two weeks. */
 export type ListRange = 'week' | 'day' | 'agenda';
 
-// Helper to check if an event is system-generated
-function isSystemEvent(event: CalendarEvent): boolean {
-  return (
-    event.id.startsWith('renewal-') ||
-    event.id.startsWith('birthday-') ||
-    event.id.startsWith('task-')
-  );
-}
-
 function metaLine(event: CalendarEvent): string {
   if (event.id.startsWith('task-')) return 'Task due · To-Do';
   const parts = [EVENT_TYPE_LABELS[event.event_type] || 'Event'];
-  if (!isSystemEvent(event) && event.location_type) {
-    parts.push(LOCATION_TYPE_LABELS[event.location_type] ?? event.location_type);
-  }
+  if (heldAs(event)) parts.push(heldAs(event));
   if (event.client?.full_name) parts.push(event.client.full_name);
   return parts.join(' · ');
 }

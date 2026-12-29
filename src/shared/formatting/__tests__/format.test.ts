@@ -134,14 +134,37 @@ describe('formatDay and formatDayTime', () => {
  * `formatRand` from this folder, or name the locale: 'en-ZA' for a day or a time,
  * 'en-US' for a number.
  */
-it('no date or number follows the language of the browser', () => {
-  const byBrowser = /\.toLocale(?:Date|Time)?String\(\s*(?:\)|\[\]|undefined\b)/;
-  const found = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'src'], {
+describe('dates and numbers in the app', () => {
+  const sources = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'src'], {
     encoding: 'utf8',
     maxBuffer: 1024 * 1024 * 64,
   })
     .split('\n')
     .filter((file) => /\.tsx?$/.test(file) && !file.includes('__tests__') && existsSync(file))
-    .filter((file) => byBrowser.test(readFileSync(file, 'utf8')));
-  expect(found).toEqual([]);
+    .map((file) => ({ file, lines: readFileSync(file, 'utf8').split('\n') }));
+  const found = (isWrong: (line: string, next: string) => boolean) =>
+    sources.flatMap(({ file, lines }) =>
+      lines.flatMap((line, i) => (isWrong(line, lines[i + 1] ?? '') ? `${file}:${i + 1}` : [])),
+    );
+
+  it('do not follow the language of the browser', () => {
+    const byBrowser = /\.toLocale(?:Date|Time)?String\(\s*(?:\)|\[\]|undefined\b)/;
+    const opensOnTheNext = /\.toLocale(?:Date|Time)?String\($/;
+    expect(
+      found(
+        (line, next) =>
+          byBrowser.test(line) ||
+          (opensOnTheNext.test(line) && /^\s*(?:\)|\[\]|undefined\b)/.test(next)),
+      ),
+    ).toEqual([]);
+  });
+
+  it('name the day before the month', () => {
+    // date-fns: 'MMM d', 'EEEE, MMMM d, yyyy' and 'LLL dd, y'.
+    const monthFirst = /'[^']*\b(?:LLLL?|MMMM?) (?:d|do|dd)\b[^']*'/;
+    // "Wed Dec 30 2026": good to compare two days with, not to show one.
+    const isShown = (line: string) =>
+      line.includes('.toDateString()') && !/===|new Date\(.*\.toDateString\(\)\)/.test(line);
+    expect(found((line) => monthFirst.test(line) || isShown(line))).toEqual([]);
+  });
 });

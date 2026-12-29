@@ -16,18 +16,27 @@ import { Download } from 'lucide-react';
 import { addDays, addMonths, addYears, format } from 'date-fns';
 import { meetingsBetween } from '@/shared/calendar/recurrence';
 import type { CalendarEvent } from '../types';
-import { BasePdfLayout, BASE_PDF_CSS } from '../../../../shared/pdf';
+import { EVENT_TYPE_LABELS } from '../constants';
+import { heldAs, isSystemEvent } from '../eventWords';
+import { BasePdfLayout, FLOWING_SHEETS_CSS } from '../../../../shared/pdf';
 import { escapeHtmlText, navigateWealthPdfDocumentTitle } from '../../../../../utils/pdfPrintTitle';
 
 interface CalendarPDFExportModalProps {
   open: boolean;
   onClose: () => void;
   events: CalendarEvent[];
+  /** As on the screen: a cancelled meeting is only on the list when one asks for those. */
+  showCancelled?: boolean;
 }
 
 type ExportScope = 'day' | 'month' | 'year';
 
-export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExportModalProps) {
+export function CalendarPDFExportModal({
+  open,
+  onClose,
+  events,
+  showCancelled = false,
+}: CalendarPDFExportModalProps) {
   const [scope, setScope] = useState<ExportScope>('month');
 
   // Date state
@@ -55,7 +64,10 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
   }
 
   // An event that repeats is on the schedule on each of its days.
-  const meetings = (from: Date, to: Date) => events.flatMap((e) => meetingsBetween(e, from, to));
+  const meetings = (from: Date, to: Date) =>
+    events
+      .filter((e) => showCancelled || e.status !== 'cancelled')
+      .flatMap((e) => meetingsBetween(e, from, to));
   let filteredEvents: CalendarEvent[] = [];
   let docTitle = '';
   let period = '';
@@ -63,7 +75,7 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
   if (scope === 'day') {
     filteredEvents = meetings(date, addDays(date, 1));
     docTitle = 'Daily Schedule';
-    period = format(date, 'EEEE, MMMM d, yyyy');
+    period = format(date, 'EEEE, d MMMM yyyy');
   } else if (scope === 'month') {
     filteredEvents = meetings(date, addMonths(date, 1));
     docTitle = 'Monthly Schedule';
@@ -74,9 +86,9 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
     period = format(date, 'yyyy');
   }
 
-  // Generate Year Options (Current Year + Previous 5 Years)
-  const currentYear = new Date().getFullYear();
-  const yearOptions = Array.from({ length: 6 }, (_, i) => currentYear - i);
+  // Next year, for who plans it in December, this one and the five before.
+  const nextYear = new Date().getFullYear() + 1;
+  const yearOptions = Array.from({ length: 7 }, (_, i) => nextYear - i);
 
   // Month Options
   const monthOptions = [
@@ -135,68 +147,17 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
       <html>
         <head>
           <title>${escapeHtmlText(navigateWealthPdfDocumentTitle(`Calendar Export - ${period}`))}</title>
-          <style>
-            ${BASE_PDF_CSS}
-            
-            /* Print Overrides */
-            @media print {
-              @page {
-                size: A4;
-                margin: 0 !important; 
-              }
-              
-              html, body {
-                width: 210mm;
-                height: 297mm;
-                margin: 0 !important;
-                padding: 0 !important;
-                background: white;
-              }
-
-              .pdf-viewport {
-                display: block !important;
-                background: none !important;
-                padding: 0 !important;
-                height: auto !important;
-                min-height: 0 !important;
-              }
-
-              .pdf-page {
-                margin: 0 !important;
-                border: none !important;
-                box-shadow: none !important;
-                width: 210mm !important;
-                min-height: 297mm !important;
-                position: relative !important; 
-                overflow: hidden !important;
-                page-break-after: always;
-              }
-              
-              .pdf-page:last-child {
-                page-break-after: auto;
-              }
-
-              .pdf-content {
-                padding: var(--margin-top) var(--margin-right) var(--margin-bottom-with-footer) var(--margin-left) !important;
-              }
-
-              .pdf-footer {
-                position: absolute !important;
-                bottom: var(--margin-bottom) !important;
-                left: var(--margin-left) !important;
-                right: var(--margin-right) !important;
-                width: auto !important;
-              }
-              
-              /* Ensure day sections don't split awkwardly if small enough */
-              .day-section {
-                page-break-inside: avoid;
-              }
-            }
-          </style>
         </head>
         <body>
           ${content}
+          <!-- After the content: the page layout in it brings BASE_PDF_CSS along. -->
+          <style>
+            ${FLOWING_SHEETS_CSS}
+            /* All of the days stand in one section; each of them stays together. */
+            .section { break-inside: auto; }
+            .day-section { break-inside: avoid; }
+            .day-section + .day-section { margin-top: 5mm; }
+          </style>
         </body>
       </html>
     `);
@@ -216,7 +177,7 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
     }, 500);
   };
 
-  const renderEventTable = (events: CalendarEvent[], showDateInTime = false) => (
+  const renderEventTable = (events: CalendarEvent[]) => (
     <div className="w-full border border-gray-300 rounded-sm bg-white">
       <table className="w-full text-[9.5px] border-collapse table-fixed">
         <thead>
@@ -248,20 +209,27 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
             return (
               <tr key={event.id}>
                 <td className="border border-gray-200 px-2 py-1.5 align-top">
-                  <div className="text-gray-900">
-                    <span className="font-bold">Start:</span> {format(start, 'HH:mm')}
-                  </div>
-                  <div className="text-gray-500 text-[8.5px]">
-                    <span className="font-medium">End:</span> {format(end, 'HH:mm')}
-                  </div>
-                  {showDateInTime && (
-                    <div className="mt-1 text-[8.5px] text-purple-700 font-medium">
-                      {format(start, 'MMM d')}
-                    </div>
+                  {isSystemEvent(event) ? (
+                    <div className="text-gray-900">All day</div>
+                  ) : (
+                    <>
+                      <div className="text-gray-900">
+                        <span className="font-bold">Start:</span> {format(start, 'HH:mm')}
+                      </div>
+                      <div className="text-gray-500 text-[8.5px]">
+                        <span className="font-medium">End:</span> {format(end, 'HH:mm')}
+                      </div>
+                    </>
                   )}
                 </td>
                 <td className="border border-gray-200 px-2 py-1.5 align-top">
-                  <div className="font-bold text-gray-900">{event.title}</div>
+                  <div className="font-bold text-gray-900">
+                    {event.title}
+                    {event.status === 'cancelled' && ' (cancelled)'}
+                  </div>
+                  {event.client?.full_name && (
+                    <div className="text-gray-600">{event.client.full_name}</div>
+                  )}
                   {event.description && (
                     <div
                       className="text-gray-600 mt-1 whitespace-pre-wrap"
@@ -273,13 +241,11 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
                 </td>
                 <td className="border border-gray-200 px-2 py-1.5 align-top">
                   <div className="font-bold text-purple-700 uppercase text-[8.5px] tracking-wide">
-                    {event.event_type}
+                    {EVENT_TYPE_LABELS[event.event_type] ?? 'Event'}
                   </div>
-                  {(event.location || event.location_type) && (
+                  {heldAs(event) && (
                     <div className="mt-1 text-gray-500" style={{ wordBreak: 'break-word' }}>
-                      {event.location_type === 'video'
-                        ? 'Video Meeting'
-                        : event.location || 'In Person'}
+                      {[heldAs(event), event.location].filter(Boolean).join(', ')}
                     </div>
                   )}
                 </td>
@@ -416,7 +382,7 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
                           return (
                             <div key={dayKey} className="mb-8 day-section break-inside-avoid">
                               <h3 className="font-bold text-[12px] text-purple-800 border-b border-purple-100 pb-2 mb-3 uppercase tracking-wide">
-                                {format(dayDate, 'EEEE, MMMM d, yyyy')}
+                                {format(dayDate, 'EEEE, d MMMM yyyy')}
                               </h3>
                               {renderEventTable(eventsByDay[dayKey])}
                             </div>

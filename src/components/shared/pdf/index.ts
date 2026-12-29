@@ -11,6 +11,7 @@
  */
 export { BasePdfLayout, BASE_PDF_CSS, getPdfDimensions } from './BasePdfLayout';
 export type { PdfOrientation, PdfPageSize } from './BasePdfLayout';
+export { FLOWING_SHEETS_CSS } from './flowingSheets';
 export {
   exportPdfFromPreview,
   resolvePdfExportPages,

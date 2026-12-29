@@ -739,7 +739,7 @@ describe('test sends', () => {
     expect(call.subject).toBe('[TEST] Run subject');
     expect(call.attachments).toEqual([expect.objectContaining({ filename: 'Issue-9.pdf' })]);
     // A test must never count as a read: the button bypasses the click-through.
-    expect(call.html).toContain('https://signed.test/');
+    expect(call.text).toMatch(/^Hello,[\s\S]*https:\/\/signed\.test\//);
     expect(call.html).not.toContain('/newsletter/click');
     expect(call.customArgs).toEqual({ type: 'newsletter_campaign_test', campaign_id: campaign.id });
     expect(storage.download).toHaveBeenCalledTimes(1);

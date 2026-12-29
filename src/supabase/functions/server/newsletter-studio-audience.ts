@@ -48,9 +48,10 @@ async function listExcluded(subscribers: SubscriberRecord[]): Promise<Set<string
   return new Set([...optedOut, ...(await listClosedClientEmails())]);
 }
 
-function firstNameOf(name: string | undefined, email: string): string {
+/** What a recipient is greeted by. An address is no name: without one the greeting has none. */
+function firstNameOf(name: string | undefined): string {
   const first = (name || '').trim().split(/\s+/)[0] || '';
-  return first || email.split('@')[0] || '';
+  return first.includes('@') ? '' : first;
 }
 
 /** Validate list ids and snapshot their display names. */
@@ -114,7 +115,7 @@ export async function resolveAudience(listIds: string[]): Promise<ResolvedAudien
     byEmail.set(email, {
       email,
       name: displayName,
-      firstName: firstNameOf(name, email),
+      firstName: firstNameOf(name),
       token: crypto.randomUUID().replace(/-/g, ''),
     });
   };

@@ -19,6 +19,10 @@ import { Button } from '../../../../ui/button';
 import { Card, CardContent } from '../../../../ui/card';
 import { SchedulingConfig } from '../types';
 import { cn } from '../../../../ui/utils';
+import { formatDay } from '@/shared/formatting/format';
+
+/** Two fields beside each other, where the card is wide enough for what they hold. */
+const SIDE_BY_SIDE = 'grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-4';
 
 interface SchedulingOptionsProps {
   config: SchedulingConfig;
@@ -49,7 +53,7 @@ export function SchedulingOptions({ config, onChange }: SchedulingOptionsProps) 
       {config.type === 'scheduled' && (
         <Card className="animate-in fade-in zoom-in-95 duration-200 border-primary/20 bg-primary/5">
           <CardContent className="p-4 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className={SIDE_BY_SIDE}>
               <div className="space-y-2">
                 <Label>Date</Label>
                 <DayPicker
@@ -92,7 +96,7 @@ export function SchedulingOptions({ config, onChange }: SchedulingOptionsProps) 
 
               {config.isRecurring && (
                 <div className="pl-6 space-y-4 pt-2 animate-in slide-in-from-top-2">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className={SIDE_BY_SIDE}>
                     <div className="space-y-2">
                       <Label>Frequency</Label>
                       <Select
@@ -189,7 +193,7 @@ function DayPicker({
           )}
         >
           <CalendarIcon className="mr-2 h-4 w-4" />
-          {value ? value.toDateString() : <span>Pick a date</span>}
+          {value ? formatDay(value) : <span>Pick a date</span>}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0">

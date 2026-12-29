@@ -20,4 +20,10 @@ describe('SchedulingOptions', () => {
     fireEvent.click(screen.getByRole('switch', { name: /Repeat this email/ }));
     expect(onChange).toHaveBeenCalledWith({ type: 'scheduled', isRecurring: true });
   });
+
+  it('names the chosen day as the app does everywhere, with the day first', () => {
+    const plan = { type: 'scheduled' as const, startDate: new Date(2026, 11, 30) };
+    render(<SchedulingOptions config={plan} onChange={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /30 Dec 2026/ })).toBeDefined();
+  });
 });

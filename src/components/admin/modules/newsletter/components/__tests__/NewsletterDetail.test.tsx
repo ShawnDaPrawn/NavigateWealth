@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { MemoryRouter, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import type { NewsletterCampaign } from '../../types';
 
 const hooks = vi.hoisted(() => {
@@ -28,6 +29,9 @@ const hooks = vi.hoisted(() => {
   };
 });
 
+vi.mock('@/components/auth/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'staff-1', email: 'thandi@example.test' } }),
+}));
 vi.mock('../../hooks/useNewsletterStudio', () => ({
   useStudioLists: () => hooks.lists,
   useStudioDashboard: () => hooks.dashboard,
@@ -59,10 +63,10 @@ function Location() {
 
 function renderR(ui: ReactElement, path = '/admin?module=newsletter') {
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <DataRouter initialEntries={[path]}>
       {ui}
       <Location />
-    </MemoryRouter>,
+    </DataRouter>,
   );
 }
 
@@ -152,7 +156,7 @@ describe('NewsletterDetail', () => {
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'September, revised' } });
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
-    expect(hooks.update.mutate).toHaveBeenCalledWith({
+    expect(hooks.update.mutateAsync).toHaveBeenCalledWith({
       id: 'c1',
       patch: {
         title: 'September, revised',

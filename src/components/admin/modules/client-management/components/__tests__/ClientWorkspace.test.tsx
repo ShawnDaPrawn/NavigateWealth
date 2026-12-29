@@ -3,6 +3,7 @@ import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/utils/api';
+import { renderInRouter } from '@/test/utils';
 import { AskVascoPortalTab } from '../AskVascoPortalTab';
 import { AddClientPage } from '../AddClientPage';
 import { ClientFieldRepository } from '../ClientFieldRepository';
@@ -123,7 +124,7 @@ it('does not request staff chat history and switches to the client-scoped query 
 });
 
 it('keeps mandatory portal delivery when email and its copy fields are switched off', () => {
-  render(
+  renderInRouter(
     <ComposeForm
       clientId="c1"
       clientFirstName="Maya"

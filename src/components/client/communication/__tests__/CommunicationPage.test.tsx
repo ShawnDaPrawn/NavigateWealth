@@ -46,6 +46,7 @@ const message = (over: Partial<Communication>): Communication => ({
   timestamp: day(1),
   read: true,
   priority: 'normal',
+  files: [],
   ...over,
 });
 
@@ -113,7 +114,7 @@ describe('Messages', () => {
     expect(screen.getByText('Showing 3 messages')).toBeTruthy();
 
     fireEvent.change(search, { target: { value: 'tax' } });
-    expect(screen.getByText('Showing 1 messages')).toBeTruthy();
+    expect(screen.getByText('Showing 1 message')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }));
     expect(screen.getByText('Showing 3 messages')).toBeTruthy();
 
@@ -129,6 +130,35 @@ describe('Messages', () => {
     expect(within(inbox).getByRole('combobox', { name: 'Category' })).toBeTruthy();
     expect(within(inbox).getByRole('list', { name: 'Messages' })).toBeTruthy();
     expect(screen.getByText('Choose a message to read it here.')).toBeTruthy();
+  });
+
+  // A message can be sent without an email: then this page is the only way to its files.
+  it('shows the files that were sent with a message, and opens them', () => {
+    messages = [
+      message({
+        id: 'a',
+        subject: 'Your quote',
+        files: [
+          { name: 'quote.pdf', url: 'https://files.example.test/1_quote.pdf', size: 21739 },
+          { name: 'old.pdf' },
+        ],
+      }),
+      message({ id: 'b', subject: 'Without a file' }),
+    ];
+    open();
+    const row = screen.getByRole('button', { name: /Your quote/ });
+    expect(row.textContent).toContain('General · 2 files');
+    expect(screen.getByRole('button', { name: /Without a file/ }).textContent).not.toContain('·');
+    fireEvent.click(row);
+    const reader = screen.getByRole('article', { name: 'Your quote' });
+    const file = within(reader).getByRole('link', { name: /quote\.pdf/ });
+    expect(file.textContent).toBe('quote.pdf21.23 KB');
+    expect(file.getAttribute('href')).toBe('https://files.example.test/1_quote.pdf');
+    // One that is no longer kept is named, not offered.
+    expect(within(reader).getByText('old.pdf')).toBeTruthy();
+    expect(within(reader).queryByRole('link', { name: /old\.pdf/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Without a file/ }));
+    expect(screen.queryByRole('heading', { name: 'Files' })).toBeNull();
   });
 
   it('opens a message from a button and marks it read', () => {

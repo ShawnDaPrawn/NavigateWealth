@@ -1,13 +1,15 @@
 import { format, isValid, parseISO } from 'date-fns';
 import { repeatInWords, savedClients } from './components/eventFormHelpers';
+import { isSystemEvent } from './eventWords';
 import { toCsv } from '../../../../shared/formatting/csv';
 import type { CalendarEvent } from './types';
 
 /** The time on the reader's own clock. A birthday, renewal or due date is a day. */
-function when({ id, start_at }: CalendarEvent): string {
+function when(event: CalendarEvent): string {
+  const { start_at } = event;
   const start = parseISO(start_at);
   if (!isValid(start)) return start_at;
-  const wholeDay = start_at.length === 10 || /^(birthday|renewal|task)-/.test(id);
+  const wholeDay = start_at.length === 10 || isSystemEvent(event);
   return format(start, wholeDay ? 'yyyy-MM-dd' : 'yyyy-MM-dd HH:mm');
 }
 

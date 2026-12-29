@@ -6,7 +6,7 @@
  * on a provider fault: the reason and a retry. Finished: delivered / failed /
  * read tiles and the per-recipient log.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -47,7 +47,10 @@ import { Card, CardContent, CardHeader } from '../../../../ui/card';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
 import { Textarea } from '../../../../ui/textarea';
+import { useAuth } from '../../../../auth/AuthContext';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH } from '../constants';
+import { useNewsletterDraft, type NewsletterDraft } from '../hooks/useNewsletterDraft';
 import {
   useCancelCampaign,
   useDeleteCampaign,
@@ -60,7 +63,6 @@ import {
   useStudioCampaignStats,
   useStudioDashboard,
   useStudioLists,
-  useUpdateCampaign,
   useUploadCampaignPdf,
 } from '../hooks/useNewsletterStudio';
 import type { NewsletterCampaign, NewsletterCaps } from '../types';
@@ -98,6 +100,13 @@ export function NewsletterDetail({
   const remove = useDeleteCampaign();
   const { confirm, confirmDialog } = useConfirm();
   const canDelete = caps.delete && isCampaignDeletable(campaign);
+  const draft = useNewsletterDraft(campaign);
+  const unsaved = editable && draft.unsaved;
+  const { finish, leaveDialog } = useUnfinishedWork({
+    unfinished: unsaved,
+    message: 'The changes to this newsletter are not saved yet.',
+    onSave: draft.complete ? draft.save : undefined,
+  });
 
   const handleDelete = async () => {
     const ok = await confirm({
@@ -109,7 +118,12 @@ export function NewsletterDetail({
       destructive: true,
     });
     if (!ok) return;
-    remove.mutate(campaign.id, { onSuccess: onDeleted });
+    remove.mutate(campaign.id, {
+      onSuccess: () => {
+        finish();
+        onDeleted();
+      },
+    });
   };
 
   return (
@@ -140,6 +154,7 @@ export function NewsletterDetail({
         }
       />
       {confirmDialog}
+      {leaveDialog}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
           {campaign.source === 'routine' && campaign.status === 'draft' ? (
@@ -162,7 +177,7 @@ export function NewsletterDetail({
           ) : null}
 
           {editable ? (
-            <DraftEditor campaign={campaign} caps={caps} />
+            <DraftEditor campaign={campaign} caps={caps} draft={draft} />
           ) : (
             <SentSummary campaign={campaign} />
           )}
@@ -171,7 +186,7 @@ export function NewsletterDetail({
         </div>
 
         <div className="space-y-6">
-          <ActionsCard campaign={campaign} caps={caps} />
+          <ActionsCard campaign={campaign} caps={caps} unsaved={unsaved} />
         </div>
       </div>
     </div>
@@ -180,32 +195,17 @@ export function NewsletterDetail({
 
 // ── Draft editor ─────────────────────────────────────────────────────────────
 
-function DraftEditor({ campaign, caps }: { campaign: NewsletterCampaign; caps: NewsletterCaps }) {
-  const [title, setTitle] = useState(campaign.title);
-  const [description, setDescription] = useState(campaign.description);
-  const [listIds, setListIds] = useState(campaign.listIds);
-  useEffect(() => {
-    setTitle(campaign.title);
-    setDescription(campaign.description);
-    setListIds(campaign.listIds);
-  }, [campaign.id, campaign.title, campaign.description, campaign.listIds]);
-
+function DraftEditor({
+  campaign,
+  caps,
+  draft,
+}: {
+  campaign: NewsletterCampaign;
+  caps: NewsletterCaps;
+  draft: NewsletterDraft;
+}) {
   const lists = useStudioLists();
-  const update = useUpdateCampaign();
   const upload = useUploadCampaignPdf();
-
-  const dirty =
-    title.trim() !== campaign.title ||
-    description.trim() !== campaign.description ||
-    listIds.join('|') !== campaign.listIds.join('|');
-  const valid =
-    title.trim().length > 0 &&
-    title.trim().length <= TITLE_MAX_LENGTH &&
-    description.trim().length > 0 &&
-    description.trim().length <= DESCRIPTION_MAX_LENGTH;
-  // No audience requirement, matching NewsletterEditor: a website-only draft
-  // must still be able to save a title or description correction without
-  // first being given an audience it will never email (review finding).
 
   return (
     <Card className="gap-0">
@@ -232,10 +232,10 @@ function DraftEditor({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
           <Label htmlFor="nl-detail-title">Title</Label>
           <Input
             id="nl-detail-title"
-            value={title}
+            value={draft.title}
             maxLength={TITLE_MAX_LENGTH}
             disabled={!caps.create}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => draft.change({ title: e.target.value })}
           />
           <p className="text-xs text-muted-foreground">Also the email subject line.</p>
         </div>
@@ -244,10 +244,10 @@ function DraftEditor({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
           <Label htmlFor="nl-detail-description">Description</Label>
           <Textarea
             id="nl-detail-description"
-            value={description}
+            value={draft.description}
             maxLength={DESCRIPTION_MAX_LENGTH}
             disabled={!caps.create}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(e) => draft.change({ description: e.target.value })}
             rows={4}
           />
           <p className="text-xs text-muted-foreground">
@@ -262,37 +262,24 @@ function DraftEditor({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
             loading={lists.isLoading}
             error={lists.error}
             onRetry={() => void lists.refetch()}
-            value={listIds}
-            onChange={setListIds}
+            value={draft.listIds}
+            onChange={(listIds) => draft.change({ listIds })}
             disabled={!caps.create}
           />
         </div>
 
         {caps.create ? (
           <div className="flex items-center justify-end gap-2 border-t border-border/60 pt-4 flex-wrap">
-            {dirty ? (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setTitle(campaign.title);
-                  setDescription(campaign.description);
-                  setListIds(campaign.listIds);
-                }}
-                disabled={update.isPending}
-              >
+            {draft.unsaved ? (
+              <Button variant="ghost" onClick={draft.discard} disabled={draft.saving}>
                 Discard changes
               </Button>
             ) : null}
             <Button
-              onClick={() =>
-                update.mutate({
-                  id: campaign.id,
-                  patch: { title: title.trim(), description: description.trim(), listIds },
-                })
-              }
-              disabled={!dirty || !valid || update.isPending}
+              onClick={() => void draft.save()}
+              disabled={!draft.unsaved || !draft.complete || draft.saving}
             >
-              {update.isPending ? (
+              {draft.saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
               ) : (
                 <Save className="h-4 w-4" aria-hidden />
@@ -350,7 +337,17 @@ function SentSummary({ campaign }: { campaign: NewsletterCampaign }) {
 
 // ── Actions ──────────────────────────────────────────────────────────────────
 
-function ActionsCard({ campaign, caps }: { campaign: NewsletterCampaign; caps: NewsletterCaps }) {
+function ActionsCard({
+  campaign,
+  caps,
+  unsaved,
+}: {
+  campaign: NewsletterCampaign;
+  caps: NewsletterCaps;
+  /** Something in the form beside this is not saved: what goes out would be the older wording. */
+  unsaved: boolean;
+}) {
+  const { user } = useAuth();
   const [testOpen, setTestOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
@@ -369,6 +366,7 @@ function ActionsCard({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
   const editable = EDITABLE.includes(campaign.status);
   const inFlight = IN_FLIGHT.includes(campaign.status);
   const hasPdf = Boolean(campaign.pdf);
+  const ready = hasPdf && !unsaved;
   const hasAudience = campaign.listIds.length > 0;
   const live = campaign.website;
   const schedulerLive = schedulerHealth(dashboard.data?.processor).level === 'live';
@@ -390,6 +388,11 @@ function ActionsCard({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
               The newsletter cannot be tested, scheduled or sent until its PDF is uploaded.
             </Notice>
           ) : null}
+          {unsaved ? (
+            <Notice tone="warn" icon={AlertTriangle} title="Save your changes first">
+              A newsletter is sent and published as it was last saved.
+            </Notice>
+          ) : null}
           {inFlight ? (
             <div className="space-y-2">
               <CampaignProgressLine campaign={campaign} />
@@ -405,21 +408,21 @@ function ActionsCard({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
               <Button
                 variant="outline"
                 onClick={() => setTestOpen(true)}
-                disabled={!hasPdf || sendTest.isPending}
+                disabled={!ready || sendTest.isPending}
               >
                 <FlaskConical className="h-4 w-4" aria-hidden /> Send myself a test
               </Button>
               <Button
                 variant="outline"
                 onClick={() => setScheduleOpen(true)}
-                disabled={!hasPdf || schedule.isPending}
+                disabled={!ready || schedule.isPending}
               >
                 <CalendarClock className="h-4 w-4" aria-hidden />
                 {campaign.status === 'scheduled' ? 'Change the time' : 'Schedule'}
               </Button>
               <Button
                 onClick={() => setSendOpen(true)}
-                disabled={!hasPdf || !hasAudience || sendNow.isPending}
+                disabled={!ready || !hasAudience || sendNow.isPending}
               >
                 {sendNow.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -472,6 +475,7 @@ function ActionsCard({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
         <TestSendDialog
           open={testOpen}
           onOpenChange={setTestOpen}
+          defaultEmail={user?.email}
           pending={sendTest.isPending}
           onSend={(emails) => sendTest.mutateAsync({ id: campaign.id, emails })}
         />
@@ -565,7 +569,7 @@ function ActionsCard({ campaign, caps }: { campaign: NewsletterCampaign; caps: N
                   variant="outline"
                   className="w-full"
                   onClick={() => publish.mutate({ id: campaign.id })}
-                  disabled={!hasPdf || publish.isPending}
+                  disabled={!ready || publish.isPending}
                 >
                   {publish.isPending ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
