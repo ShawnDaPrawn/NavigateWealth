@@ -7,7 +7,8 @@
  * Presentation-only — all mutations and data fetching remain in the parent.
  */
 
-import React, { useState, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo } from 'react';
+import type { ChangeEvent } from 'react';
 import type ReactQuill from 'react-quill-new';
 import { FormattedTextBox } from '../../../../components/FormattedTextBox';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../../ui/card';
@@ -36,6 +37,10 @@ import {
 } from 'lucide-react';
 import { CATEGORIES, PRIORITIES } from './constants';
 import { ATTACHMENTS_TOO_LARGE, MAX_ATTACHMENT_BYTES } from '@/shared/communication/attachments';
+import { useUnfinishedWork } from '@/components/shared/unsaved-changes';
+
+/** Compose | History: the form stays, with what is in it, while one looks at the history. */
+const OWN_VIEWS = ['cview'];
 
 export interface ComposeFormProps {
   clientFirstName: string;
@@ -105,7 +110,7 @@ export function ComposeForm({
     return !text;
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     // Copied at once: emptying the picker empties the browser's own list too, and
     // the update below can run later than this line.
     const files = Array.from(e.target.files ?? []);
@@ -132,27 +137,11 @@ export function ComposeForm({
     });
   };
 
-  /** Called by the parent after a successful send to clear the form. */
-  const resetForm = () => {
-    setSubject('');
-    setMessage('');
-    setCategory('General');
-    setPriority('normal');
-    setSendEmail(true);
-    setAttachments([]);
-    setEncryptAttachments(false);
-    setCcAdmin(false);
-    setAdditionalCc('');
-  };
-
-  // Expose reset imperatively via ref if needed, but the parent can also
-  // key-remount this component. For now, attach to window for parent access.
-  // This is a pragmatic choice — a proper solution would use useImperativeHandle.
-  React.useEffect(() => {
-    // WORKAROUND: Attach reset function to component for parent access.
-    // Proper solution: useImperativeHandle with forwardRef.
-    (ComposeForm as unknown as Record<string, unknown>).__resetForm = resetForm;
-  }, []);
+  const { leaveDialog } = useUnfinishedWork({
+    unfinished: !!subject.trim() || !isMessageEmpty(message) || attachments.length > 0,
+    message: 'This message is not sent yet. What you wrote is lost when you leave.',
+    ownParams: OWN_VIEWS,
+  });
 
   // Encrypted files go through the client's documents, which has its own limit.
   const attachmentsTooLarge =
@@ -411,6 +400,7 @@ export function ComposeForm({
           </Button>
         </div>
       </CardContent>
+      {leaveDialog}
     </Card>
   );
 }

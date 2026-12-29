@@ -332,7 +332,8 @@ export function CommunicationTab({ client }: CommunicationTabProps) {
           </SegmentedTrigger>
         </SegmentedList>
 
-        <TabsContent value="compose" className="mt-0">
+        {/* Kept while the history is open: a message half written is still there after it. */}
+        <TabsContent value="compose" forceMount className="mt-0 data-[state=inactive]:hidden">
           <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
             <ComposeForm
               key={composeKey}

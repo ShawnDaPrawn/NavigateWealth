@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@/test/utils';
+import { cleanup, fireEvent, renderInRouter, screen } from '@/test/utils';
 
 vi.mock('react-quill-new', async () => {
   const { forwardRef } = await import('react');
@@ -23,7 +23,7 @@ function choose(input: HTMLInputElement, name: string) {
 }
 
 it('keeps every file chosen for a client message, also after typing', () => {
-  const { container } = render(
+  const { container } = renderInRouter(
     <ComposeForm
       clientFirstName="Elsa"
       clientLastName="Example"
