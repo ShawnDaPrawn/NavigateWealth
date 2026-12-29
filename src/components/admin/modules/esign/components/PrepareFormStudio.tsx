@@ -285,19 +285,18 @@ export function PrepareFormStudio({
     sending,
   });
 
-  /**
-   * Filter the in-memory fields to only those belonging to the active
-   * document. Fields without an explicit `document_id` (legacy) are
-   * scoped to the primary document so old drafts continue to render.
-   */
+  /** The document a field stands on. Fields without a `document_id` (legacy) stand
+   *  on the first one, so old drafts continue to render. */
+  const documentOf = useCallback(
+    (field: EsignField) => field.document_id ?? envelope.document_id,
+    [envelope.document_id],
+  );
+
+  /** Filter the in-memory fields to only those belonging to the active document. */
   const visibleFields = useMemo<EsignField[]>(() => {
     if (envelopeDocuments.length <= 1) return fields;
-    return fields.filter((f) => {
-      const docId =
-        (f as EsignField & { document_id?: string }).document_id ?? envelope.document_id;
-      return docId === activeDocumentId;
-    });
-  }, [fields, envelopeDocuments.length, activeDocumentId, envelope.document_id]);
+    return fields.filter((field) => documentOf(field) === activeDocumentId);
+  }, [fields, envelopeDocuments.length, activeDocumentId, documentOf]);
 
   // ==================== FIELD OPERATIONS ====================
 
@@ -421,7 +420,8 @@ export function PrepareFormStudio({
 
   /** A field pressed in the list of placed fields: open its document, select it, show it. */
   const showField = (field: EsignField) => {
-    if (field.document_id) setActiveDocumentId(field.document_id);
+    const documentId = documentOf(field);
+    if (documentId) setActiveDocumentId(documentId);
     selectOnly(field.id);
     scrollToField(canvasRef.current, field.id);
   };

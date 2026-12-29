@@ -179,6 +179,39 @@ describe('PrepareFormStudio interactions', () => {
     expect(onSaveFields).toHaveBeenCalledTimes(3);
   });
 
+  it('opens the first document for a placed field that names none', async () => {
+    const documents = ['one', 'two'].map((id, i) => ({
+      document_id: id,
+      display_name: `Contract ${id}`,
+      original_filename: `${id}.pdf`,
+      position: i,
+    }));
+    listEnvelopeDocuments.mockResolvedValueOnce({ documents });
+    const field = { type: 'signature', signer_id: signers[0].email, page: 1, required: true };
+    const fields = [
+      // Placed when an envelope still had one document.
+      { ...field, id: 'f1', metadata: { label: 'Sign the old one' } },
+      { ...field, id: 'f2', metadata: { label: 'Sign the second' }, document_id: 'two' },
+    ] as unknown as EsignEnvelope['fields'];
+    render(
+      <PrepareFormStudio
+        envelope={{ ...envelope, document_id: 'one', fields }}
+        signers={signers}
+      />,
+    );
+    const open = () =>
+      screen
+        .getAllByRole('button', { name: /^Contract/ })
+        .find((tab) => tab.getAttribute('aria-current') === 'true')?.textContent;
+    fireEvent.click(await screen.findByRole('button', { name: /^Contract two/ }));
+    expect(open()).toContain('Contract two');
+    fireEvent.click(screen.getByRole('button', { name: /^Placed Fields/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Sign the old one.*Page 1/ }));
+    expect(open()).toContain('Contract one');
+    fireEvent.click(screen.getByRole('button', { name: /^Sign the second.*Page 1/ }));
+    expect(open()).toContain('Contract two');
+  });
+
   it('Save button is disabled on initial mount (no unsaved changes)', () => {
     render(<PrepareFormStudio envelope={envelope} signers={signers} />);
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
