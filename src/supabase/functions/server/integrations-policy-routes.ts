@@ -41,6 +41,7 @@ import type { KvPolicy, KvSchema, SchemaField, KvProvider } from './integrations
 import { recalculateClientTotals } from './integrations-derive.ts';
 import { collectPolicyRenewals } from './integrations-policy-renewals.ts';
 import { listNeedsAnalyses } from './repositories/needs-analysis-repository.ts';
+import { changeClientPolicies, clientPolicies } from './repositories/client-policies-repository.ts';
 import { parseDashboardPeriod, periodWindow } from './dashboard-period.ts';
 import { POLICY_DOC_BUCKET, POLICY_CATEGORY_LABELS } from './integrations-document-storage.ts';
 import { requireClientAccess, requireStaffClientAccess } from './client-access.ts';
@@ -409,16 +410,10 @@ app.delete('/policies', requireAuth, async (c) => {
     const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
-    const policiesKey = `policies:client:${clientId}`;
-    let policies = (await kv.get(policiesKey)) || [];
-
     // Find the policy to check for attached document before removing
-    const policyToDelete = (policies as KvPolicy[]).find((p: KvPolicy) => p.id === id);
+    const policyToDelete = (await clientPolicies(clientId)).find((p) => p.id === id);
 
-    const initialLength = policies.length;
-    policies = policies.filter((p: KvPolicy) => p.id !== id);
-
-    if (policies.length === initialLength) {
+    if (!policyToDelete) {
       return c.json({ error: 'Policy not found' }, 404);
     }
 
@@ -426,7 +421,7 @@ app.delete('/policies', requireAuth, async (c) => {
     // deleting it anyway left the client's PDF stored with nothing pointing at
     // it. Storage answers a refusal as `error` rather than by throwing, so
     // both are checked. A file that is already missing is no error here.
-    if (policyToDelete?.document?.storageKey) {
+    if (policyToDelete.document?.storageKey) {
       const storageKey = policyToDelete.document.storageKey;
       let removeError: unknown = null;
       try {
@@ -453,7 +448,7 @@ app.delete('/policies', requireAuth, async (c) => {
       log.info('Deleted attached document during policy deletion', { policyId: id, storageKey });
     }
 
-    await kv.set(policiesKey, policies);
+    await changeClientPolicies(clientId, (policies) => policies.filter((p) => p.id !== id));
     await recalculateClientTotals(clientId);
 
     return c.json({ success: true });

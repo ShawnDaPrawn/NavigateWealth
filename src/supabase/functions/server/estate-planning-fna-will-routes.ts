@@ -428,6 +428,18 @@ app.delete('/wills/:willId', async (c) => {
   }
 });
 
+/**
+ * Changes a will as it stands now. Storage takes a moment, so the will that was
+ * read before it can be out of date, or deleted: then there is nothing to change.
+ */
+async function changeWill(kvKey: string, change: Record<string, unknown>) {
+  const will = await kv.get(kvKey);
+  if (!will) return null;
+  const updated = { ...will, ...change, updatedAt: new Date().toISOString() };
+  await kv.set(kvKey, updated);
+  return updated;
+}
+
 app.post('/wills/:willId/attach-signed', async (c) => {
   try {
     log.info('POST /estate-planning-fna/wills/:willId/attach-signed');
@@ -496,19 +508,19 @@ app.post('/wills/:willId/attach-signed', async (c) => {
       );
     }
 
-    const timestamp = new Date().toISOString();
-    const updatedWill = {
-      ...will,
+    const updatedWill = await changeWill(kvKey, {
       status: 'signed',
       signedDocumentPath: storagePath,
       signedDocumentFileName: file.name,
       signedDocumentFileSize: file.size,
-      signedAt: timestamp,
+      signedAt: new Date().toISOString(),
       signedBy: user?.email || user?.id || 'admin',
-      updatedAt: timestamp,
-    };
-
-    await kv.set(kvKey, updatedWill);
+    });
+    if (!updatedWill) {
+      // Deleted while its document was on the way: keep no file that nothing names.
+      await supabase.storage.from(LEGAL_DOCS_BUCKET).remove([storagePath]);
+      return c.json({ success: false, error: 'Will not found' }, 404);
+    }
 
     log.info('Signed document attached to will:', { willId, storagePath });
 
@@ -603,18 +615,15 @@ app.delete('/wills/:willId/signed-document', async (c) => {
       );
     }
 
-    const updatedWill = {
-      ...will,
+    const updatedWill = await changeWill(kvKey, {
       status: 'finalized',
       signedDocumentPath: null,
       signedDocumentFileName: null,
       signedDocumentFileSize: null,
       signedAt: null,
       signedBy: null,
-      updatedAt: new Date().toISOString(),
-    };
-
-    await kv.set(kvKey, updatedWill);
+    });
+    if (!updatedWill) return c.json({ success: false, error: 'Will not found' }, 404);
 
     log.info('Signed document removed from will:', { willId });
 
