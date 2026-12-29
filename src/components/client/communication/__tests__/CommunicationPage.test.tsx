@@ -27,7 +27,10 @@ vi.mock('../../../modals/ConsultationModal', () => ({
 
 const { CommunicationPage } = await import('../CommunicationPage');
 
-const day = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
+// One moment for all: the page sorts by time, so a clock that ticked between
+// two messages put them in another order and failed this suite at random.
+const now = Date.now();
+const day = (n: number) => new Date(now - n * 24 * 60 * 60 * 1000);
 const message = (over: Partial<Communication>): Communication => ({
   id: 'm',
   from: 'Navigate Wealth',
