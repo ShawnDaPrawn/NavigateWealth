@@ -15,6 +15,8 @@ interface UploadedFillNoteProps {
   /** How many of them the record filled; undefined until it is filled. */
   filledCount?: number;
   missing: string[];
+  /** On the record, but the box did not take it. */
+  refused?: string[];
   /** The form's name, when several forms are filled together. */
   label?: string;
 }
@@ -24,6 +26,7 @@ export function UploadedFillNote({
   linkedCount,
   filledCount,
   missing,
+  refused = [],
   label,
 }: UploadedFillNoteProps) {
   if (linkedCount === 0) {
@@ -46,10 +49,16 @@ export function UploadedFillNote({
     `Filled ${filledCount} of ${linkedCount} linked ${linkedCount === 1 ? 'box' : 'boxes'} from ${name}’s record.` +
     (missing.length > 0
       ? ` Not on the record: ${listOf(missing)}. Add ${them} to the client’s profile, or write ${them} in on the printed form.`
+      : '') +
+    (refused.length > 0
+      ? ` Could not be filled in: ${listOf(refused)}. Write ${refused.length === 1 ? 'it' : 'them'} in on the printed form.`
       : '');
 
   return (
-    <div role="status" className={`ds-notice mt-3 ${missing.length ? 'attn' : ''}`}>
+    <div
+      role="status"
+      className={`ds-notice mt-3 ${missing.length || refused.length ? 'attn' : ''}`}
+    >
       <span>{ledBy(label, sentence)}</span>
     </div>
   );
@@ -63,13 +72,14 @@ export function UploadedFormFillNote({
   form: FormDefinition;
   client: PickedClient;
 }) {
-  const { linked, filledCount, missing } = useUploadedPdf(form, client);
+  const { linked, filledCount, missing, refused } = useUploadedPdf(form, client);
   return (
     <UploadedFillNote
       client={client}
       linkedCount={linked.length}
       filledCount={filledCount}
       missing={missing}
+      refused={refused}
       label={form.name}
     />
   );

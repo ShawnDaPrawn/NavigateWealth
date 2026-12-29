@@ -2,6 +2,10 @@
  * Shared Form Prefill Resolver — consolidates profile, keys, policies, and intake sources.
  */
 
+import {
+  answerLabel,
+  MARITAL_STATUS_OPTIONS,
+} from '../../../shared/client-profile/profileAnswers.ts';
 import { INA_RISK_PROFILE_ORDER } from '../../../shared/fna-calculations/investment.ts';
 import { getFormFieldMappings } from '../../../shared/form-prefill/form-field-registry.ts';
 import type {
@@ -222,6 +226,7 @@ function resolveCanonicalKey(
       'profile_phone_number',
     ],
     profile_id_number: ['idNumber', 'identityNumber', 'passportNumber', 'profile_id_number'],
+    profile_passport_number: ['passportNumber', 'profile_passport_number'],
     profile_date_of_birth: ['dateOfBirth', 'date_of_birth', 'profile_date_of_birth'],
     profile_gross_monthly_income: [
       'grossMonthlyIncome',
@@ -484,6 +489,12 @@ export function applySelectedMatches(
 }
 
 /** Resolve template PDF field mappings against client data. */
+/** What is written into a box of a provider's PDF: words for a code, cents for half a rand. */
+function formatBoxValue(canonicalKey: string, value: unknown): unknown {
+  if (canonicalKey === 'profile_marital_status') return answerLabel(MARITAL_STATUS_OPTIONS, value);
+  return typeof value === 'number' && !Number.isInteger(value) ? value.toFixed(2) : value;
+}
+
 export async function resolveTemplatePrefill(
   clientId: string,
   templateId: string,
@@ -501,7 +512,7 @@ export async function resolveTemplatePrefill(
     matches.push({
       formField: field.name,
       label: field.label || field.name,
-      proposedValue: resolved.value,
+      proposedValue: formatBoxValue(field.canonicalKey, resolved.value),
       canonicalKey: field.canonicalKey,
       source: resolved.source,
       confidence: resolved.confidence,

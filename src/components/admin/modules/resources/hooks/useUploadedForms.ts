@@ -44,16 +44,6 @@ export function uploadedToForm(template: FormTemplateRecord): FormDefinition {
   };
 }
 
-/** The file's bytes as base64, the form the upload route takes. */
-export async function fileToBase64(file: Blob): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
-}
-
 export function useUploadedForms() {
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -70,12 +60,7 @@ export function useUploadedForms() {
   /** Uploads a PDF; the server finds its boxes and links the ones it recognises. */
   const upload = useCallback(
     async (file: File, name: string) => {
-      const created = await uploadFormTemplate({
-        name,
-        fileName: file.name,
-        mimeType: file.type || 'application/pdf',
-        base64Content: await fileToBase64(file),
-      });
+      const created = await uploadFormTemplate(file, name);
       await refresh();
       return created;
     },

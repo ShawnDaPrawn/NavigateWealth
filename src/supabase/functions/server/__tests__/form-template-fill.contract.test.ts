@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FormTemplateRecord } from '../../../../shared/form-prefill/types.ts';
@@ -205,6 +206,154 @@ describe('external form templates', () => {
     expect(form.getCheckBox('resident').isChecked()).toBe(false);
     expect(form.getRadioGroup('contact').getSelected()).toBe('Post');
     expect(form.getDropdown('currency').getSelected()).toEqual(['USD']);
+  });
+
+  it('leaves a box as the provider made it when the client’s record has nothing for it', async () => {
+    const template = await createTemplate();
+    await mapProfileFields(template);
+    kvStore.set('user_profile:alice:personal_info', { firstName: 'Sam' });
+    const { data } = await call('/' + template.id + '/fill', { method: 'POST', body });
+    expect(data.filledFields).toEqual(['full_name']);
+    expect(data.unresolvedFields).toEqual(['resident', 'contact', 'currency']);
+    const form = (await PDFDocument.load(data.filledBase64)).getForm();
+    // Ticked in the provider's file, and nothing on the record says otherwise.
+    expect(form.getCheckBox('resident').isChecked()).toBe(true);
+  });
+
+  it('counts only the boxes that took their value', async () => {
+    const template = await createTemplate();
+    await mapProfileFields(template);
+    kvStore.set('user_profile:alice:personal_info', {
+      firstName: 'Sam',
+      resident: 'sam@example.test',
+      contact: 'By pigeon',
+      currency: 'zar',
+    });
+    const { data } = await call('/' + template.id + '/fill', { method: 'POST', body });
+    expect(data.filledFields).toEqual(['full_name', 'currency']);
+    expect(data.unresolvedFields).toEqual(['resident', 'contact']);
+    const form = (await PDFDocument.load(data.filledBase64)).getForm();
+    expect(form.getCheckBox('resident').isChecked()).toBe(true);
+    expect(form.getDropdown('currency').getSelected()).toEqual(['ZAR']);
+  });
+
+  it('writes answers and amounts as people do, in letters the form can show', async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage();
+    const names = ['full_name', 'marital_status', 'gross_monthly_income', 'net_income', 'id_no'];
+    names.forEach((name, i) => {
+      pdf
+        .getForm()
+        .createTextField(name)
+        .addToPage(page, { y: 600 - i * 60 });
+    });
+    pdf.getForm().getTextField('id_no').setMaxLength(6);
+    const marriage = pdf.getForm().createRadioGroup('Marital status');
+    marriage.addOptionToPage('Single', page, { y: 100 });
+    marriage.addOptionToPage('Life partner', page, { y: 50 });
+    const content = { ...upload, base64Content: await pdf.saveAsBase64() };
+    const { data: template } = await call('/', { method: 'POST', body: content });
+    kvStore.set('user_profile:alice:personal_info', {
+      firstName: 'Ṱhilivhali',
+      lastName: 'Ṋetshiavha',
+      idNumber: '8506155012089',
+      maritalStatus: 'life-partner',
+      grossMonthlyIncome: 62500.5,
+      netMonthlyIncome: 48000,
+    });
+    const { data: preview } = await call('/' + template.id + '/preview', { method: 'POST', body });
+    expect(preview.matches.map((match: { proposedValue: unknown }) => match.proposedValue)).toEqual(
+      ['Ṱhilivhali Ṋetshiavha', 'Life Partner', '62500.50', 48000, '8506155012089', 'Life Partner'],
+    );
+    const { data } = await call('/' + template.id + '/fill', { method: 'POST', body });
+    const form = (await PDFDocument.load(data.filledBase64)).getForm();
+    expect(names.map((name) => form.getTextField(name).getText())).toEqual([
+      'Thilivhali Netshiavha',
+      'Life Partner',
+      '62500.50',
+      '48000',
+      undefined,
+    ]);
+    expect(form.getRadioGroup('Marital status').getSelected()).toBe('Life partner');
+    // An ID number does not go into a box of six characters: neither cut, nor counted.
+    expect(data.unresolvedFields).toEqual(['id_no']);
+  });
+
+  it('gives a passport number to the box that asks for one, and the ID number to no such box', async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage();
+    ['ID number', 'Passport number'].forEach((name, i) =>
+      pdf
+        .getForm()
+        .createTextField(name)
+        .addToPage(page, { y: 600 - i * 60 }),
+    );
+    const content = { ...upload, base64Content: await pdf.saveAsBase64() };
+    const { data: template } = await call('/', { method: 'POST', body: content });
+    const written = async (record: Record<string, string>) => {
+      kvStore.set('user_profile:alice:personal_info', record);
+      const { data } = await call('/' + template.id + '/fill', { method: 'POST', body });
+      const form = (await PDFDocument.load(data.filledBase64)).getForm();
+      return [form.getTextField('ID number'), form.getTextField('Passport number')].map((box) =>
+        box.getText(),
+      );
+    };
+    expect(await written({ idNumber: '8506155012089' })).toEqual(['8506155012089', undefined]);
+    // Somebody without an ID number: forms ask for "ID or passport" under either name.
+    expect(await written({ passportNumber: 'A1234567' })).toEqual(['A1234567', 'A1234567']);
+  });
+
+  it('knows what kind each box is, and lists none that nothing can be written into', async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage();
+    const form = pdf.getForm();
+    form.createTextField('Surname').addToPage(page, { y: 600 });
+    form.createButton('Print this form').addToPage('Print', page, { y: 500 });
+    form.createCheckBox('Agreed').addToPage(page, { y: 400 });
+    form.createOptionList('Funds').addToPage(page, { y: 300 });
+    const content = { ...upload, base64Content: await pdf.saveAsBase64() };
+    const { data } = await call('/', { method: 'POST', body: content });
+    expect(data.fields).toEqual([
+      expect.objectContaining({
+        name: 'Surname',
+        type: 'text',
+        canonicalKey: 'profile_last_name',
+      }),
+      expect.objectContaining({ name: 'Agreed', type: 'checkbox' }),
+      expect.objectContaining({ name: 'Funds', type: 'unknown' }),
+    ]);
+  });
+
+  it('takes no locked form, and says where to unlock it', async () => {
+    const locked = readFileSync(
+      'src/utils/pdf/__tests__/fixtures/aes-128-restricted.pdf',
+      'base64',
+    );
+    const refused = await call(
+      '/',
+      { method: 'POST', body: { ...upload, base64Content: locked } },
+      400,
+    );
+    expect(refused.error).toBe(
+      'This PDF is locked against changes, so nothing can be filled in on it. Unlock it with the PDF Decryptor (Resources, Tools), and upload the unlocked copy.',
+    );
+    expect(storage.upload).not.toHaveBeenCalled();
+
+    // One stored before this was asked.
+    const template = await createTemplate();
+    files.set(template.storagePath, Buffer.from(locked, 'base64'));
+    const old = await call('/' + template.id + '/fill', { method: 'POST', body }, 400);
+    expect(old.error).toBe(refused.error);
+  });
+
+  it.each([
+    ['a file that is no PDF', btoa('a letter'), 'This file is not a PDF.'],
+    ['a file that arrived broken', '%%%', 'The file did not arrive whole. Upload it again.'],
+  ])('takes nothing of %s', async (_, base64Content, words) => {
+    const refused = await call('/', { method: 'POST', body: { ...upload, base64Content } }, 400);
+    expect(refused.error).toBe(words);
+    expect(storage.upload).not.toHaveBeenCalled();
+    expect((await call('/')).data).toEqual([]);
   });
 
   it('rejects missing file data and unknown mappings without creating a record', async () => {

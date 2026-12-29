@@ -74,6 +74,21 @@ describe('UploadedFillNote', () => {
     );
   });
 
+  it('names what is on the record and did not go into its box', () => {
+    render(
+      <UploadedFillNote
+        client={thandi}
+        linkedCount={3}
+        filledCount={1}
+        missing={[]}
+        refused={['ID number', 'Marital status']}
+      />,
+    );
+    expect(said()).toBe(
+      'Filled 1 of 3 linked boxes from Thandi Mokoena’s record. Could not be filled in: ID number and Marital status. Write them in on the printed form.',
+    );
+  });
+
   it('says an unlinked PDF among several prints blank', () => {
     render(<UploadedFillNote client={thandi} linkedCount={0} missing={[]} label="Discovery" />);
     expect(said()).toBe(

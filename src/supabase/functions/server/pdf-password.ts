@@ -59,3 +59,12 @@ export async function needsPasswordToOpen(
     return isPasswordError(error);
   }
 }
+
+/**
+ * Whether a PDF is locked at all, be it only against changes: pdf-lib cannot
+ * write into it, and saves a broken file. `text` is the file read as latin1,
+ * one character for each byte.
+ */
+export function isLockedPdf(text: string): boolean {
+  return /\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/.test(text);
+}

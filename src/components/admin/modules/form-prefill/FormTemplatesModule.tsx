@@ -36,6 +36,7 @@ import { ErrorState } from '../../layout/page';
 import { ClientPicker } from '../../../shared/ClientPicker';
 import { fetchClientDirectory } from '../../../../shared/api/clientDirectory';
 import { directoryPerson } from '../../../../shared/client-profile';
+import { saveFile } from '../../../../utils/platform/saveFile';
 import { resourceKeys } from '../../../../utils/queryKeys';
 
 interface ClientOption {
@@ -71,6 +72,8 @@ export function FormTemplatesModule({
   );
   const [name, setName] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  // A new field after each upload: the old one would go on naming the file sent.
+  const [uploads, setUploads] = useState(0);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [prefillResult, setPrefillResult] = useState<TemplatePrefillResolveResponse | null>(null);
   const [prefillLoading, setPrefillLoading] = useState(false);
@@ -134,21 +137,16 @@ export function FormTemplatesModule({
 
     setUploading(true);
     try {
-      const base64Content = await fileToBase64(file);
-      const created = await uploadFormTemplate({
-        name: name.trim(),
-        fileName: file.name,
-        mimeType: file.type || 'application/pdf',
-        base64Content,
-      });
+      const created = await uploadFormTemplate(file, name.trim());
       const autoAssignedCount = created.fields.filter((field) =>
         Boolean(field.canonicalKey),
       ).length;
       toast.success(
-        `Template uploaded - auto-assigned ${autoAssignedCount} of ${created.fields.length} field(s)`,
+        `Template uploaded, ${autoAssignedCount} of ${created.fields.length} fields auto-assigned`,
       );
       setName('');
       setFile(null);
+      setUploads((count) => count + 1);
       setSelectedTemplateId(created.id);
       forgetFormsPageCopy();
       await loadTemplates();
@@ -179,7 +177,7 @@ export function FormTemplatesModule({
         prev.map((template) => (template.id === updated.id ? updated : template)),
       );
       forgetFormsPageCopy();
-      toast.success(`Auto-assigned ${assignedCount} field(s)`);
+      toast.success(`Auto-assigned ${assignedCount} ${assignedCount === 1 ? 'field' : 'fields'}`);
     } catch {
       toast.error('Failed to auto-assign fields');
     }
@@ -230,12 +228,12 @@ export function FormTemplatesModule({
       const result = await fillFormTemplate(selectedTemplate.id, effectiveClientId, {
         attachToDocuments,
       });
-      const link = document.createElement('a');
-      link.href = `data:application/pdf;base64,${result.filledBase64}`;
-      link.download = result.fileName;
-      link.click();
-      const attachMsg = result.attachedDocument ? ' and attached to client documents' : '';
-      toast.success(`Filled ${result.filledFields.length} field(s)${attachMsg}`);
+      const bytes = Uint8Array.from(atob(result.filledBase64), (char) => char.charCodeAt(0));
+      saveFile(new Blob([bytes], { type: 'application/pdf' }), result.fileName);
+      const attachMsg = result.attachedDocument ? ', attached to the client’s documents' : '';
+      toast.success(
+        `Filled ${result.filledFields.length} of ${selectedTemplate.fields.length} fields${attachMsg}`,
+      );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Fill failed');
     }
@@ -306,6 +304,7 @@ export function FormTemplatesModule({
             <div className="space-y-2">
               <Label htmlFor="template-file">PDF file</Label>
               <Input
+                key={uploads}
                 id="template-file"
                 type="file"
                 accept="application/pdf,.pdf"
@@ -456,14 +455,4 @@ export function FormTemplatesModule({
       />
     </div>
   );
-}
-
-async function fileToBase64(file: File): Promise<string> {
-  const buffer = await file.arrayBuffer();
-  let binary = '';
-  const bytes = new Uint8Array(buffer);
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
 }

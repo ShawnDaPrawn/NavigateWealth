@@ -3,13 +3,11 @@
  */
 
 import { Hono } from 'npm:hono';
-import { PDFDocument } from 'npm:pdf-lib';
 import { authenticateUser, isFnaUnauthorized } from './fna-auth.ts';
 import { FnaIntakeError } from './fna-intake-errors.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type { FormTemplateField, FormTemplateRecord } from '../../../shared/form-prefill/types.ts';
-import { autoMapTemplateFields } from '../../../shared/form-prefill/template-field-mapping.ts';
-import { resolveCanonicalValueForClient, resolveTemplatePrefill } from './form-prefill-resolver.ts';
+import { resolveTemplatePrefill } from './form-prefill-resolver.ts';
 import { assertPrefillClientAccess, requirePrefillUser } from './form-prefill-auth.ts';
 import {
   assertPrefillResolveRateLimit,
@@ -21,6 +19,7 @@ import {
   removeTemplatePdf,
   storeTemplatePdfBytes,
 } from './form-template-document.ts';
+import { boxesOf, fillBoxes, readUploadedForm } from './form-template-pdf.ts';
 import {
   addTemplate,
   getLegacyTemplateFile,
@@ -77,27 +76,6 @@ function handleRouteError(
   );
 }
 
-async function extractPdfFields(base64Content: string): Promise<FormTemplateField[]> {
-  try {
-    const bytes = Uint8Array.from(atob(base64Content), (c) => c.charCodeAt(0));
-    const pdf = await PDFDocument.load(bytes, { ignoreEncryption: true });
-    const form = pdf.getForm();
-    const fields = form.getFields();
-
-    const extractedFields = fields.map((field, index) => ({
-      id: `field_${index}`,
-      name: field.getName(),
-      label: field.getName().replace(/[_\-.]+/g, ' '),
-      type: 'unknown' as const,
-    }));
-
-    return autoMapTemplateFields(extractedFields).fields;
-  } catch (error) {
-    log.warn('PDF field extraction failed', { error: String(error) });
-    return [];
-  }
-}
-
 routes.get('/', async (c) => {
   try {
     requirePrefillUser(await authenticateUser(c.req.header('Authorization')));
@@ -123,13 +101,9 @@ routes.post('/', async (c) => {
       );
     }
 
+    const pdfBytes = readUploadedForm(base64Content);
     const id = crypto.randomUUID();
-    const fields =
-      mimeType === 'application/pdf' || fileName.toLowerCase().endsWith('.pdf')
-        ? await extractPdfFields(base64Content)
-        : [];
-
-    const pdfBytes = Uint8Array.from(atob(base64Content), (c) => c.charCodeAt(0));
+    const fields = await boxesOf(pdfBytes);
     const storagePath = await storeTemplatePdfBytes(id, fileName, pdfBytes);
 
     const record: FormTemplateRecord = {
@@ -214,52 +188,6 @@ routes.post('/:id/preview', async (c) => {
   }
 });
 
-function setPdfFieldValue(
-  form: ReturnType<typeof PDFDocument.prototype.getForm>,
-  fieldName: string,
-  rawValue: unknown,
-): boolean {
-  const value = rawValue ?? '';
-  const truthy =
-    value === true ||
-    value === 1 ||
-    String(value).toLowerCase() === 'true' ||
-    String(value).toLowerCase() === 'yes';
-
-  try {
-    const textField = form.getTextField(fieldName);
-    textField.setText(String(value));
-    return true;
-  } catch {
-    // not a text field
-  }
-
-  try {
-    const checkBox = form.getCheckBox(fieldName);
-    if (truthy) checkBox.check();
-    else checkBox.uncheck();
-    return true;
-  } catch {
-    // not a checkbox
-  }
-
-  try {
-    const radioGroup = form.getRadioGroup(fieldName);
-    radioGroup.select(String(value));
-    return true;
-  } catch {
-    // not a radio group
-  }
-
-  try {
-    const dropdown = form.getDropdown(fieldName);
-    dropdown.select(String(value));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 routes.post('/:id/fill', async (c) => {
   try {
     const user = await authenticateUser(c.req.header('Authorization'));
@@ -287,33 +215,12 @@ routes.post('/:id/fill', async (c) => {
       return c.json({ success: false, error: 'Template file not found' }, 404);
     }
 
-    const pdf = await PDFDocument.load(bytes, { ignoreEncryption: true });
-    const form = pdf.getForm();
-
-    const filledFields: string[] = [];
-    const unresolvedFields: string[] = [];
-
-    for (const field of template.fields) {
-      if (!field.canonicalKey) {
-        unresolvedFields.push(field.name);
-        continue;
-      }
-
-      const resolved = await resolveCanonicalValueForClient(clientId, field.canonicalKey);
-      const value = resolved?.value ?? '';
-
-      try {
-        if (setPdfFieldValue(form, field.name, value)) {
-          filledFields.push(field.name);
-        } else {
-          unresolvedFields.push(field.name);
-        }
-      } catch {
-        unresolvedFields.push(field.name);
-      }
-    }
-
-    const filledBytes = await pdf.save();
+    const { matches } = await resolveTemplatePrefill(clientId, id, template.fields);
+    const { filledBytes, filledFields, unresolvedFields } = await fillBoxes(
+      bytes,
+      template.fields,
+      matches,
+    );
     const filledBase64 = toBase64(filledBytes);
     const outputFileName = `filled-${template.fileName}`;
 

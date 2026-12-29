@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { toast } from 'sonner';
-import { fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
+import { fireEvent, renderWithQueryClient, screen, waitFor, within } from '@/test/utils';
 import type { PrefillResolveResponse } from '@/shared/form-prefill/types';
 import { FormTemplatesModule } from '../FormTemplatesModule';
 import { PrefillReviewModal } from '../PrefillReviewModal';
@@ -21,6 +21,8 @@ vi.mock('@/components/shared/ClientPicker', () => ({
     <button onClick={() => onSelect({ id: 'c2' })}>Select client</button>
   ),
 }));
+const saveFile = vi.hoisted(() => vi.fn<(file: Blob, name: string) => void>());
+vi.mock('@/utils/platform/saveFile', () => ({ saveFile }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), message: vi.fn() } }));
 
 const template = {
@@ -94,10 +96,8 @@ it('requires a name and PDF, preserves the upload on failure, then opens the new
   expect(forms.uploadFormTemplate).not.toHaveBeenCalled();
   expect(toast.error).toHaveBeenCalledWith('Provide a template name and PDF file');
   const file = new File(['%PDF'], 'provider.pdf');
-  Object.defineProperty(file, 'arrayBuffer', {
-    value: async () => Uint8Array.of(37, 80, 68, 70).buffer,
-  });
-  fireEvent.change(screen.getByLabelText('PDF file'), { target: { files: [file] } });
+  const field = screen.getByLabelText('PDF file');
+  fireEvent.change(field, { target: { files: [file] } });
   forms.uploadFormTemplate.mockRejectedValueOnce(new Error('Bad PDF')).mockResolvedValue(template);
   click('Upload template');
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Bad PDF'));
@@ -105,14 +105,11 @@ it('requires a name and PDF, preserves the upload on failure, then opens the new
   forms.listFormTemplates.mockResolvedValue([template]);
   click('Upload template');
   await screen.findByText('1/1 mapped');
-  expect(forms.uploadFormTemplate).toHaveBeenLastCalledWith({
-    name: 'Intake',
-    fileName: 'provider.pdf',
-    mimeType: 'application/pdf',
-    base64Content: 'JVBERg==',
-  });
+  expect(forms.uploadFormTemplate).toHaveBeenLastCalledWith(file, 'Intake');
   expect(name.value).toBe('');
-  expect(toast.success).toHaveBeenCalledWith('Template uploaded - auto-assigned 1 of 1 field(s)');
+  // A new field: the old one would go on naming the file that was sent.
+  expect(screen.getByLabelText('PDF file')).not.toBe(field);
+  expect(toast.success).toHaveBeenCalledWith('Template uploaded, 1 of 1 fields auto-assigned');
   click('Auto-assign unmapped');
   expect(toast.message).toHaveBeenCalledWith('No additional field matches found');
   expect(forms.updateTemplateMappings).not.toHaveBeenCalled();
@@ -135,19 +132,17 @@ it('retries a linked client preview without filling, downloading or applying cha
   expect(forms.previewTemplatePrefill).toHaveBeenLastCalledWith('t1', clientId);
   for (const text of ['No', '64', '65', 'Calculated', '1 field couldn’t be matched'])
     expect(screen.getByText(text)).toBeTruthy();
-  expect(screen.queryByText(/Apply selected/)).toBeNull();
+  // It shows what will be filled in; there is nothing to choose.
+  expect(screen.getByText('2 fields found.')).toBeTruthy();
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.queryAllByRole('checkbox')).toEqual([]);
+  expect(dialog.queryByText(/Apply selected|Clear all|Select all/)).toBeNull();
   fireEvent.click(screen.getByText('Close', { selector: 'button' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(forms.fillFormTemplate).not.toHaveBeenCalled();
 });
 
 it('downloads only for the selected client and respects the attachment choice on retry', async () => {
-  const downloads: string[][] = [];
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-    this: HTMLAnchorElement,
-  ) {
-    downloads.push([this.download, this.href]);
-  });
   const pdf = { fileName: 'Intake.pdf', filledBase64: 'JVBERg==', filledFields: ['first'] };
   forms.fillFormTemplate
     .mockResolvedValueOnce({ ...pdf, attachedDocument: { id: 'd' } })
@@ -161,19 +156,22 @@ it('downloads only for the selected client and respects the attachment choice on
   click(download);
   await waitFor(() =>
     expect(toast.success).toHaveBeenCalledWith(
-      'Filled 1 field(s) and attached to client documents',
+      'Filled 1 of 1 fields, attached to the client’s documents',
     ),
   );
   expect(forms.fillFormTemplate).toHaveBeenCalledWith('t1', 'c2', { attachToDocuments: true });
-  expect(downloads).toEqual([['Intake.pdf', 'data:application/pdf;base64,JVBERg==']]);
+  const [copy, copyName] = saveFile.mock.calls[0];
+  expect(copyName).toBe('Intake.pdf');
+  expect(copy.type).toBe('application/pdf');
+  expect(await copy.text()).toBe('%PDF');
   fireEvent.click(screen.getByRole('checkbox'));
   click(download);
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Fill unavailable'));
-  expect(downloads).toHaveLength(1);
+  expect(saveFile).toHaveBeenCalledTimes(1);
   click(download);
-  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Filled 1 field(s)'));
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Filled 1 of 1 fields'));
   expect(forms.fillFormTemplate).toHaveBeenLastCalledWith('t1', 'c2', { attachToDocuments: false });
-  expect(downloads).toHaveLength(2);
+  expect(saveFile).toHaveBeenCalledTimes(2);
 });
 
 it.each([false, true])(

@@ -50,18 +50,24 @@ export async function listFormTemplates(): Promise<FormTemplateRecord[]> {
   return response.data;
 }
 
-export async function uploadFormTemplate(payload: {
-  name: string;
-  description?: string;
-  fileName: string;
-  mimeType: string;
-  base64Content: string;
-}): Promise<FormTemplateRecord> {
+/** Uploads a provider's PDF. The server finds its boxes and links those it recognises. */
+export async function uploadFormTemplate(file: File, name: string): Promise<FormTemplateRecord> {
   const response = await api.post<{ success: boolean; data: FormTemplateRecord }>(
     '/form-templates',
-    payload,
+    {
+      name,
+      fileName: file.name,
+      mimeType: file.type || 'application/pdf',
+      base64Content: await toBase64(file),
+    },
   );
   return response.data;
+}
+
+async function toBase64(file: File): Promise<string> {
+  let binary = '';
+  for (const byte of new Uint8Array(await file.arrayBuffer())) binary += String.fromCharCode(byte);
+  return btoa(binary);
 }
 
 /** The form's PDF as uploaded, unfilled. */

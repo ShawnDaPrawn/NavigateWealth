@@ -4,6 +4,7 @@
  */
 
 import { PDFDocument } from 'npm:pdf-lib@1.17.1';
+import { isLockedPdf } from './pdf-password.ts';
 import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
@@ -516,7 +517,7 @@ export function validateDocument(
   // Many provider forms are locked with an owner password: they open for
   // everyone, but nothing can be written into them. Such a file was sent
   // and signed by everybody, and then its signed copy could not be made.
-  if (/\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/.test(text)) {
+  if (isLockedPdf(text)) {
     return refused(
       'This PDF is locked against changes, so signatures cannot be added to it. Open it, print it to a new PDF, and upload the new file.',
     );
