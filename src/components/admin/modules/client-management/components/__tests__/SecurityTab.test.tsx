@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 import { SecurityTab } from '../SecurityTab';
 import type { ActivityLogEntry, SecurityStatus } from '../securityTabModel';
+import { clientKeys } from '../../hooks/queryKeys';
 
 // Keep the email-change service, dialogs, activity table and form controls real.
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -281,7 +282,10 @@ describe('changing the sign-in address', () => {
       .mockResolvedValueOnce({ success: true, pendingEmailChange })
       .mockResolvedValueOnce({ success: false, error: 'Please wait before resending' })
       .mockResolvedValueOnce({ success: true, email: newEmail });
-    render(<SecurityTab selectedClient={{ ...client, signInEmail }} />);
+    const { queryClient } = render(<SecurityTab selectedClient={{ ...client, signInEmail }} />);
+    const shown = [clientKeys.detail(client.id), clientKeys.profile(client.id), clientKeys.lists()];
+    const outOfDate = () => shown.map((key) => queryClient.getQueryState(key)?.isInvalidated);
+    for (const key of shown) queryClient.setQueryData(key, 'the address of before');
     await screen.findByText('No activity recorded.');
     fireEvent.click(button('Change email'));
     fill('New sign-in email', newEmail);
@@ -297,6 +301,7 @@ describe('changing the sign-in address', () => {
       signInEmail,
     );
     serve();
+    expect(outOfDate()).toEqual([false, false, false]);
     fireEvent.change(code, { target: { value: '234567' } });
     fireEvent.click(button('Confirm email change'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -304,6 +309,8 @@ describe('changing the sign-in address', () => {
       requestId: 'personal-1',
       newEmailCode: '234567',
     });
+    // The page's header, the contact details and the client list are read again.
+    expect(outOfDate()).toEqual([true, true, true]);
     screen.getByText(newEmail);
     expect(screen.queryByText(/Signs in with a linked alias/)).toBeNull();
     expect(screen.queryByText(/Mail is delivered to/)).toBeNull();

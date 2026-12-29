@@ -112,18 +112,22 @@ describe('profile and application synchronization', () => {
   });
 
   it('keeps explicit clears, ignores complex arrays and prevents a sync loop', async () => {
-    const patch = { emailAddress: '', alternativeEmail: 'backup@example.com', assets: [] };
-    kvStore.set(profileKey, { ...profile, email: 'old@example.com' });
+    const patch = {
+      alternativeCellphone: '',
+      alternativeEmail: 'backup@example.com',
+      assets: [],
+    };
+    kvStore.set(profileKey, { ...profile, alternativePhone: '0820000000' });
     kvStore.set(appKey, {
       ...application,
       application_data: { ...application.application_data, ...patch },
     });
     const result = await syncApplicationToProfile(profile.applicationId, patch);
-    expect(result).toEqual({ synced: true, fieldsUpdated: ['email', 'secondaryEmail'] });
+    expect(result).toEqual({ synced: true, fieldsUpdated: ['secondaryEmail', 'alternativePhone'] });
     const syncedProfile = await kv.get(profileKey);
     expect(syncedProfile).toMatchObject({
       ...profile,
-      email: '',
+      alternativePhone: '',
       secondaryEmail: 'backup@example.com',
     });
     expect(await syncApplicationToProfile(profile.applicationId, patch)).toEqual(unchanged);
@@ -207,6 +211,17 @@ describe('profile and application synchronization', () => {
     kvStore.set(appKey, { ...application, user_id: 'client-2' });
     expect(await saveProfile({ firstName: 'Updated' })).toEqual(unchanged);
     expect(writes()).toBe(0);
+  });
+
+  it('leaves the address on the file, which is the one mail goes to', async () => {
+    const amended = { ...application.application_data, firstName: 'Lea' };
+    const own = 'own@example.com';
+    for (const file of [{ email: own }, { personalInformation: { email: own } }]) {
+      kvStore.set(profileKey, { ...profile, ...file });
+      await syncApplicationToProfile(application.id, amended);
+      expect(kvStore.get(profileKey)).toMatchObject({ ...file, firstName: 'Lea' });
+      expect(kvStore.get(profileKey)).not.toMatchObject({ email: 'old@example.com' });
+    }
   });
 
   it('skips a missing application or an application with no user ID', async () => {

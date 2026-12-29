@@ -11,7 +11,8 @@ import type { ApplicationData } from './types.ts';
 
 import { createModuleLogger } from './stderr-logger.ts';
 import type { KvApplication } from './applications-types.ts';
-import { createServiceClient } from './applications-service-helpers.ts';
+import { createServiceClient, verifyUserExists } from './applications-service-helpers.ts';
+import { getErrMsg } from './shared-logger-utils.ts';
 
 const log = createModuleLogger('admin-applications-service');
 
@@ -208,9 +209,17 @@ export async function resendInvite(
   }
 
   const appData = application.application_data || {};
-  const email = appData.emailAddress;
+  // The link is made for the account, so the address of the account counts: the
+  // one on the application is a copy, and was typed wrongly now and then.
+  let email: string | undefined;
+  try {
+    email = (await verifyUserExists(createServiceClient(), application.user_id, applicationId))
+      .email;
+  } catch (error) {
+    return { success: false, error: getErrMsg(error) };
+  }
   if (!email) {
-    return { success: false, error: 'Application has no email address on record' };
+    return { success: false, error: 'This applicant has no email address to sign in with' };
   }
 
   const firstName = appData.firstName || '';

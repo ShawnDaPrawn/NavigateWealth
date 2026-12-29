@@ -81,6 +81,8 @@ const req = (path: string, opts: Parameters<typeof request>[2] = {}) =>
 
 const NOT_FOUND = 'Application not found';
 const INVALID_STATUS = 'Application cannot be processed in current status';
+const ADDRESS_FIXED =
+  "The email address is the one the client signs in with. Change it on the Security tab of the client's file.";
 const USER_NOT_FOUND =
   'The user associated with this application no longer exists in the authentication system. The application cannot be processed.';
 
@@ -458,6 +460,14 @@ describe('application decisions', () => {
     const res = await decide(verb);
     expect(res.status).toBe(500);
     expect((await res.json()).error).toBe('Internal server error');
+  });
+
+  it('says where the address is changed when an amendment names another one', async () => {
+    svc.updateApplicationData.mockRejectedValue(new Error(ADDRESS_FIXED));
+    const body = { application_data: { emailAddress: 'typed@example.com' } };
+    const res = await req(`/applications/${APP_ID}`, { method: 'PATCH', body });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(ADDRESS_FIXED);
   });
 
   it('amends application data and reports the amendment count', async () => {

@@ -102,6 +102,29 @@ describe('application ownership and edits', () => {
   });
 });
 
+describe('the address on an application', () => {
+  // It is the one of the account, and every email goes to that one: another
+  // typed on the form was shown to staff and changed nothing else.
+  it.each([
+    ['of the whole form', '/save-progress', { applicationData: { emailAddress: 'typed@x.test' } }],
+    ['of one page', '/step/2', { data: { emailAddress: 'typed@x.test' }, completedBy: client }],
+  ])('stays as it is on a save %s', async (_what, path, body) => {
+    kvStore.set('application:a1', {
+      id: 'a1',
+      user_id: USER_ID,
+      status: 'invited',
+      created_at: '2026-01-01',
+      application_data: { firstName: 'Alex', emailAddress: details.emailAddress },
+    });
+    const res = await post(path, { userId: USER_ID, applicationId: 'a1', ...body });
+    expect(res.status).toBe(200);
+    expect(await service.getById('a1')).toMatchObject({
+      status: 'in_progress',
+      application_data: { firstName: 'Alex', emailAddress: details.emailAddress },
+    });
+  });
+});
+
 describe('submission for review', () => {
   it('merges client edits, persists the review status and notifies each party once', async () => {
     const saved = await post('/save-progress', {

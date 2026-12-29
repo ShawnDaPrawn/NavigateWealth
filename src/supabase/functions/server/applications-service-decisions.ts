@@ -22,7 +22,7 @@ import {
 } from './application-utils.ts';
 import { AdminClientOnboardingService } from './admin-client-onboarding-service.ts';
 import { resolveAdminDisplayName } from './communication-service-helpers.ts';
-import { resolveContactEmail } from './client-email-identity.ts';
+import { resolveContactEmail, withAddress } from './client-email-identity.ts';
 import { ERROR_MESSAGES } from './constants.ts';
 
 import { createModuleLogger } from './stderr-logger.ts';
@@ -120,6 +120,15 @@ export async function approveApplication(
     clientProfile = mergeProfileOnApproval(existingProfile, appProfile, selfService);
   }
 
+  // Two addresses, and the difference matters exactly here. Supabase mints a
+  // recovery link against the AUTH identity, so the link must be generated
+  // for `user.email` — but a client enrolled on a household mailbox signs in
+  // with a derived alias, and the mail has to reach the inbox their guardian
+  // actually reads. Deliver to the resolved contact address, and leave that one
+  // on the file: the application may have been given another.
+  const deliverTo = resolveContactEmail(user.email, clientProfile);
+  if (deliverTo) clientProfile = withAddress(clientProfile, deliverTo);
+
   // Non-Negotiable (§5.4, §12.3): accountStatus MUST be set on the KV profile —
   // it is the source of truth consumed by loadUserProfile / mapProfileToAppUser,
   // and without it the client is stuck on the pending page after approval.
@@ -148,13 +157,6 @@ export async function approveApplication(
     const isAdminOnboarded = application.origin === 'admin_import';
     const clientName = `${appData.firstName || ''} ${appData.lastName || ''}`.trim();
     const appNumber = application.application_number || applicationId;
-
-    // Two addresses, and the difference matters exactly here. Supabase mints a
-    // recovery link against the AUTH identity, so the link must be generated
-    // for `user.email` — but a client enrolled on a household mailbox signs in
-    // with a derived alias, and the mail has to reach the inbox their guardian
-    // actually reads. Deliver to the resolved contact address.
-    const deliverTo = resolveContactEmail(user.email, clientProfile) || user.email;
 
     if (isAdminOnboarded) {
       // Admin-onboarded client: send welcome email with password-setup link
@@ -283,6 +285,10 @@ export async function updateApplicationData(
   }
 
   const existingData = application.application_data || {};
+  const address = existingData.emailAddress;
+  if (address && (updatedData.emailAddress ?? address) !== address) {
+    throw new Error(ERROR_MESSAGES.APPLICATION.ADDRESS_FIXED);
+  }
 
   // Track which fields changed
   const amendments: string[] = [];

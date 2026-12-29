@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Label } from '../../../ui/label';
 import { Input } from '../../../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
@@ -37,6 +37,9 @@ function SectionHeader({
 
 export function Step2Contact({ data, updateData }: StepProps) {
   const isSouthAfrica = data.residentialCountry === 'South Africa';
+  // The account has an address, and every email goes to that one: another typed
+  // here would only be shown. An application made without it still asks.
+  const [accountAddress] = useState(() => data.emailAddress.trim() !== '');
 
   // Adaptive labels based on country
   const provinceLabel = isSouthAfrica ? 'Province' : 'State / Region / Province';
@@ -64,8 +67,15 @@ export function Step2Contact({ data, updateData }: StepProps) {
                 value={data.emailAddress}
                 onChange={(e) => updateData('emailAddress', e.target.value)}
                 placeholder="name@example.com"
-                className={INPUT_CLASS}
+                readOnly={accountAddress}
+                aria-describedby={accountAddress ? 'emailAddress-note' : undefined}
+                className={accountAddress ? `${INPUT_CLASS} bg-gray-50 text-gray-600` : INPUT_CLASS}
               />
+              {accountAddress && (
+                <p id="emailAddress-note" className="mt-1.5 text-xs text-gray-500">
+                  The address this account signs in with
+                </p>
+              )}
             </div>
             <div>
               <Label htmlFor="alternativeEmail" className={LABEL_CLASS}>

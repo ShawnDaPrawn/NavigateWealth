@@ -449,6 +449,25 @@ describe('approval', () => {
     );
   });
 
+  it.each([
+    ['admin_import', mail.sendAdminOnboardedWelcomeEmail],
+    ['self_service', mail.sendClientApprovalEmail],
+  ])(
+    'leaves the address on the file that the email went to, whatever the application says (%s)',
+    async (origin, send) => {
+      const typed = { ...data, emailAddress: 'typed@example.com' };
+      kvStore.set(appKey, { ...application, origin, application_data: typed });
+      kvStore.set(profileKey, { ...profile, personalInformation: { email: contactEmail } });
+      resetLink.mockResolvedValue('https://example.com/setup');
+      await approveApplication(appId, reviewer);
+      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ to: contactEmail }));
+      expect(kvStore.get(profileKey)).toMatchObject({
+        email: contactEmail,
+        personalInformation: { email: contactEmail },
+      });
+    },
+  );
+
   it('keeps the decision and notifies the admin even if setup link generation fails', async () => {
     kvStore.set(appKey, { ...application, origin: 'admin_import' });
     resetLink.mockRejectedValueOnce(new Error('Link unavailable'));
@@ -505,6 +524,20 @@ describe('admin amendment', () => {
       ERROR_MESSAGES.APPLICATION.NOT_FOUND,
     );
     expectNoChanges();
+  });
+
+  it('says that the address is changed elsewhere, and stores nothing', async () => {
+    const amend = (changes: object) =>
+      updateApplicationData(appId, { ...data, ...changes }, reviewer);
+    await expect(amend({ emailAddress: 'typed@example.com', firstName: 'Lee' })).rejects.toThrow(
+      ERROR_MESSAGES.APPLICATION.ADDRESS_FIXED,
+    );
+    expect(kvStore.get(appKey)).toEqual(application);
+    // The same address with the rest of the form is no change of it.
+    expect(await amend({ firstName: 'Lee' })).toEqual({ amendments_count: 1 });
+    kvStore.set(appKey, { ...application, application_data: { ...data, emailAddress: '' } });
+    expect(await amend({})).toEqual({ amendments_count: 1 });
+    expect(kvStore.get(appKey)).toMatchObject({ application_data: { emailAddress: contactEmail } });
   });
 
   it('is refused, not saved over the decision, when the application was decided meanwhile', async () => {

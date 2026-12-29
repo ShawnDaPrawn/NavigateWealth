@@ -111,7 +111,8 @@ vi.mock('sonner', () => ({
 
 import { ClientProfileViewerFull } from '../ClientProfileViewerFull';
 
-const minimalClient = { id: 'c-1', name: 'Test Client' };
+const minimalClient = { id: 'c-1', name: 'Test Client', email: 'mail@example.test' };
+const onOpenTab = vi.fn();
 
 function renderClientProfileViewer(url = '/') {
   const router = createMemoryRouter(
@@ -120,7 +121,7 @@ function renderClientProfileViewer(url = '/') {
         path: '/',
         element: (
           <UnsavedChangesRegistryProvider>
-            <ClientProfileViewerFull clientData={minimalClient as never} />
+            <ClientProfileViewerFull clientData={minimalClient as never} onOpenTab={onOpenTab} />
           </UnsavedChangesRegistryProvider>
         ),
       },
@@ -165,6 +166,20 @@ describe('ClientProfileViewerFull', () => {
     expect(await screen.findByRole('region', { name: 'Contact details' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Address' }));
     await waitFor(() => expect(router.state.location.search).toBe('?psec=address'));
+  }, 30000);
+
+  // Staff could type another one here. It was stored, and every email still
+  // went to the address of the account.
+  it('shows the address their mail goes to, and where that is changed', async () => {
+    renderClientProfileViewer('/?psec=contact');
+    const card = await screen.findByRole('region', { name: 'Contact details' });
+    expect(within(card).getByText('mail@example.test')).toBeTruthy();
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit' }));
+    const email = await screen.findByDisplayValue<HTMLInputElement>('mail@example.test');
+    expect(email.labels?.[0].textContent).toBe('Email');
+    expect(email.readOnly).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Change it on the Security tab' }));
+    expect(onOpenTab).toHaveBeenCalledExactlyOnceWith('security');
   }, 30000);
 
   it('shows each list section as a read-only table with Add and Edit', async () => {

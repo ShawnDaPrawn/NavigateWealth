@@ -16,7 +16,9 @@ import {
   readSharedEmailLink,
   resolveContactEmail,
   normalizeEmail as normalizeContactEmail,
+  withAddress,
 } from './client-email-identity.ts';
+import { moveApplicationAddress } from './repositories/client-applications.ts';
 import { resolveClientFirstName } from './client-display-name.ts';
 import { requiresStaffFactor } from './staff-two-factor-policy.ts';
 import { resolveTrustedRole } from './constants.ts';
@@ -402,8 +404,7 @@ export async function updateStoredPrimaryEmail(userId: string, newEmail: string)
   if (!existingProfile) return;
 
   const nextProfile: Record<string, unknown> = {
-    ...existingProfile,
-    email: newEmail,
+    ...withAddress(existingProfile, newEmail),
     updatedAt: new Date().toISOString(),
   };
 
@@ -427,6 +428,12 @@ export async function updateStoredPrimaryEmail(userId: string, newEmail: string)
   }
 
   await kv.set(profileKey, nextProfile);
+  try {
+    await moveApplicationAddress(userId, newEmail);
+  } catch (error) {
+    // The client signs in with the new address by now: that stands.
+    logSafeError('moveApplicationAddress', error);
+  }
 }
 
 export async function sendEmailChangeInitiatedNotice(

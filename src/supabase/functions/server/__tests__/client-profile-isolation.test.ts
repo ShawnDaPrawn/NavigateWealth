@@ -219,9 +219,10 @@ describe('profile save integrity', () => {
       phoneNumber: '0123456789',
     });
     expect(res.status).toBe(200);
+    // The address is no contact detail of the form: it changes with a code only.
     expect(stored().personalInformation).toEqual({
       firstName: 'Kim',
-      email: 'kim@example.invalid',
+      email: 'john@test.co',
       cellphone: '0123456789',
       passportNumber: 'retained',
     });

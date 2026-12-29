@@ -113,12 +113,6 @@ export const APPLICATION_PROFILE_FIELD_MAP: FieldSyncMapping[] = [
 
   // Contact
   {
-    applicationField: 'emailAddress',
-    profileField: 'email',
-    label: 'Email Address',
-    section: 'contact',
-  },
-  {
     applicationField: 'alternativeEmail',
     profileField: 'secondaryEmail',
     label: 'Alternative Email',

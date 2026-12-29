@@ -21,7 +21,7 @@ function cards(profileData: Record<string, unknown>) {
   render(
     <>
       <ClientProfilePersonalCard state={state} actions={actions} />
-      <ClientProfileContactCard state={state} actions={actions} />
+      <ClientProfileContactCard profile={state.profileData} actions={actions} />
     </>,
   );
   return handleInputChange;

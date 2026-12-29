@@ -40,6 +40,28 @@ it('accepts a free-text region for an international address', () => {
   expect(updateData).toHaveBeenCalledWith('residentialProvince', 'Ontario');
 });
 
+// Every email goes to the address of the account: another one typed here was
+// only shown to staff, and the applicant waited for mail that never came.
+it('shows the address of the account, and asks for one only where there is none', () => {
+  const contact = (emailAddress: string) => (
+    <Step2Contact errors={[]} data={{ ...INITIAL_DATA, emailAddress }} updateData={vi.fn()} />
+  );
+  const field = () => screen.getByPlaceholderText<HTMLInputElement>('name@example.com');
+  const { unmount } = render(contact('kai@example.test'));
+  expect(field().readOnly).toBe(true);
+  expect(document.getElementById(field().getAttribute('aria-describedby')!)?.textContent).toBe(
+    'The address this account signs in with',
+  );
+  unmount();
+
+  const { rerender } = render(contact(''));
+  expect(field().readOnly).toBe(false);
+  // It stays open while it is being typed.
+  rerender(contact('kai@'));
+  expect(field().readOnly).toBe(false);
+  expect(screen.queryByText('The address this account signs in with')).toBeNull();
+});
+
 it.each([
   ['contract', 'Company Name', 'employerName'],
   ['self-employed', 'Your Business Name', 'selfEmployedCompanyName'],
