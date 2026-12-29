@@ -26,6 +26,7 @@ import {
 } from '../../../layout/page';
 import { Textarea } from '../../../../ui/textarea';
 import { useAuth } from '../../../../auth/AuthContext';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import { useRoAModuleContracts } from '../hooks';
 import { FALLBACK_ROA_MODULE_CONTRACTS } from '../roaModuleContractFallbacks';
 import type { RoAModuleContract } from '../types';
@@ -58,6 +59,8 @@ const CONTRACT_TABS = [
   'preview',
 ] as const;
 type ContractTab = (typeof CONTRACT_TABS)[number];
+/** Another section of the editor is no way out of the contract. */
+const OWN_PARAMS = ['contractTab'] as const;
 
 export function RoAModuleContractManager() {
   const { user } = useAuth();
@@ -95,6 +98,8 @@ export function RoAModuleContractManager() {
   const { confirm, confirmDialog } = useConfirm();
   const [draft, setDraft] = React.useState<RoAModuleContract | null>(null);
   const [jsonDraft, setJsonDraft] = React.useState('');
+  /** The contract as it was put into the editor. The JSON always follows the fields. */
+  const [openedJson, setOpenedJson] = React.useState('');
   const [listSearch, setListSearch] = React.useState('');
   const [listStatus, setListStatus] = React.useState<'all' | RoAModuleContract['status']>('all');
   const [listCategory, setListCategory] = React.useState<string>('all');
@@ -153,14 +158,24 @@ export function RoAModuleContractManager() {
     }
   }, [visibleContracts, selectedId, setSelectedId]);
 
+  // The list is read again while a contract is open. The editor starts over only
+  // when this contract itself is another one: an unchanged entry stays the same object.
+  const selected = visibleContracts.find((contract) => contract.id === selectedId);
+  const openInEditor = React.useCallback((contract: RoAModuleContract) => {
+    const json = JSON.stringify(contract, null, 2);
+    setDraft(cloneContract(contract));
+    setJsonDraft(json);
+    setOpenedJson(json);
+  }, []);
   React.useEffect(() => {
-    const selected = visibleContracts.find((contract) => contract.id === selectedId);
-    if (selected) {
-      const nextDraft = cloneContract(selected);
-      setDraft(nextDraft);
-      setJsonDraft(JSON.stringify(nextDraft, null, 2));
-    }
-  }, [visibleContracts, selectedId]);
+    if (selected) openInEditor(selected);
+  }, [selected, openInEditor]);
+
+  const { leave, finish, leaveDialog } = useUnfinishedWork({
+    unfinished: isSuperAdmin && jsonDraft !== openedJson,
+    message: 'The changes to this contract are not saved, and are lost when you leave it.',
+    ownParams: OWN_PARAMS,
+  });
 
   const updateDraft = React.useCallback(
     (updater: (current: RoAModuleContract) => RoAModuleContract) => {
@@ -183,8 +198,14 @@ export function RoAModuleContractManager() {
       updatedAt: now,
     };
     setSelectedId(contract.id);
-    setDraft(contract);
-    setJsonDraft(JSON.stringify(contract, null, 2));
+    openInEditor(contract);
+  };
+
+  /** The contract is stored as `sent`, perhaps under an id that the server gave it. */
+  const showStored = (sent: RoAModuleContract, stored: RoAModuleContract) => {
+    setOpenedJson(JSON.stringify(sent, null, 2));
+    finish();
+    setSelectedId(stored.id);
   };
 
   const handleSave = async () => {
@@ -198,7 +219,7 @@ export function RoAModuleContractManager() {
         authoringMode: draft.authoringMode ?? 'conversation',
         status: draft.status === 'active' ? 'draft' : draft.status,
       });
-      setSelectedId(saved.id);
+      showStored(draft, saved);
       toast.success('RoA module contract saved');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to save RoA module contract');
@@ -221,7 +242,7 @@ export function RoAModuleContractManager() {
         status: 'draft',
       });
       const published = await publishContract(saved.id);
-      setSelectedId(published.id);
+      showStored(draft, published);
       toast.success('RoA module contract published');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to publish RoA module contract');
@@ -239,7 +260,7 @@ export function RoAModuleContractManager() {
     if (!ok) return;
     try {
       const archived = await archiveContract(draft.id);
-      setSelectedId(archived.id);
+      showStored(draft, archived);
       toast.success('RoA module contract archived');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to archive RoA module contract');
@@ -269,11 +290,14 @@ export function RoAModuleContractManager() {
   // as if they were the saved ones.
   if (!isLoading && contractsError) {
     return (
-      <ErrorState
-        title="Unable to load RoA contracts"
-        onRetry={refetchContracts}
-        details={(contractsError as Error).message}
-      />
+      <>
+        <ErrorState
+          title="Unable to load RoA contracts"
+          onRetry={refetchContracts}
+          details={(contractsError as Error).message}
+        />
+        {leaveDialog}
+      </>
     );
   }
 
@@ -310,7 +334,7 @@ export function RoAModuleContractManager() {
                   {flagshipCount > 0 ? ` · ${flagshipCount} flagship` : ''}
                 </span>
               </CardTitle>
-              <Button size="sm" variant="outline" onClick={handleCreate}>
+              <Button size="sm" variant="outline" onClick={() => leave(handleCreate)}>
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 New
               </Button>
@@ -415,7 +439,7 @@ export function RoAModuleContractManager() {
                 key={contract.id}
                 type="button"
                 aria-pressed={selectedId === contract.id}
-                onClick={() => setSelectedId(contract.id)}
+                onClick={() => leave(() => setSelectedId(contract.id))}
                 className={`w-full rounded-md border p-3 text-left transition-colors hover:bg-muted/50 ${
                   selectedId === contract.id ? 'border-primary bg-primary/5' : 'border-border'
                 }`}
@@ -589,6 +613,7 @@ export function RoAModuleContractManager() {
       </div>
 
       {confirmDialog}
+      {leaveDialog}
     </div>
   );
 }

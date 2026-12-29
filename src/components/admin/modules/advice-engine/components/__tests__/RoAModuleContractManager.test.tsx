@@ -20,9 +20,10 @@
  * so the loaded branch renders without a hand-built fixture.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import { useLocation } from 'react-router';
 import type { ReactElement } from 'react';
+import { DataRouter } from '@/test/DataRouter';
 
 function LocationProbe() {
   const location = useLocation();
@@ -31,10 +32,11 @@ function LocationProbe() {
 
 const render = (ui: ReactElement, initial = '/') =>
   rtlRender(
-    <MemoryRouter initialEntries={[initial]}>
+    <>
       {ui}
       <LocationProbe />
-    </MemoryRouter>,
+    </>,
+    { wrapper: ({ children }) => <DataRouter initialEntries={[initial]}>{children}</DataRouter> },
   );
 
 vi.mock('@/components/admin/modules/advice-engine/hooks', () => ({
@@ -52,6 +54,7 @@ vi.mock('sonner', () => ({
 import { RoAModuleContractManager } from '../RoAModuleContractManager';
 import { useRoAModuleContracts } from '@/components/admin/modules/advice-engine/hooks';
 import { useAuth } from '@/components/auth/AuthContext';
+import { FALLBACK_ROA_MODULE_CONTRACTS } from '../../roaModuleContractFallbacks';
 
 const mockedUseContracts = vi.mocked(useRoAModuleContracts);
 const mockedUseAuth = vi.mocked(useAuth);
@@ -118,6 +121,48 @@ describe('RoAModuleContractManager', () => {
     await waitFor(() =>
       expect(screen.getByTestId('location').textContent).toContain('contractTab=json'),
     );
+  });
+
+  it('keeps an edit when the list is read again and only another contract changed', async () => {
+    const [first, second] = FALLBACK_ROA_MODULE_CONTRACTS;
+    mockedUseContracts.mockReturnValue(hookValue({ contracts: [first, second] }));
+    const view = render(<RoAModuleContractManager />, `/?contract=${first.id}`);
+    const title = (await screen.findByDisplayValue(first.title)) as HTMLInputElement;
+    fireEvent.change(title, { target: { value: 'A better title' } });
+    mockedUseContracts.mockReturnValue(
+      hookValue({ contracts: [first, { ...second, title: 'Changed by a colleague' }] }),
+    );
+    view.rerender(<RoAModuleContractManager />);
+    expect(await screen.findByText('Changed by a colleague')).toBeTruthy();
+    expect(title.value).toBe('A better title');
+  });
+
+  it('asks before another contract is opened over a change, and not once it is saved', async () => {
+    const [first, second] = FALLBACK_ROA_MODULE_CONTRACTS;
+    const saveContract = vi.fn(async (contract) => contract);
+    mockedUseContracts.mockReturnValue(hookValue({ contracts: [first, second], saveContract }));
+    render(<RoAModuleContractManager />, `/?contract=${first.id}`);
+    const address = () => screen.getByTestId('location').textContent;
+    const open = (title: string) =>
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${title}`) }));
+    fireEvent.change(await screen.findByDisplayValue(first.title), {
+      target: { value: 'A better title' },
+    });
+
+    open(second.title);
+    const question = within(await screen.findByRole('alertdialog'));
+    fireEvent.click(question.getByRole('button', { name: 'Stay on Page' }));
+    expect(address()).toContain(first.id);
+    expect(screen.getByDisplayValue('A better title')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Save draft/ }));
+    await waitFor(() => expect(saveContract).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      open(second.title);
+      expect(address()).toContain(second.id);
+    });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByDisplayValue(second.title)).toBeTruthy();
   });
 
   it('asks before archiving a contract', async () => {

@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   fetchSchema: vi.fn(),
   fetchIntegrationConfig: vi.fn(),
   fetchProviderTerms: vi.fn(),
+  updateProvider: vi.fn(),
 }));
 
 vi.mock('../api', async (importOriginal) => {
@@ -194,6 +195,19 @@ describe('ProviderPage', () => {
     renderAt('/?tab=providers&provider=ag');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('keeps what was typed when the provider cannot be saved', async () => {
+    api.updateProvider.mockRejectedValue(new Error('The server is busy'));
+    renderAt('/');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Allan Gray' }));
+    const dialog = await screen.findByRole('dialog');
+    const description = within(dialog).getByLabelText(/Description/) as HTMLTextAreaElement;
+    fireEvent.change(description, { target: { value: 'Unit trusts and annuities' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(api.updateProvider).toHaveBeenCalled());
+    expect(await within(dialog).findByRole('button', { name: 'Save changes' })).toBeTruthy();
+    expect(description.value).toBe('Unit trusts and annuities');
   });
 
   it('falls back to the list for a provider that no longer exists', async () => {
