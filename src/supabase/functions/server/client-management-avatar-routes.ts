@@ -93,7 +93,7 @@ app.post('/avatar/:userId', async (c) => {
     });
     if (error) {
       log.error('Avatar upload failed', error);
-      return c.json({ error: error.message }, 500);
+      return c.json({ error: 'The photo could not be saved. Please try again.' }, 500);
     }
 
     return c.json({ success: true, url: await signedAvatarUrl(supabase, userId) });
@@ -114,7 +114,7 @@ app.delete('/avatar/:userId', async (c) => {
     const { error } = await supabase.storage.from(AVATAR_BUCKET).remove([avatarPath(userId)]);
     if (error) {
       log.error('Avatar delete failed', error);
-      return c.json({ error: error.message }, 500);
+      return c.json({ error: 'The photo could not be removed. Please try again.' }, 500);
     }
     return c.json({ success: true });
   } catch (error) {

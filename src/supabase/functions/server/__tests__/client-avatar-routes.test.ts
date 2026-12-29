@@ -173,6 +173,22 @@ describe('DELETE /avatar/:userId', () => {
     expect(storage.remove).toHaveBeenCalledWith(['client-a/avatar']);
   });
 
+  it('says that it did not work, not what the file store said', async () => {
+    const error = { message: 'row-level security policy for table "objects"' };
+    storage.upload.mockResolvedValueOnce({ data: null, error } as never);
+    storage.remove.mockResolvedValueOnce({ data: null, error } as never);
+    const headers = as('admin', 'admin-1');
+    const saved = await upload('client-a', 'image/png', 'png', headers);
+    const removed = await app.request('/avatar/client-a', { method: 'DELETE', headers });
+    expect([saved.status, removed.status]).toEqual([500, 500]);
+    expect(await saved.json()).toEqual({
+      error: 'The photo could not be saved. Please try again.',
+    });
+    expect(await removed.json()).toEqual({
+      error: 'The photo could not be removed. Please try again.',
+    });
+  });
+
   it("refuses a client removing another client's photo", async () => {
     const res = await app.request('/avatar/client-b', {
       method: 'DELETE',

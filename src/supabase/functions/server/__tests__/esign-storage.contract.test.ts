@@ -248,6 +248,8 @@ describe('initializeStorageBuckets', () => {
   });
 });
 
+const NOT_STORED = 'The file could not be stored. Please try again in a moment.';
+
 describe('uploadDocument', () => {
   it('keys the object by firm and document id, keeping the file extension', async () => {
     const result = await uploadDocument('firm-1', 'doc-1', pdfBuffer(), 'Mandate.PDF');
@@ -267,8 +269,7 @@ describe('uploadDocument', () => {
 
     const second = await uploadDocument('firm-1', 'doc-1', pdfBuffer('second'), 'a.pdf');
 
-    expect(second.path).toBe('');
-    expect(second.error).toMatch(/already exists/);
+    expect(second).toEqual({ path: '', error: NOT_STORED });
   });
 
   it('uses the whole filename as the extension when there is no dot', async () => {
@@ -285,22 +286,14 @@ describe('uploadDocument', () => {
     );
   });
 
-  it('reports the storage error rather than a bare failure', async () => {
+  it("says that a file was not stored, without the storage's own words", async () => {
     store.uploadError = { message: 'Payload too large' };
+    const refused = await uploadDocument('firm-1', 'doc-1', pdfBuffer(), 'a.pdf');
+    expect(refused).toEqual({ path: '', error: NOT_STORED });
 
-    await expect(uploadDocument('firm-1', 'doc-1', pdfBuffer(), 'a.pdf')).resolves.toEqual({
-      path: '',
-      error: 'Payload too large',
-    });
-  });
-
-  it('survives a thrown transport error', async () => {
     store.uploadThrows = true;
-
-    const result = await uploadDocument('firm-1', 'doc-1', pdfBuffer(), 'a.pdf');
-
-    expect(result.path).toBe('');
-    expect(result.error).toContain('socket closed');
+    const thrown = await uploadDocument('firm-1', 'doc-1', pdfBuffer(), 'a.pdf');
+    expect(thrown).toEqual({ path: '', error: NOT_STORED });
   });
 });
 
@@ -345,18 +338,10 @@ describe('the other upload paths', () => {
   it('reports upload errors on the certificate and signed-document paths too', async () => {
     store.uploadError = { message: 'quota exceeded' };
 
-    await expect(uploadCertificate('env-1', pdfBuffer())).resolves.toEqual({
-      path: '',
-      error: 'quota exceeded',
-    });
-    await expect(uploadSignedDocument('env-1', pdfBuffer())).resolves.toEqual({
-      path: '',
-      error: 'quota exceeded',
-    });
-    await expect(uploadSignature('env-1', 's-1', bytes('x'))).resolves.toEqual({
-      path: '',
-      error: 'quota exceeded',
-    });
+    const refused = { path: '', error: NOT_STORED };
+    await expect(uploadCertificate('env-1', pdfBuffer())).resolves.toEqual(refused);
+    await expect(uploadSignedDocument('env-1', pdfBuffer())).resolves.toEqual(refused);
+    await expect(uploadSignature('env-1', 's-1', bytes('x'))).resolves.toEqual(refused);
   });
 });
 
@@ -467,16 +452,14 @@ describe('uploadAttachment', () => {
     expect(safeName).toHaveLength(80);
   });
 
-  it('reports the storage error and survives a thrown one', async () => {
+  it("says that a file was not stored, without the storage's own words", async () => {
+    const upload = () => uploadAttachment('env-1', 'att-1', 'a.png', bytes('png'), okMime);
     store.uploadError = { message: 'bucket missing' };
-    await expect(
-      uploadAttachment('env-1', 'att-1', 'a.png', bytes('png'), okMime),
-    ).resolves.toEqual({ path: '', error: 'bucket missing' });
+    await expect(upload()).resolves.toEqual({ path: '', error: NOT_STORED });
 
     store.uploadError = null;
     store.uploadThrows = true;
-    const thrown = await uploadAttachment('env-1', 'att-1', 'a.png', bytes('png'), okMime);
-    expect(thrown.error).toContain('socket closed');
+    await expect(upload()).resolves.toEqual({ path: '', error: NOT_STORED });
   });
 });
 

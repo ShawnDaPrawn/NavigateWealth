@@ -90,6 +90,9 @@ export async function initializeStorageBuckets(): Promise<void> {
   }
 }
 
+/** What is said when the storage did not take a file. Its own words are for the log. */
+const NOT_STORED = 'The file could not be stored. Please try again in a moment.';
+
 /**
  * Upload a document to storage
  */
@@ -112,14 +115,14 @@ export async function uploadDocument(
 
     if (error) {
       log.error('Document upload error:', error);
-      return { path: '', error: error.message };
+      return { path: '', error: NOT_STORED };
     }
 
     log.success(`Uploaded document: ${path}`);
     return { path, error: null };
   } catch (error) {
     log.error('Document upload exception:', error);
-    return { path: '', error: String(error) };
+    return { path: '', error: NOT_STORED };
   }
 }
 
@@ -167,14 +170,14 @@ export async function uploadSignature(
 
     if (error) {
       log.error('Signature upload error:', error);
-      return { path: '', error: error.message };
+      return { path: '', error: NOT_STORED };
     }
 
     log.success(`Uploaded signature: ${path}`);
     return { path, error: null };
   } catch (error) {
     log.error('Signature upload exception:', error);
-    return { path: '', error: String(error) };
+    return { path: '', error: NOT_STORED };
   }
 }
 
@@ -196,14 +199,14 @@ export async function uploadCertificate(
 
     if (error) {
       log.error('Certificate upload error:', error);
-      return { path: '', error: error.message };
+      return { path: '', error: NOT_STORED };
     }
 
     log.success(`Uploaded certificate: ${path}`);
     return { path, error: null };
   } catch (error) {
     log.error('Certificate upload exception:', error);
-    return { path: '', error: String(error) };
+    return { path: '', error: NOT_STORED };
   }
 }
 
@@ -230,7 +233,7 @@ export async function uploadSignedDocument(
 
     if (error) {
       log.error('Signed document upload error:', error);
-      return { path: '', error: error.message };
+      return { path: '', error: NOT_STORED };
     }
 
     const fullPath = `completed/${path}`;
@@ -238,7 +241,7 @@ export async function uploadSignedDocument(
     return { path: fullPath, error: null };
   } catch (error) {
     log.error('Signed document upload exception:', error);
-    return { path: '', error: String(error) };
+    return { path: '', error: NOT_STORED };
   }
 }
 
@@ -351,13 +354,13 @@ export async function uploadAttachment(
       .upload(path, fileBuffer, { contentType: mimeType, upsert: false });
     if (error) {
       log.error('Attachment upload error:', error);
-      return { path: '', error: error.message };
+      return { path: '', error: NOT_STORED };
     }
     log.success(`Uploaded attachment: ${path}`);
     return { path, error: null };
   } catch (err) {
     log.error('Attachment upload exception:', err);
-    return { path: '', error: String(err) };
+    return { path: '', error: NOT_STORED };
   }
 }
 

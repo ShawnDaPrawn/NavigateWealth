@@ -110,7 +110,7 @@ describe('getByPrefixWhereFieldEquals', () => {
     // scheduled-publish caller means articles silently never publish.
     resolveWith = { data: null, error: { message: 'column does not exist' } };
     await expect(getByPrefixWhereFieldEquals('article:', 'status', 'scheduled')).rejects.toThrow(
-      'column does not exist',
+      'The data could not be read just now.',
     );
   });
 
@@ -143,7 +143,9 @@ describe('delIfFieldEquals', () => {
     await expect(delIfFieldEquals('claim:one', 'bad.field', 'abc')).rejects.toThrow('unsafe field');
     expect(recorded).toHaveLength(0);
     resolveWith = { data: null, error: { message: 'write failed' } };
-    await expect(delIfFieldEquals('claim:one', 'owner', 'abc')).rejects.toThrow('write failed');
+    await expect(delIfFieldEquals('claim:one', 'owner', 'abc')).rejects.toThrow(
+      'The change could not be saved.',
+    );
   });
 });
 
@@ -190,6 +192,6 @@ describe('setIfAbsent', () => {
 
   it('does not report a failed write as a key someone else holds', async () => {
     resolveWith = { data: null, error: { message: 'connection lost' } };
-    await expect(setIfAbsent('claim:one', {})).rejects.toThrow('connection lost');
+    await expect(setIfAbsent('claim:one', {})).rejects.toThrow('The change could not be saved.');
   });
 });

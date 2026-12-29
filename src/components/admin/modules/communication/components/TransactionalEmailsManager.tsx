@@ -11,6 +11,7 @@ import { EmailTemplate } from '../types';
 import { toast } from 'sonner';
 import { Crumbs } from './Crumbs';
 import { ErrorState, useRecordInUrl } from '../../../layout/page';
+import { getErrorMessage } from '../../../../../utils/errorUtils';
 
 /** The address value for the global footer editor (?edit=footer). */
 const FOOTER_EDIT_ID = 'footer';
@@ -85,12 +86,12 @@ export function TransactionalEmailsManager({
     try {
       await communicationApi.toggleTemplate(id, newEnabled);
       toast.success(`Email type ${newEnabled ? 'enabled' : 'disabled'}`);
-    } catch (_error) {
+    } catch (error) {
       // Revert on error
       setTemplates((prev) =>
         prev.map((t) => (t.id === id ? { ...t, enabled: currentEnabled } : t)),
       );
-      toast.error('Failed to update setting');
+      toast.error('The setting was not changed', { description: getErrorMessage(error) });
     }
   };
 
