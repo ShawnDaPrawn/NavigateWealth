@@ -264,10 +264,7 @@ describe('brandApi.saveGuidelineRules', () => {
     mockApiPut.mockResolvedValue(undefined);
     const rules = [{ id: 'r-001', title: 'Rule 1', description: 'Desc', order: 1 }];
     await expect(brandApi.saveGuidelineRules(rules)).resolves.toBeUndefined();
-    expect(mockApiPut).toHaveBeenCalledWith('/brand/guidelines/rules', {
-      rules,
-      updatedBy: 'admin',
-    });
+    expect(mockApiPut).toHaveBeenCalledWith('/brand/guidelines/rules', { rules });
   });
 });
 
@@ -280,10 +277,7 @@ describe('brandApi.saveGuidelineVoice', () => {
     mockApiPut.mockResolvedValue(undefined);
     const voice = { tone: 'Professional', terminology: '', notes: '' };
     await brandApi.saveGuidelineVoice(voice);
-    expect(mockApiPut).toHaveBeenCalledWith('/brand/guidelines/voice', {
-      voice,
-      updatedBy: 'admin',
-    });
+    expect(mockApiPut).toHaveBeenCalledWith('/brand/guidelines/voice', { voice });
   });
 });
 

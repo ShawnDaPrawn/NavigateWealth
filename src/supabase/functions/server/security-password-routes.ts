@@ -22,6 +22,7 @@ import { escapeHtml, formatZodError } from './shared-validation-utils.ts';
 import {
   getSupabase,
   logSafeError,
+  signInAccount,
   ensureSelfOrAdmin,
   factorRequiredForTarget,
   ensureCanAdministerTarget,
@@ -82,15 +83,11 @@ app.post('/:userId/password', requireAuth, async (c) => {
     log.info(`🔐 Changing password for user: ${userId}`);
 
     // Verify current password and update to new password using Supabase Auth
-    const { data: user, error: getUserError } = await getSupabase().auth.admin.getUserById(userId);
-
-    if (getUserError || !user) {
-      log.error('❌ User not found:', getUserError);
-      return c.json({ success: false, error: 'User not found' }, 404);
-    }
+    const account = await signInAccount(userId);
+    if (!account) return c.json({ success: false, error: 'User not found' }, 404);
 
     if (!isAdminReset) {
-      const userEmail = user.user.email;
+      const userEmail = account.email;
       if (!userEmail) {
         return c.json({ success: false, error: 'User email is missing' }, 400);
       }
@@ -157,7 +154,7 @@ app.post('/:userId/password', requireAuth, async (c) => {
     // rather than a secret to memorise. The caller is told when it could not
     // be sent: by now the old password no longer works.
     let linkSent = false;
-    if (emailPassword && user.user.email) {
+    if (emailPassword && account.email) {
       try {
         // Deliver to the contact inbox — a client on a household mailbox signs
         // in with a derived alias, and a link that never arrives is a lockout.
@@ -165,8 +162,8 @@ app.post('/:userId/password', requireAuth, async (c) => {
         // reader has to type, and it is the point of the message.
         const { email: deliverTo, firstName } = await resolveSecurityContact(
           userId,
-          user.user.email,
-          user.user.user_metadata,
+          account.email,
+          account.user_metadata,
         );
         log.info('📧 Sending password reset notification');
 
@@ -187,10 +184,10 @@ app.post('/:userId/password', requireAuth, async (c) => {
 
         // Single-use recovery link, minted against the sign-in address (NOT
         // the delivery alias — the link authenticates the account, and the
-        // account is keyed on user.user.email).
+        // account is keyed on account.email).
         const { data: linkData, error: linkError } = await getSupabase().auth.admin.generateLink({
           type: 'recovery',
-          email: user.user.email,
+          email: account.email,
           options: { redirectTo: `${redirectBase}/reset-password` },
         });
 
@@ -208,7 +205,7 @@ app.post('/:userId/password', requireAuth, async (c) => {
           const bodyContent = `
           <p>Your Navigate Wealth password has been reset by an administrator.</p>
           <p>For your security we do not send passwords by email. Use the button below to choose a new password — the link can only be used once, and it expires shortly.</p>
-          <p><strong>Username:</strong> ${user.user.email}</p>
+          <p><strong>Username:</strong> ${account.email}</p>
           <p style="color: #d97706; background-color: #fffbeb; padding: 12px; border-radius: 6px; border: 1px solid #fcd34d;">
             <strong>Didn't expect this?</strong> Contact us immediately — someone may have requested a reset on your account.
           </p>
@@ -227,7 +224,7 @@ app.post('/:userId/password', requireAuth, async (c) => {
 Password Reset Notification
 Your account password has been reset by an administrator.
 
-Username: ${user.user.email}
+Username: ${account.email}
 
 For your security we do not send passwords by email. Choose a new password here
 (single use, expires shortly):
@@ -252,15 +249,15 @@ Didn't expect this? Contact us immediately.
         // Log but don't fail the request since password was already changed
         log.error('⚠️ Failed to send password reset email:', emailError);
       }
-    } else if (isAdminReset && user.user.email) {
+    } else if (isAdminReset && account.email) {
       // An administrator set this password and chose not to email a reset link.
       // The account holder is told anyway — the admin now knows a working
       // password for their account, and that must never happen silently.
       try {
         const { email: deliverTo, firstName } = await resolveSecurityContact(
           userId,
-          user.user.email,
-          user.user.user_metadata,
+          account.email,
+          account.user_metadata,
         );
         const footerSettings = await getFooterSettings();
         await sendEmail({

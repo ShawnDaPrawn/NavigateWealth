@@ -330,14 +330,24 @@ describe('GET /permissions/me', () => {
   });
 
   it('gives the name on the staff list, which the account does not follow', async () => {
-    const answered = async (auth: string) =>
-      (await json(await call('/permissions/me', { auth }))).data.name;
+    const answered = async (auth: string) => {
+      const { data } = await json(await call('/permissions/me', { auth }));
+      return [data.name, data.firstName, data.lastName];
+    };
     kvStore.set('personnel:profile:p1', { firstName: 'Nomsa', lastName: 'New-Name' });
     kvStore.set('personnel:profile:boss', { firstName: 'Thandi', lastName: 'Made-Up' });
 
-    expect(await answered(asUser('p1', 'adviser'))).toBe('Nomsa New-Name');
-    expect(await answered(asUser('boss', 'super_admin', SUPER_ADMIN_EMAIL))).toBe('Thandi Made-Up');
-    expect(await answered(asUser('p2', 'adviser'))).toBe('');
+    expect(await answered(asUser('p1', 'adviser'))).toEqual([
+      'Nomsa New-Name',
+      'Nomsa',
+      'New-Name',
+    ]);
+    expect(await answered(asUser('boss', 'super_admin', SUPER_ADMIN_EMAIL))).toEqual([
+      'Thandi Made-Up',
+      'Thandi',
+      'Made-Up',
+    ]);
+    expect(await answered(asUser('p2', 'adviser'))).toEqual(['', '', '']);
   });
 
   it('needs no capability of its own — anyone may read their own permissions', async () => {

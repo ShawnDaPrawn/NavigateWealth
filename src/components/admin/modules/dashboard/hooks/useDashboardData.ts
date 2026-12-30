@@ -1,23 +1,14 @@
-import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../../../auth/AuthContext';
 import { dashboardApi } from '../api';
-import { buildSystemActivity } from '../utils';
 import { useCurrentUserPermissions } from '../../personnel/shell';
 import { dashboardKeys } from './queryKeys';
-import type {
-  DashboardPeriod,
-  DashboardStats,
-  DashboardMetrics,
-  TaskDueToday,
-  SystemActivity,
-} from '../types';
+import type { DashboardPeriod, DashboardStats, DashboardMetrics, TaskDueToday } from '../types';
 
 export interface UseDashboardDataReturn {
   stats: DashboardStats | null;
   metrics: DashboardMetrics | null;
   tasks: TaskDueToday[];
-  activities: SystemActivity[];
   loading: boolean;
   error: string | null;
   refetch: () => Promise<void>;
@@ -33,8 +24,6 @@ export interface UseDashboardDataReturn {
     stats: boolean;
     metrics: boolean;
     tasks: boolean;
-    /** True while either input to the derived System Activity tiles is loading. */
-    activities: boolean;
   };
 }
 
@@ -103,14 +92,6 @@ export function useDashboardData(period: DashboardPeriod = 'month'): UseDashboar
     staleTime: 30000,
   });
 
-  // System Activity is a projection of the two queries above, not a fourth
-  // request. Fetching it separately meant re-requesting /admin/stats and
-  // /integrations/dashboard-stats on every load and every 60s refetch.
-  const activities = useMemo(
-    () => buildSystemActivity(stats ?? null, metrics ?? null),
-    [stats, metrics],
-  );
-
   // Refetch all data
   const refetch = async () => {
     await Promise.all([refetchStats(), refetchMetrics(), refetchTasks()]);
@@ -129,7 +110,6 @@ export function useDashboardData(period: DashboardPeriod = 'month'): UseDashboar
     stats: stats || null,
     metrics: metrics || null,
     tasks: tasks || [],
-    activities,
     loading,
     error,
     refetch,
@@ -140,7 +120,6 @@ export function useDashboardData(period: DashboardPeriod = 'month'): UseDashboar
       stats: statsLoading,
       metrics: metricsLoading,
       tasks: tasksLoading || (isAdmin && accessUnknown),
-      activities: statsLoading || metricsLoading,
     },
   };
 }

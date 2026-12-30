@@ -95,6 +95,25 @@ describe('APIClient retry behavior', () => {
     });
   });
 
+  it('says what was wrong with a request, but keeps the detail of a server failure', async () => {
+    const answers = (status: number) =>
+      vi
+        .fn()
+        .mockImplementation(async () =>
+          Response.json({ error: 'Not saved', details: 'column "x" is missing' }, { status }),
+        );
+    vi.stubGlobal('fetch', answers(400));
+    await expect(api.post('/tasks', {})).rejects.toThrow(
+      'Not saved\n\nDetails: column "x" is missing',
+    );
+    vi.stubGlobal('fetch', answers(500));
+    const failure = await api.post('/tasks', {}).catch((error: APIError) => error);
+    expect(failure).toMatchObject({
+      message: 'Not saved',
+      details: { details: 'column "x" is missing' },
+    });
+  });
+
   it('does not retry non-idempotent requests when retries are disabled', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     vi.stubGlobal('fetch', fetchMock);

@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { MainLayout } from '../MainLayout';
 
-const state = vi.hoisted(() => ({ accountStatus: '', articleEscape: false }));
+const state = vi.hoisted(() => ({ accountStatus: '' }));
 vi.mock('../../auth/AuthContext', () => ({
   useAuth: () => ({
     isAuthenticated: true,
@@ -13,15 +13,8 @@ vi.mock('../../auth/AuthContext', () => ({
 }));
 vi.mock('../../../site/design', () => ({ SITE_DESIGN: 'legacy' }));
 vi.mock('../../../hooks/useIsStandalone', () => ({ useIsStandalone: () => false }));
-vi.mock('../../../hooks/useIsArticleBrowserEscape', () => ({
-  useIsArticleBrowserEscape: () => state.articleEscape,
-}));
-vi.mock('../../pwa/StandaloneRedirect', () => ({ StandaloneRedirect: () => null }));
 vi.mock('../../pwa/InstallAppPrompt', () => ({ InstallAppPrompt: () => null }));
 vi.mock('../../pwa/WebPushRefresher', () => ({ WebPushRefresher: () => null }));
-vi.mock('../../pwa/ArticleBrowserRedirect', () => ({
-  ArticleBrowserRedirect: () => <p>Open in browser</p>,
-}));
 vi.mock('../../portal/shell/PortalShell', () => ({
   PortalShell: ({ children }: { children: ReactNode }) => (
     <section aria-label="Portal">{children}</section>
@@ -39,7 +32,6 @@ const initialUrl = location.href;
 afterEach(() => {
   history.replaceState(null, '', initialUrl);
   vi.unstubAllGlobals();
-  state.articleEscape = false;
 });
 
 function show(path: string, status: string, forcePublic = false) {
@@ -68,18 +60,13 @@ it.each([
   expect(screen.queryByText('Public footer')).toBeNull();
 });
 
-it.each([false, true])(
-  'uses the older approval field in the portal with article handoff %s',
-  async (escape) => {
-    state.articleEscape = escape;
-    await act(async () => {
-      show('/dashboard', '');
-    });
-    const portal = screen.getByRole('region', { name: 'Portal' });
-    expect(portal.textContent).toBe(escape ? 'Open in browser' : 'Page content');
-    expect(screen.queryByRole('navigation')).toBeNull();
-  },
-);
+it('uses the older approval field in the portal', async () => {
+  await act(async () => {
+    show('/dashboard', '');
+  });
+  expect(screen.getByRole('region', { name: 'Portal' }).textContent).toBe('Page content');
+  expect(screen.queryByRole('navigation')).toBeNull();
+});
 
 it('keeps public navigation for signed-in visitors and avoids flicker between scroll thresholds', () => {
   const frames = vi.fn<(callback: FrameRequestCallback) => number>(() => 1);

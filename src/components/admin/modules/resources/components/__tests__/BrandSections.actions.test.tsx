@@ -4,9 +4,13 @@ import { toast } from 'sonner';
 import { LogosSection } from '../LogosSection';
 import { GuidelinesSection } from '../GuidelinesSection';
 import { CollateralSection } from '../CollateralSection';
+import { ColoursSection } from '../ColoursSection';
+import { TypographySection } from '../TypographySection';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }));
 vi.mock('@/utils/api/client', () => ({ api }));
+const copyToClipboard = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/clipboard', () => ({ copyToClipboard }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const update = vi.fn();
@@ -37,9 +41,9 @@ const mark = {
   fileName: 'mark.png',
   fileSize: 2048,
   mimeType: 'image/png',
-  signedUrl: 'data:image/png;base64,AA==',
+  signedUrl: '/mark?token=t',
   assets: [
-    { format: 'png', signedUrl: '/png', fileName: 'mark.png' },
+    { format: 'png', signedUrl: '/png?token=t', fileName: 'mark (final).png' },
     { format: 'svg', signedUrl: null },
   ],
   usageNotes: 'Digital only',
@@ -55,7 +59,13 @@ describe('logo library', () => {
     const preview = within(screen.getByRole('dialog'));
     expect(preview.getByText('Light Theme - Icon Only')).toBeTruthy();
     expect(preview.getByAltText('Light mark').getAttribute('src')).toBe(mark.signedUrl);
-    expect(preview.getByRole('link', { name: 'png' }).getAttribute('download')).toBe('mark.png');
+    // Storage sends the file as a download when the link names it; without that the browser shows it.
+    expect(preview.getByRole('link', { name: 'png' }).getAttribute('href')).toBe(
+      '/png?token=t&download=mark%20(final).png',
+    );
+    expect(preview.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe(
+      '/mark?token=t&download=mark.png',
+    );
     expect(preview.queryByRole('link', { name: 'svg' })).toBeNull();
     click('Replace');
     expect(screen.getByText('Light - Icon Only')).toBeTruthy();
@@ -77,9 +87,25 @@ describe('logo library', () => {
       variant: 'light_icon_only',
       label: 'Icon Only',
       usageNotes: 'Screen and print',
-      uploadedBy: 'admin',
     });
     expect(update).toHaveBeenCalledOnce();
+  });
+
+  it("shows the chosen slot's own notes, and keeps the ones typed for it", async () => {
+    const dark = { ...mark, id: 'd', variant: 'dark_icon_only', usageNotes: 'On navy' };
+    const first = { ...mark, id: 'f', variant: 'light_combined_1', usageNotes: 'Letterhead' };
+    api.get.mockResolvedValue({ logos: [first, dark] });
+    render(<LogosSection onUpdate={update} />);
+    fireEvent.click(await screen.findByText('Upload Asset'));
+    const notes = () => screen.getByPlaceholderText<HTMLTextAreaElement>(/Minimum width/);
+    expect(notes().value).toBe('Letterhead');
+    choose('Dark - Icon Only');
+    expect(notes().value).toBe('On navy');
+    choose('Dark - Logo Only');
+    expect(notes().value).toBe('');
+    change(notes(), 'Typed here');
+    choose('Dark - Icon Only');
+    expect(notes().value).toBe('Typed here');
   });
 
   it('shows a PDF fallback, clears cancelled files and lets a generic upload switch themes', async () => {
@@ -131,6 +157,32 @@ describe('logo library', () => {
 });
 
 describe('brand guidelines', () => {
+  it('shows the first rule at once and keeps it when the second is added', async () => {
+    api.get.mockResolvedValue({ guidelines: null, pdfUrl: null });
+    api.put.mockResolvedValue({});
+    render(<GuidelinesSection onUpdate={update} />);
+    for (const title of ['Clear space', 'One colour']) {
+      fireEvent.click(await screen.findByText('Add rule'));
+      change(screen.getAllByRole('textbox')[0], title);
+      click('Add Rule');
+      expect(await screen.findByText(title)).toBeTruthy();
+    }
+    expect(api.put.mock.lastCall![1].rules).toMatchObject([
+      { title: 'Clear space', order: 0 },
+      { title: 'One colour', order: 1 },
+    ]);
+  });
+
+  it('shows the first brand voice at once', async () => {
+    api.get.mockResolvedValue({ guidelines: null, pdfUrl: null });
+    api.put.mockResolvedValue({});
+    render(<GuidelinesSection onUpdate={update} />);
+    fireEvent.click(await screen.findByText('Edit'));
+    change(screen.getAllByRole('textbox')[0], 'Plain and warm');
+    click('Save');
+    expect(await screen.findByText('Plain and warm', { selector: 'p' })).toBeTruthy();
+  });
+
   it('appends a rule in order, retries an unsuccessful save and confirms removal', async () => {
     const existing = { id: 'first', title: 'Spacing', description: '', order: 0 };
     api.get.mockResolvedValue({ guidelines: { rules: [existing] } });
@@ -151,7 +203,6 @@ describe('brand guidelines', () => {
         existing,
         { id: expect.any(String), title: 'Clarity', description: 'Avoid jargon', order: 1 },
       ],
-      updatedBy: 'admin',
     });
     click('Delete rule Clarity');
     click('Cancel');
@@ -161,7 +212,6 @@ describe('brand guidelines', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
     expect(api.put).toHaveBeenLastCalledWith('/brand/guidelines/rules', {
       rules: [existing],
-      updatedBy: 'admin',
     });
     expect(screen.queryByText('Clarity')).toBeNull();
     expect(screen.getByText('Spacing')).toBeTruthy();
@@ -188,7 +238,6 @@ describe('brand guidelines', () => {
     expect(await screen.findByText('Plain words', { selector: 'p' })).toBeTruthy();
     expect(api.put).toHaveBeenLastCalledWith('/brand/guidelines/voice', {
       voice: { tone: 'Calm', terminology: 'Planner', notes: 'Plain words' },
-      updatedBy: 'admin',
     });
     expect(update).toHaveBeenCalledOnce();
   });
@@ -202,8 +251,11 @@ describe('brand guidelines', () => {
     const input = await screen.findByLabelText('Upload PDF');
     attach(input);
     expect(api.post).not.toHaveBeenCalled();
+    const emptied = vi.spyOn(input as HTMLInputElement, 'value', 'set');
     attach(input, pdf);
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to upload PDF'));
+    // Otherwise choosing the same file again would do nothing.
+    expect(emptied).toHaveBeenCalledWith('');
     expect(api.get).toHaveBeenCalledOnce();
     expect(update).not.toHaveBeenCalled();
     attach(input, pdf);
@@ -255,7 +307,11 @@ it('uploads collateral, searches by description, and deletes the selected asset'
   expect(screen.getByText('No matching assets')).toBeTruthy();
   change(search, '  QUARTERLY ');
   expect(screen.queryByText('Guide')).toBeNull();
-  expect(screen.getByRole('link', { name: 'Download' }).getAttribute('download')).toBe('mark.png');
+  expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/mark?token=t');
+  expect(screen.getByRole('link', { name: 'Download' }).getAttribute('href')).toBe(
+    '/mark?token=t&download=mark.png',
+  );
+  expect(screen.getByText('Email Banners · 2 KB')).toBeTruthy();
   click('Delete Banner');
   click('Delete file');
   await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
@@ -265,4 +321,73 @@ it('uploads collateral, searches by description, and deletes the selected asset'
   fireEvent.click(screen.getByRole('menuitem', { name: 'All categories' }));
   expect(screen.queryByText('Banner')).toBeNull();
   expect(screen.getByText('Guide')).toBeTruthy();
+});
+
+describe('brand colours', () => {
+  const field = () => screen.getByLabelText<HTMLInputElement>('Colour code');
+  async function open(swatches: unknown[] = []) {
+    api.get.mockResolvedValue({ palette: { swatches } });
+    api.put.mockImplementation(async (_path, palette) => ({ palette }));
+    render(<ColoursSection onUpdate={update} />);
+    fireEvent.click(await screen.findByText('Add colour'));
+    change(screen.getByPlaceholderText(/Navigate Purple/), 'Navy');
+  }
+
+  it.each([
+    ['281E5A', '#281e5a', { r: 40, g: 30, b: 90 }],
+    [' #281e5a ', '#281e5a', { r: 40, g: 30, b: 90 }],
+    ['#abc', '#aabbcc', { r: 170, g: 187, b: 204 }],
+  ])('reads the code %s', async (typed, hex, rgb) => {
+    await open();
+    change(field(), typed);
+    expect(screen.queryByRole('alert')).toBeNull();
+    click('Add Colour');
+    expect(await screen.findByText(`rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`)).toBeTruthy();
+    expect(api.put.mock.lastCall![1].swatches).toMatchObject([{ name: 'Navy', hex, rgb }]);
+  });
+
+  it.each(['red', '#12345', '#ggg', ''])('takes "%s" for no colour, and says so', async (typed) => {
+    await open();
+    change(field(), typed);
+    expect(screen.getByRole('alert').textContent).toMatch(/six digits or letters/);
+    expect(button('Add Colour').hasAttribute('disabled')).toBe(true);
+    change(field(), '#000000');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(button('Add Colour').hasAttribute('disabled')).toBe(false);
+  });
+
+  it('says that a code was copied only when it was', async () => {
+    const navy = { id: 'n', name: 'Navy', hex: '#281e5a', rgb: { r: 40, g: 30, b: 90 } };
+    await open([{ ...navy, group: 'primary', order: 0 }]);
+    click('Cancel');
+    const copied = () => button('Copy #281E5A').querySelector('.lucide-check');
+    copyToClipboard.mockRejectedValueOnce(new Error('refused'));
+    click('Copy #281E5A');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+    expect(copied()).toBeNull();
+    copyToClipboard.mockResolvedValueOnce(undefined);
+    click('Copy #281E5A');
+    await waitFor(() => expect(copied()).not.toBeNull());
+    expect(copyToClipboard).toHaveBeenLastCalledWith('#281e5a');
+  });
+});
+
+it('saves the usage notes only when they were changed', async () => {
+  const config = { fonts: [], scale: [], notes: 'Headings in one weight' };
+  api.get.mockResolvedValue({ config });
+  api.put.mockRejectedValueOnce(new Error('Offline')).mockImplementation(async (_path, saved) => ({
+    config: saved,
+  }));
+  render(<TypographySection onUpdate={update} />);
+  const notes = await screen.findByLabelText('Usage notes');
+  fireEvent.blur(notes);
+  expect(api.put).not.toHaveBeenCalled();
+  change(notes, 'Headings in two weights');
+  fireEvent.blur(notes);
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to save notes'));
+  fireEvent.blur(notes);
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Notes saved'));
+  fireEvent.blur(notes);
+  expect(api.put).toHaveBeenCalledTimes(2);
+  expect(api.put.mock.lastCall![1]).toMatchObject({ notes: 'Headings in two weights' });
 });

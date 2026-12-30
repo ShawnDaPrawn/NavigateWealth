@@ -13,10 +13,29 @@ CREATE TABLE kv_store_91ed8379 (
 // View at https://supabase.com/dashboard/project/vpjmdsltwrnpefzcgdmz/database/tables
 
 // This file provides a simple key-value interface for storing Figma Make data. It should be adequate for most small-scale use cases.
+import { createModuleLogger } from './stderr-logger.ts';
 import { createClient } from './supabase-sdk.ts';
+
+const log = createModuleLogger('kv-store');
 
 const client = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+/**
+ * The error for a request the database did not answer. Most routes hand its
+ * message on to the screen, and the database's own words name tables and keys (a
+ * key can hold somebody's email address), so those only go into the log. Its
+ * `details` go nowhere: for some faults they repeat the whole row.
+ */
+const failed = (what: 'read' | 'write', reason: { message: string; code?: string }): Error => {
+  log.error(`A ${what} did not go through`, undefined, {
+    reason: reason.message,
+    code: reason.code,
+  });
+  const words =
+    what === 'read' ? 'The data could not be read just now' : 'The change could not be saved';
+  return new Error(`${words}. Please try again in a moment.`);
+};
 
 const prefixUpperBound = (prefix: string): string => `${prefix}\uffff`;
 
@@ -64,7 +83,7 @@ const readPrefixRows = async (
       .order('key', { ascending: true })
       .range(offset, offset + pageSize - 1);
     if (error) {
-      throw new Error(error.message);
+      throw failed('read', error);
     }
 
     const page = (data ?? []) as KvRow[];
@@ -85,7 +104,7 @@ export const set = async (key: string, value: any): Promise<void> => {
     value,
   });
   if (error) {
-    throw new Error(error.message);
+    throw failed('write', error);
   }
 };
 
@@ -119,7 +138,7 @@ export const setIfFieldEquals = async (
   }
   const { data, error } = await update.select('key');
   if (error) {
-    throw new Error(error.message);
+    throw failed('write', error);
   }
   return (data ?? []).length > 0;
 };
@@ -139,7 +158,7 @@ export const setIfAbsent = async (key: string, value: any): Promise<boolean> => 
     .upsert({ key, value }, { onConflict: 'key', ignoreDuplicates: true })
     .select('key');
   if (error) {
-    throw new Error(error.message);
+    throw failed('write', error);
   }
   return (data ?? []).length > 0;
 };
@@ -157,7 +176,7 @@ export const delIfFieldEquals = async (
     .delete()
     .eq('key', key)
     .eq(`value->>${field}`, equals);
-  if (error) throw new Error(error.message);
+  if (error) throw failed('write', error);
 };
 
 // Get retrieves a key-value pair from the database.
@@ -169,7 +188,7 @@ export const get = async (key: string): Promise<any> => {
     .eq('key', key)
     .maybeSingle();
   if (error) {
-    throw new Error(error.message);
+    throw failed('read', error);
   }
   return data?.value;
 };
@@ -179,7 +198,7 @@ export const del = async (key: string): Promise<void> => {
   const supabase = client();
   const { error } = await supabase.from('kv_store_91ed8379').delete().eq('key', key);
   if (error) {
-    throw new Error(error.message);
+    throw failed('write', error);
   }
 };
 
@@ -190,7 +209,7 @@ export const mset = async (keys: string[], values: any[]): Promise<void> => {
     .from('kv_store_91ed8379')
     .upsert(keys.map((k, i) => ({ key: k, value: values[i] })));
   if (error) {
-    throw new Error(error.message);
+    throw failed('write', error);
   }
 };
 
@@ -202,7 +221,7 @@ export const mget = async (keys: string[]): Promise<any[]> => {
     .select('key, value')
     .in('key', keys);
   if (error) {
-    throw new Error(error.message);
+    throw failed('read', error);
   }
   const valuesByKey = new Map((data ?? []).map((row) => [row.key, row.value]));
   return keys.map((key) => valuesByKey.get(key));
@@ -213,7 +232,7 @@ export const mdel = async (keys: string[]): Promise<void> => {
   const supabase = client();
   const { error } = await supabase.from('kv_store_91ed8379').delete().in('key', keys);
   if (error) {
-    throw new Error(error.message);
+    throw failed('write', error);
   }
 };
 
@@ -285,7 +304,7 @@ export const mdelUnlessFieldEquals = async (
     .neq(`value->>${field}`, protectedValue)
     .select('key');
   if (error) {
-    throw new Error(error.message);
+    throw failed('write', error);
   }
   return (data ?? []).map((row) => row.key as string);
 };

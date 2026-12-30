@@ -355,7 +355,7 @@ describe('dry run and last-run status', () => {
 });
 
 describe('getLastCleanupRun', () => {
-  it('returns the stored summary, and null when the read fails or is empty', async () => {
+  it('returns the stored summary, and null when there has been no run', async () => {
     const summary = {
       timestamp: iso(NOW),
       totalKeysFound: 4,
@@ -371,6 +371,6 @@ describe('getLastCleanupRun', () => {
     await expect(getLastCleanupRun()).resolves.toBeNull();
 
     kv.get.mockRejectedValueOnce(new Error('kv down'));
-    await expect(getLastCleanupRun()).resolves.toBeNull();
+    await expect(getLastCleanupRun()).rejects.toThrow('kv down');
   });
 });

@@ -26,6 +26,10 @@ import { Label } from '../../../../../ui/label';
 import { ClientPicker } from '../../../../../shared/ClientPicker';
 import { formRequestsApi } from '../../api';
 import { formRequestUrl } from '@/utils/formRequests';
+import { leftOutOnline } from '@/shared/forms/onlineBlocks';
+import { listOf } from '../../components/library/formLibrary';
+import type { FormBlock } from '../types';
+import { blockName } from './blockCatalogue';
 
 type PickedClient = ComponentProps<typeof ClientPicker>['selectedClient'];
 
@@ -34,6 +38,7 @@ interface SendFormDialogProps {
   onOpenChange: (open: boolean) => void;
   resourceId: string;
   formName: string;
+  blocks: readonly FormBlock[];
 }
 
 interface MadeLink {
@@ -50,13 +55,21 @@ function closingDate(iso: string): string {
   });
 }
 
-export function SendFormDialog({ open, onOpenChange, resourceId, formName }: SendFormDialogProps) {
+export function SendFormDialog({
+  open,
+  onOpenChange,
+  resourceId,
+  formName,
+  blocks,
+}: SendFormDialogProps) {
   const [client, setClient] = useState<PickedClient>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [making, setMaking] = useState(false);
   const [made, setMade] = useState<MadeLink | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const leftOut = leftOutOnline(blocks).map(blockName);
 
   const reset = () => {
     setClient(null);
@@ -132,6 +145,12 @@ export function SendFormDialog({ open, onOpenChange, resourceId, formName }: Sen
             ? `The link for ${made.name} to fill in ${formName}. It takes one submission and closes on ${made.closes}.`
             : `A link to ${formName} for one person. Their answers are kept with a copy of the form as it is saved now.`}
         </DialogDescription>
+
+        {leftOut.length > 0 && (
+          <p role="status" className="ds-notice attn">
+            The link leaves out what can only be printed: {listOf(leftOut)}.
+          </p>
+        )}
 
         {made ? (
           <div className="flex flex-col gap-2">

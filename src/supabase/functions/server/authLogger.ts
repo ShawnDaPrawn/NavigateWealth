@@ -109,29 +109,18 @@ export async function getSecurityStats(): Promise<{
   accountLocks24h: number;
   suspiciousActivity24h: number;
 }> {
-  try {
-    const allEvents = await kv.getByPrefix('auth_log:');
-    const last24h = Date.now() - 24 * 60 * 60 * 1000;
+  const allEvents = await kv.getByPrefix('auth_log:');
+  const last24h = Date.now() - 24 * 60 * 60 * 1000;
 
-    const recentEvents = allEvents.filter((event) => new Date(event.timestamp).getTime() > last24h);
+  const recentEvents = allEvents.filter((event) => new Date(event.timestamp).getTime() > last24h);
 
-    return {
-      totalEvents: allEvents.length,
-      failedLogins24h: recentEvents.filter((e) => e.type === 'login_failure' && !e.success).length,
-      successfulLogins24h: recentEvents.filter((e) => e.type === 'login_success' && e.success)
-        .length,
-      accountLocks24h: recentEvents.filter((e) => e.type === 'account_locked').length,
-      suspiciousActivity24h: recentEvents.filter((e) => e.type === 'suspicious_activity').length,
-    };
-  } catch (_error) {
-    return {
-      totalEvents: 0,
-      failedLogins24h: 0,
-      successfulLogins24h: 0,
-      accountLocks24h: 0,
-      suspiciousActivity24h: 0,
-    };
-  }
+  return {
+    totalEvents: allEvents.length,
+    failedLogins24h: recentEvents.filter((e) => e.type === 'login_failure' && !e.success).length,
+    successfulLogins24h: recentEvents.filter((e) => e.type === 'login_success' && e.success).length,
+    accountLocks24h: recentEvents.filter((e) => e.type === 'account_locked').length,
+    suspiciousActivity24h: recentEvents.filter((e) => e.type === 'suspicious_activity').length,
+  };
 }
 
 // Helper Functions

@@ -35,6 +35,18 @@ import { getErrMsg } from '../shared-logger-utils.ts';
 
 const log = createModuleLogger('social-channel-assets');
 
+/**
+ * A request the database refused: its own words go into the log, not into the
+ * answer. Its functions raise "asset <id> not found" for an id that is not there.
+ */
+function refused(what: string, code: string, reason: { message: string; code?: string }): APIError {
+  if (/asset .+ not found/i.test(reason.message)) {
+    return new APIError('Asset not found', 404, 'ASSET_NOT_FOUND');
+  }
+  log.error(what, undefined, { reason: reason.message, code: reason.code });
+  return new APIError(`${what}. Please try again in a moment.`, 500, code);
+}
+
 const TABLE = 'social_channel_assets';
 
 /** Everything this module writes lives under here; nothing else may be deleted. */
@@ -239,11 +251,7 @@ export async function addChannelAsset(input: AddChannelAssetInput): Promise<Chan
   if (error) {
     // The object is already up; without its row nothing can ever reach it.
     await removePublicObject(storagePath).catch(() => undefined);
-    throw new APIError(
-      `Could not register the asset: ${error.message}`,
-      500,
-      'ASSET_INSERT_FAILED',
-    );
+    throw refused('Could not register the asset', 'ASSET_INSERT_FAILED', error);
   }
 
   log.info('Channel asset added', {
@@ -268,7 +276,7 @@ export async function listChannelAssets(
     p_offset: options.offset ?? 0,
   });
   if (error) {
-    throw new APIError(`Could not list assets: ${error.message}`, 500, 'ASSET_LIST_FAILED');
+    throw refused('Could not list assets', 'ASSET_LIST_FAILED', error);
   }
   return ((data as Record<string, unknown>[]) ?? []).map(rowToAsset);
 }
@@ -280,7 +288,7 @@ export async function getChannelAsset(id: string): Promise<ChannelAsset> {
     .eq('id', id)
     .maybeSingle();
   if (error) {
-    throw new APIError(`Could not read the asset: ${error.message}`, 500, 'ASSET_READ_FAILED');
+    throw refused('Could not read the asset', 'ASSET_READ_FAILED', error);
   }
   if (!data) throw new APIError('Asset not found', 404, 'ASSET_NOT_FOUND');
   return rowToAsset(data);
@@ -301,11 +309,7 @@ export async function updateChannelAsset(
       p_agent: agent ?? null,
     });
     if (error) {
-      throw new APIError(
-        `Could not change the status: ${error.message}`,
-        500,
-        'ASSET_STATUS_FAILED',
-      );
+      throw refused('Could not change the status', 'ASSET_STATUS_FAILED', error);
     }
   }
 
@@ -320,11 +324,7 @@ export async function updateChannelAsset(
     fields.updated_by = agent ?? null;
     const { error } = await supabase.from(TABLE).update(fields).eq('id', id);
     if (error) {
-      throw new APIError(
-        `Could not update the asset: ${error.message}`,
-        500,
-        'ASSET_UPDATE_FAILED',
-      );
+      throw refused('Could not update the asset', 'ASSET_UPDATE_FAILED', error);
     }
   }
 
@@ -343,12 +343,7 @@ export async function markChannelAssetUsed(
     p_agent: agent ?? null,
   });
   if (error) {
-    const notFound = /not found/i.test(error.message);
-    throw new APIError(
-      notFound ? 'Asset not found' : `Could not mark the asset used: ${error.message}`,
-      notFound ? 404 : 500,
-      notFound ? 'ASSET_NOT_FOUND' : 'ASSET_USE_FAILED',
-    );
+    throw refused('Could not mark the asset used', 'ASSET_USE_FAILED', error);
   }
   return rowToAsset(data as Record<string, unknown>);
 }
@@ -365,7 +360,7 @@ export async function deleteChannelAsset(id: string): Promise<void> {
 
   const { error } = await getSocialSupabase().from(TABLE).delete().eq('id', id);
   if (error) {
-    throw new APIError(`Could not delete the asset: ${error.message}`, 500, 'ASSET_DELETE_FAILED');
+    throw refused('Could not delete the asset', 'ASSET_DELETE_FAILED', error);
   }
 
   // Belt and braces: the path came from our own row, but a delete that could
@@ -390,7 +385,7 @@ export async function channelAssetSummary(): Promise<
 > {
   const { data, error } = await getSocialSupabase().from(TABLE).select('channel, status');
   if (error) {
-    throw new APIError(`Could not summarise assets: ${error.message}`, 500, 'ASSET_SUMMARY_FAILED');
+    throw refused('Could not summarise assets', 'ASSET_SUMMARY_FAILED', error);
   }
   const summary: Record<
     string,

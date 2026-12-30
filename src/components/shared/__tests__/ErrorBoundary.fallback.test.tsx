@@ -49,6 +49,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   reload.mockReset();
   reloadOnceForStaleChunk.mockClear();
   Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
@@ -94,14 +95,18 @@ describe('ErrorBoundary: a render crash', () => {
     expect(screen.getByText('Recovered content')).toBeDefined();
   });
 
-  it('"Return home" goes to the home page', () => {
+  it.each([
+    ['the home page', false, '/'],
+    ['Log in, in the installed app', true, '/login'],
+  ])('"Return home" goes to %s', (_, installed, home) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: installed }));
     render(
       <ErrorBoundary>
         <Crashy />
       </ErrorBoundary>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Return home' }));
-    expect(window.location.href).toBe('/');
+    expect(window.location.href).toBe(home);
   });
 
   it('inline, it is the card alone and does not take focus', () => {

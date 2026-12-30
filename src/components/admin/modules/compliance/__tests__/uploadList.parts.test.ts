@@ -72,6 +72,17 @@ describe('uploadListInParts', () => {
     expect(del).not.toHaveBeenCalled();
   });
 
+  // A name with a letter lost in it matches nobody any more.
+  it('keeps the accented names of a list that Excel saved in the Windows alphabet', async () => {
+    post.mockImplementation(async (path: string) =>
+      path.endsWith('/uploads') ? { uploadId: 'up-1' } : { list: {}, added: 1 },
+    );
+    const bytes = Uint8Array.from('Name\nJos\u00e9 Made-Up', (c) => c.charCodeAt(0));
+    await uploadListInParts('pip', new File([bytes], 'pip.csv'), '2026-12-29');
+    const part = post.mock.calls.find((call) => String(call[0]).endsWith('/parts'));
+    expect(part?.[1]).toMatchObject({ entries: [{ name: 'Jos\u00e9 Made-Up' }] });
+  });
+
   it('drops a half-sent upload when a part is refused, and does not commit it', async () => {
     post.mockImplementation(async (path: string) => {
       if (path.endsWith('/uploads')) return { uploadId: 'up-2' };

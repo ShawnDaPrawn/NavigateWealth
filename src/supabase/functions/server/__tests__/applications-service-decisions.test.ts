@@ -111,7 +111,17 @@ describe.each([
     },
   );
 
-  it.each([null, { message: 'Auth unavailable' }])(
+  it('says that the account could not be read when only the lookup failed', async () => {
+    kvStore.set(profileKey, profile);
+    const failure = { message: 'Auth unavailable', status: 503 };
+    admin.getUserById.mockResolvedValueOnce({ data: { user: null }, error: failure });
+    await expect(decide(appId, reviewer)).rejects.toThrow(
+      'The sign-in account could not be read just now. Please try again in a moment.',
+    );
+    expectNoChanges();
+  });
+
+  it.each([null, { message: 'User not found', status: 404 }])(
     'requires a verified Auth user (error %j)',
     async (error) => {
       kvStore.set(profileKey, profile);

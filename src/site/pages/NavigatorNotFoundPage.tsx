@@ -15,6 +15,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { sitemapSections } from '../../components/pages/sitemap/sitemapData';
+import { useDocumentTitle } from '../../components/seo/useDocumentTitle';
 import { WHATSAPP_HREF } from '../siteLinks';
 import { NotFoundHero } from '../sections/NotFoundHero';
 import {
@@ -88,8 +89,8 @@ export function NavigatorNotFoundPage() {
   const navigate = useNavigate();
 
   // The live page's tags, set the same way.
+  useDocumentTitle('Page Not Found | Navigate Wealth');
   useEffect(() => {
-    document.title = 'Page Not Found | Navigate Wealth';
     let el = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
     if (!el) {
       el = document.createElement('meta');

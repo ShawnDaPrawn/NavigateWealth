@@ -130,17 +130,8 @@ export async function returnAttempt(identifier: string, action: string): Promise
   }
 }
 
-/**
- * Record a successful authentication (clears rate limit)
- */
+/** Lift the lockout. A clear that fails throws: the caller tells an admin that it is done. */
 export async function clearRateLimit(identifier: string, action: string): Promise<void> {
-  const key = `ratelimit:${action}:${identifier}`;
-  const blockKey = `ratelimit:block:${action}:${identifier}`;
-
-  try {
-    await kv.del(key);
-    await kv.del(blockKey);
-  } catch (error) {
-    log.warn('Failed to clear rate limit', { error: String(error) });
-  }
+  await kv.del(`ratelimit:${action}:${identifier}`);
+  await kv.del(`ratelimit:block:${action}:${identifier}`);
 }

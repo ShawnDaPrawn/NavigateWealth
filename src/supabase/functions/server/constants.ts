@@ -336,7 +336,7 @@ export const ERROR_MESSAGES = {
       "The email address is the one the client signs in with. Change it on the Security tab of the client's file.",
   },
   GENERIC: {
-    INTERNAL_ERROR: 'Internal server error',
+    INTERNAL_ERROR: 'Something went wrong on our side. Please try again in a moment.',
   },
 } as const;
 

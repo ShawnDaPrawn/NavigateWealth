@@ -459,7 +459,9 @@ describe('application decisions', () => {
     fn.mockRejectedValue(new Error('postgres exploded'));
     const res = await decide(verb);
     expect(res.status).toBe(500);
-    expect((await res.json()).error).toBe('Internal server error');
+    expect((await res.json()).error).toBe(
+      'Something went wrong on our side. Please try again in a moment.',
+    );
   });
 
   it('says where the address is changed when an amendment names another one', async () => {

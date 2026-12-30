@@ -241,10 +241,23 @@ describe('applicant invitations', () => {
     expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ to: corrected }));
   });
 
+  it('does not call an account gone when it could not be read', async () => {
+    const { applicationId } = await invite();
+    vi.clearAllMocks();
+    const error = { message: 'Database error finding user', status: 500 };
+    admin.getUserById.mockResolvedValueOnce({ data: { user: null }, error });
+    expect(await resendInvite(applicationId!, 'staff')).toEqual({
+      success: false,
+      error: 'The sign-in account could not be read just now. Please try again in a moment.',
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('says so when the account it was for is gone', async () => {
     const { applicationId } = await invite();
     vi.clearAllMocks();
-    admin.getUserById.mockResolvedValue({ data: { user: null }, error: { message: 'not found' } });
+    const error = { message: 'User not found', status: 404 };
+    admin.getUserById.mockResolvedValue({ data: { user: null }, error });
     expect(await resendInvite(applicationId!, 'staff')).toEqual({
       success: false,
       error: ERROR_MESSAGES.APPLICATION.USER_NOT_FOUND,

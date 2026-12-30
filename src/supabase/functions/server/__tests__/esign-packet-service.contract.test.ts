@@ -260,7 +260,7 @@ describe('listPackets / getPacket / deletePacket', () => {
       createdByUserId: USER,
     });
 
-    expect(await deletePacket(packet!.id)).toEqual({ ok: true });
+    await deletePacket(packet!.id);
     expect(await getPacket(packet!.id)).toBeNull();
     expect(await listPackets()).toEqual([]);
   });
@@ -564,6 +564,24 @@ describe('advancePacketRunFromCompletion', () => {
     expect(mail.sent).toEqual([
       { to: 'thandi@example.com', subject: 'Signature Request: Risk Disclosure' },
     ]);
+  });
+
+  it('sends step N+1 under its template’s name when its own label cannot be read', async () => {
+    const { packet, run, firstEnvelopeId } = await startTwoStepRun();
+    const kv = await import('../kv_store.tsx');
+    const read = vi.mocked(kv.get).getMockImplementation()!;
+    vi.mocked(kv.get).mockImplementation(async (key: string) => {
+      if (key === EsignKeys.packet(packet.id)) throw new Error('The database did not answer.');
+      return read(key);
+    });
+
+    await advancePacketRunFromCompletion(firstEnvelopeId!, run!.id, 0);
+    vi.mocked(kv.get).mockImplementation(read);
+
+    const advanced = (await getPacketRun(run!.id))!;
+    expect(advanced.steps[1]).toMatchObject({ status: 'sent' });
+    const second = await getEnvelopeDetails(advanced.steps[1].envelope_id!);
+    expect(second).toMatchObject({ title: 'Risk Disclosure' });
   });
 
   it('sends step N+1 once when the completion of step N is run again', async () => {

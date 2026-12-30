@@ -101,18 +101,21 @@ export function PrefillReviewModal({
   const renderRow = (match: PrefillMatch) => {
     const checked = selected.has(match.formField);
     const words = (value: unknown) => valueInWords(result?.formId, match, value);
+    const Row = previewOnly ? 'div' : 'label';
     return (
-      <label
+      <Row
         key={match.formField}
-        className={`flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/40 ${
-          match.conflict ? 'bg-amber-50/50' : ''
-        }`}
+        className={`flex items-start gap-3 px-4 py-3 ${
+          previewOnly ? '' : 'cursor-pointer transition-colors hover:bg-muted/40'
+        } ${match.conflict ? 'bg-amber-50/50' : ''}`}
       >
-        <Checkbox
-          className="mt-0.5"
-          checked={checked}
-          onCheckedChange={(v) => toggleField(match.formField, v === true)}
-        />
+        {!previewOnly && (
+          <Checkbox
+            className="mt-0.5"
+            checked={checked}
+            onCheckedChange={(v) => toggleField(match.formField, v === true)}
+          />
+        )}
         <div className="min-w-0 flex-1" title={match.formField}>
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-sm font-medium">{match.label}</span>
@@ -130,7 +133,7 @@ export function PrefillReviewModal({
             <div className="mt-0.5 text-sm text-foreground/80">{words(match.proposedValue)}</div>
           )}
         </div>
-      </label>
+      </Row>
     );
   };
 
@@ -144,8 +147,10 @@ export function PrefillReviewModal({
           </DialogTitle>
           <DialogDescription>
             {result
-              ? `${matches.length} field${matches.length === 1 ? '' : 's'} found. Choose what to fill in.`
-              : 'Choose which client details to fill in.'}
+              ? `${matches.length} field${matches.length === 1 ? '' : 's'} found.${previewOnly ? '' : ' Choose what to fill in.'}`
+              : previewOnly
+                ? 'What the client’s record fills in.'
+                : 'Choose which client details to fill in.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -178,9 +183,11 @@ export function PrefillReviewModal({
               <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-2">
                 <h3 className="text-sm font-semibold">Ready to fill</h3>
                 <div className="flex items-center gap-1 flex-wrap">
-                  <Button type="button" size="sm" variant="ghost" onClick={toggleAllReady}>
-                    {allReadySelected ? 'Clear all' : 'Select all'}
-                  </Button>
+                  {!previewOnly && (
+                    <Button type="button" size="sm" variant="ghost" onClick={toggleAllReady}>
+                      {allReadySelected ? 'Clear all' : 'Select all'}
+                    </Button>
+                  )}
                   {onRefresh && (
                     <Button
                       type="button"

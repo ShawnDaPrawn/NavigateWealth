@@ -12,7 +12,9 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { COMPANY } from '@/config/companyFacts';
+import { useCurrentUserPermissions } from '../../../personnel/shell';
 import { buildCard, initialContact, type CardKind, type Contact } from './contact';
 import { ShareCard } from './ShareCard';
 
@@ -39,9 +41,13 @@ const options = [
 
 export default function VCardBuilder() {
   const { user } = useAuth();
+  const { permissions: own, isLoading } = useCurrentUserPermissions();
+  if (isLoading) return <Skeleton className="h-96" />;
   const staff = initialContact('staff');
-  staff.firstName = user?.firstName ?? '';
-  staff.lastName = user?.lastName ?? '';
+  // The staff list's name first: the account keeps the one it was made with.
+  const named = own?.firstName || own?.lastName ? own : user;
+  staff.firstName = named?.firstName ?? '';
+  staff.lastName = named?.lastName ?? '';
   // Sign-in addresses outside the firm's domain may be private.
   if (user?.email.toLowerCase().endsWith(COMPANY.email.slice(COMPANY.email.indexOf('@')))) {
     staff.email = user.email;

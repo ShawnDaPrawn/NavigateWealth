@@ -88,8 +88,8 @@ beforeEach(() => {
   });
   api.fillFormTemplate.mockResolvedValue({
     filledBase64: b64('%PDF-filled'),
-    filledFields: ['Name', 'IDNo'],
-    unresolvedFields: ['Fund'],
+    filledFields: ['Name'],
+    unresolvedFields: ['IDNo', 'Fund'],
     fileName: 'filled-allan-gray.pdf',
   });
   api.previewTemplatePrefill.mockResolvedValue({
@@ -168,11 +168,32 @@ describe('UploadedFormView', () => {
     expect(await screen.findByText('Pages of Allan Gray application: %PDF-blank')).toBeTruthy();
   });
 
+  it('counts the boxes that were filled, and names a detail its box did not take', async () => {
+    // An ID number on the record, and a box for six characters.
+    api.previewTemplatePrefill.mockResolvedValue({
+      matches: [
+        { formField: 'Name', proposedValue: 'Thandi' },
+        { formField: 'IDNo', proposedValue: '8001015009087' },
+      ],
+      unmatchedFormFields: [],
+    });
+    renderPage();
+    await pickThandi();
+    expect((await screen.findByRole('status')).textContent).toBe(
+      'Filled 1 of 2 linked boxes from Thandi Mokoena’s record. Could not be filled in: ID number. Write it in on the printed form.',
+    );
+  });
+
   it('keeps a copy in the client’s documents when asked, the copy downloaded', async () => {
     api.fillFormTemplate
-      .mockResolvedValueOnce({ filledBase64: b64('%PDF-filled'), fileName: 'f.pdf' })
+      .mockResolvedValueOnce({
+        filledBase64: b64('%PDF-filled'),
+        filledFields: ['Name'],
+        fileName: 'f.pdf',
+      })
       .mockResolvedValueOnce({
         filledBase64: b64('%PDF-kept'),
+        filledFields: ['Name'],
         fileName: 'f.pdf',
         attachedDocument: { documentId: 'd1', filePath: 'p' },
       });

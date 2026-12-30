@@ -6,7 +6,9 @@
 import type { FormPack } from '../../api';
 import type { FormDefinition } from '../../types';
 import { generatePreviewData } from '../../utils';
-import { recordValues, type PickedClient } from './clientRecord';
+import { ADDRESSEE, ADDRESS_LINES } from '../../templates/letterFor';
+import { sameAnswer } from '@/shared/client-profile';
+import { OTHER_NAMES, SAME_AS_HOME, recordValues, type PickedClient } from './clientRecord';
 
 export type { PickedClient } from './clientRecord';
 
@@ -103,17 +105,27 @@ export function prefillData(client: PickedClient | null): Record<string, unknown
   if (!client) return generatePreviewData();
 
   // The record keys fill the boxes a form links to the client record; the
-  // names below fill a letter's {{client.name}} and the like.
+  // other names fill a table's cells, a letter's {{client.name}} and the like.
   const record = recordValues(client);
-  const street = [
+  // An address without its street is none. Some files name a town as its own suburb.
+  const addressOf = (street: string | undefined, ...rest: (string | undefined)[]) =>
+    street ? [...new Set([street, ...rest])].filter(Boolean) : [];
+  const home = addressOf(
     record.profile_residential_address_line1,
     record.profile_residential_address_line2,
     record.profile_residential_suburb,
     record.profile_residential_city,
     record.profile_residential_postal_code,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  );
+  // Post goes to the postal address of a client who gave one.
+  const { profile_postal_address: box } = record;
+  const [address, country] =
+    box && box !== SAME_AS_HOME
+      ? [
+          addressOf(box, record.profile_postal_city, record.profile_postal_code),
+          record.profile_postal_country,
+        ]
+      : [home, record.profile_residential_country];
 
   return {
     ...generatePreviewData(
@@ -127,12 +139,20 @@ export function prefillData(client: PickedClient | null): Record<string, unknown
           gender: record.profile_gender ?? '',
           maritalStatus: record.profile_marital_status ?? '',
           phone: record.profile_phone_number ?? '',
-          address: record.profile_residential_address_line1 ? street : '',
+          address: home.join(', '),
         },
       },
       { name: '', email: '', phone: '', title: '', licenseNumber: '' },
     ),
+    ...Object.fromEntries(
+      Object.entries(OTHER_NAMES).map(([name, key]) => [name, record[key] ?? '']),
+    ),
     ...record,
+    [ADDRESSEE]: [record.profile_title, record.profile_full_name].filter(Boolean).join(' '),
+    [ADDRESS_LINES]: [
+      ...address,
+      ...(address.length > 0 && country && !sameAnswer(country, 'South Africa') ? [country] : []),
+    ].join('\n'),
   };
 }
 

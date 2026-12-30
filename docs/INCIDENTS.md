@@ -12,6 +12,26 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-29 - The Installed App Lost Every Link To The Website
+
+- **What was wrong:** a phone hands the installed app each link to `www`. The app sent
+  every public page to Log in or to the dashboard, so somebody who pressed a link to
+  the contact page ended there, and nothing said why (issue #671). An article link
+  opened a window whose button led to the address without `www`. While the app was
+  open, no link was followed at all, not even one to sign a document: the browser
+  leaves that to the page, and the page did not listen.
+- **Why it was not caught:** the tests drew the redirect alone and said that it fires.
+  None began with a link and asked where the person ends up. The manifest's
+  `launch_handler` was chosen for the icon, so that a tap on it does not reload a
+  half-filled form (#208). Its other half, the links, was never written.
+- **Fix:** the app shows a public page that was asked for, with a bar that leads to the
+  portal and out to the browser (`WebsiteInApp.tsx`), and it follows a link that
+  arrives while it is open (`launchedLinks.ts`). "Home" still leads to the portal.
+  Tried in Chrome on a computer, with the app really installed; not on a phone.
+- **Lesson:** an app that takes over an address must also keep what the address
+  promises. Begin a test at the link and look where it ends. An option in the manifest
+  that leaves work to the page belongs in one change with the code that does it.
+
 ### 2026-12-29 - Links In Emails Led To An Address Nobody Answered
 
 - **What was wrong:** `navigatewealth.co` without `www` had stopped answering, and

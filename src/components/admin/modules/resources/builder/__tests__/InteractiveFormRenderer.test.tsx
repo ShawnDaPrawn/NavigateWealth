@@ -22,6 +22,29 @@ describe('InteractiveFormRenderer', () => {
     expect(container.innerHTML).toContain('Hello form text');
   });
 
+  it('shows a text, a clause and fine print with the details they name', () => {
+    const blocks = [
+      { id: 't', type: 'text', data: { content: '<p>Dear {{profile_first_name}}</p>' } },
+      {
+        id: 'k',
+        type: 'smart_clause',
+        data: { clauseNumber: '4.', title: 'Fees', content: '<p>Paid by {{client.name}}</p>' },
+      },
+      { id: 'n', type: 'smart_clause', data: { content: '<p>No heading</p>' } },
+      { id: 'f', type: 'fine_print', data: { content: '<p>Tax {{profile_tax_number}}</p>' } },
+    ];
+    const { container } = render(
+      <InteractiveFormRenderer
+        blocks={blocks as unknown as import('../types').FormBlock[]}
+        responses={{ profile_first_name: 'Thandi', 'client.name': 'Thandi Mokoena' }}
+        onChange={() => {}}
+      />,
+    );
+    expect(container.textContent).toBe(
+      `Dear Thandi4. FeesPaid by Thandi MokoenaNo headingTax ${'_'.repeat(20)}`,
+    );
+  });
+
   it('renders section_header block', () => {
     const blocks = [{ id: 'b2', type: 'section_header', data: { title: 'Section Title' } }];
     render(

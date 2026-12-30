@@ -82,18 +82,20 @@ describe('listFormTemplates', () => {
 });
 
 describe('uploadFormTemplate', () => {
-  it('uploads template and returns record', async () => {
+  it('sends the file under the name given, and returns the record', async () => {
     const template = { id: 't-001', name: 'New Template' };
     mockApiPost.mockResolvedValue({ success: true, data: template });
-    const payload = {
+    // Bytes that are no text: every PDF holds some.
+    const bytes = Uint8Array.of(0x25, 0x50, 0x44, 0x46, 0x00, 0x80, 0xff);
+    // Some devices do not know what kind of file a PDF is.
+    const result = await uploadFormTemplate(new File([bytes], 'template.pdf'), 'New Template');
+    expect(result).toEqual(template);
+    expect(mockApiPost).toHaveBeenCalledWith('/form-templates', {
       name: 'New Template',
       fileName: 'template.pdf',
       mimeType: 'application/pdf',
-      base64Content: 'base64data',
-    };
-    const result = await uploadFormTemplate(payload);
-    expect(result).toEqual(template);
-    expect(mockApiPost).toHaveBeenCalledWith('/form-templates', payload);
+      base64Content: 'JVBERgCA/w==',
+    });
   });
 });
 

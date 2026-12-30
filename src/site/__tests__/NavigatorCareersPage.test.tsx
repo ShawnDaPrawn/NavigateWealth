@@ -192,6 +192,29 @@ describe('Navigator careers page', () => {
     expect(tab('Advisory').getAttribute('aria-selected')).toBe('true');
   });
 
+  it.each([
+    ['the visitor is offline', () => Promise.reject(new Error('offline'))],
+    [
+      'the server could not read them',
+      () => Promise.resolve(Response.json({ success: false }, { status: 500 })),
+    ],
+  ])(
+    'says that the openings could not be loaded when %s, not that there are none',
+    async (_, answer) => {
+      vi.stubGlobal('fetch', vi.fn(answer));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await renderPage();
+      const panel = screen.getByRole('tabpanel');
+      expect(
+        within(panel).getByRole('heading', { name: "Our Openings Couldn't Be Loaded" }),
+      ).toBeDefined();
+      expect(panel.textContent).not.toContain("We don't have open positions");
+      // A CV can still be sent.
+      fireEvent.click(within(panel).getByRole('button', { name: 'Send Us Your CV' }));
+      expect(screen.getByRole('dialog')).toBeDefined();
+    },
+  );
+
   it('picks a department from the crew manifest and brings the openings into view', async () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;

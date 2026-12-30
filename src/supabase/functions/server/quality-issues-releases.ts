@@ -70,12 +70,9 @@ function cleanRegister(raw: unknown): ReleaseRegister {
   return register;
 }
 
+/** A read that fails throws: `registerRelease` writes the register back whole. */
 export async function loadReleaseRegister(): Promise<ReleaseRegister> {
-  try {
-    return cleanRegister(await registerRepo.get(REGISTER_ID));
-  } catch {
-    return {};
-  }
+  return cleanRegister(await registerRepo.get(REGISTER_ID));
 }
 
 /** Releases this isolate already knows are registered, to skip the read. */

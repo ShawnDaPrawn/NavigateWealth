@@ -390,8 +390,12 @@ authRoutes.post('/login', validateBody(LoginSchema), async (c) => {
 
     // Correct credentials clear the counters, so a user who mistyped four
     // times and then succeeded is not one slip away from a 30-minute lockout.
-    await clearRateLimit(ip, 'login');
-    await clearRateLimit(accountBucket[0], accountBucket[1]);
+    // A counter that could not be cleared keeps nobody out.
+    for (const [identifier, action] of counted) {
+      await clearRateLimit(identifier, action).catch((failure) =>
+        log.warn('A sign-in counter was not cleared', { error: String(failure) }),
+      );
+    }
 
     await logAuthEvent('login_success', email, true, { userId: data.user.id, ip, userAgent });
 

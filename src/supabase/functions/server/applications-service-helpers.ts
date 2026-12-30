@@ -147,7 +147,14 @@ export async function verifyUserExists(
 ): Promise<{ email?: string }> {
   const { data, error } = await supabase.auth.admin.getUserById(userId);
 
-  if (error || !data?.user) {
+  // A service that did not answer says nothing about the person.
+  if (error && error.status !== 404) {
+    log.error('The account of an application could not be read', error, { applicationId });
+    throw new Error(
+      'The sign-in account could not be read just now. Please try again in a moment.',
+    );
+  }
+  if (!data?.user) {
     log.error('Application references non-existent user', {
       applicationId,
       userId,

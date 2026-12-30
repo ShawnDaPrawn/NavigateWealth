@@ -362,11 +362,9 @@ class APIClient {
             responseData?.error ||
             responseData?.message ||
             `${response.status} ${response.statusText}`;
-          // Truncate details if they contain HTML (e.g. Cloudflare error pages forwarded by server)
-          let details = responseData?.details;
-          if (typeof details === 'string' && details.includes('<!DOCTYPE')) {
-            details = 'Server encountered a transient error. Please try again.';
-          }
+          // What was wrong with a request helps the person who made it. The detail
+          // of a server failure is for the log.
+          const details = response.status < 500 && responseData?.details;
           const fullMessage = details
             ? `${errorMessage}\n\nDetails: ${typeof details === 'string' ? details.substring(0, 200) : JSON.stringify(details).substring(0, 200)}`
             : errorMessage;

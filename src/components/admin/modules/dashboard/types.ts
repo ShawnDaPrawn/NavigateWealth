@@ -22,9 +22,11 @@ export interface DashboardKPI {
 }
 
 export interface DashboardStats {
-  total_clients: number;
+  /** Null: the server could not read this figure. */
+  total_clients: number | null;
   pending_applications: number;
-  pending_tasks: number;
+  /** Null: the server could not read this figure. */
+  pending_tasks: number | null;
   new_this_month: number;
   new_last_month: number;
   /** New applications in the asked-for dashboard period and the one before it. */
@@ -61,23 +63,6 @@ export interface TaskDueToday {
  * uses a simplified status vocabulary from the server's due-today endpoint.
  */
 export type DashboardTaskStatus = 'todo' | 'in_progress' | 'completed' | 'cancelled';
-
-export interface SystemActivity {
-  type: SystemActivityType;
-  count: number;
-  growth: number;
-  label: string;
-  description?: string;
-  color?: 'blue' | 'green' | 'orange' | 'red' | 'purple';
-}
-
-export type SystemActivityType =
-  | 'new_applications'
-  | 'new_policies'
-  | 'completed_fnas'
-  | 'pending_tasks'
-  | 'completed_tasks'
-  | 'pending_signatures';
 
 export interface QuickAction {
   id: string;
@@ -116,12 +101,6 @@ export interface TasksWidgetProps {
   maxTasks?: number;
 }
 
-export interface SystemActivityCardProps {
-  onViewDetails?: (activityType: SystemActivityType) => void;
-  onModuleChange?: (module: string) => void;
-  loading?: boolean;
-}
-
 export interface QuickActionsCardProps {
   onModuleChange?: (module: string) => void;
   customActions?: QuickAction[];
@@ -148,12 +127,6 @@ export interface DashboardMetricsResponse {
 export interface TasksDueTodayResponse {
   success: boolean;
   data: TaskDueToday[];
-  error?: string;
-}
-
-export interface SystemActivityResponse {
-  success: boolean;
-  data: SystemActivity[];
   error?: string;
 }
 

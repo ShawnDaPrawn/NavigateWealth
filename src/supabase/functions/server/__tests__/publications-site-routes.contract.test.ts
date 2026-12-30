@@ -714,11 +714,11 @@ describe('public press articles', () => {
     expect(data[0].author_name).toBe('A');
   });
 
-  it('returns an empty list rather than an error when KV fails', async () => {
+  it('says a failed read is a failure, not that there are no press articles', async () => {
     kvFailure = { on: 'getByPrefix', prefix: 'article:' };
     const res = await call('GET', '/press/articles', { auth: false });
-    expect(res.status).toBe(200);
-    expect((await json(res)).data).toEqual([]);
+    expect(res.status).toBe(500);
+    expect(await json(res)).toEqual({ success: false, error: expect.any(String) });
   });
 });
 
@@ -953,10 +953,10 @@ describe('job listings', () => {
     expect((await json(await call('GET', '/careers', { auth: false }))).data).toHaveLength(1);
   });
 
-  it('returns an empty list rather than an error when KV fails', async () => {
+  it('says a failed read is a failure, not that there are no vacancies', async () => {
     kvFailure = { on: 'getByPrefix', prefix: 'job_listing:' };
     const res = await call('GET', '/careers', { auth: false });
-    expect(res.status).toBe(200);
-    expect((await json(res)).data).toEqual([]);
+    expect(res.status).toBe(500);
+    expect(await json(res)).toEqual({ success: false, error: expect.any(String) });
   });
 });

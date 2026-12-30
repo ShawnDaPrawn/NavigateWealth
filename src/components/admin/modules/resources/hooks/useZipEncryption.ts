@@ -12,6 +12,33 @@ export interface FileItem {
 
 export type EncryptionMethod = 'individual' | 'folder';
 
+/** A name for a file or a folder that every computer can unpack: Windows allows the least. */
+export function plainName(name: string): string {
+  return name
+    .replace(/["*?<>\p{Cc}]/gu, '')
+    .replace(/[\\/:|]/g, '-')
+    .trim()
+    .replace(/[. ]+$/, '');
+}
+
+/** Where each file stands in the archive. The second "ID.pdf" of a folder is "ID (2).pdf". */
+function pathsOf(files: FileItem[]): string[] {
+  // Without capitals: Windows takes "ID.pdf" and "id.PDF" for one file.
+  const taken = new Set<string>();
+  return files.map((file) => {
+    const folder = plainName(file.subcategory);
+    const name = plainName(file.name) || 'File';
+    const dot = name.lastIndexOf('.');
+    const [stem, ending] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    let path = '';
+    for (let copy = 1; !path || taken.has(path.toLowerCase()); copy++) {
+      path = `${folder && `${folder}/`}${stem}${copy > 1 ? ` (${copy})` : ''}${ending}`;
+    }
+    taken.add(path.toLowerCase());
+    return path;
+  });
+}
+
 interface UseZipEncryptionResult {
   processing: boolean;
   progress: number;
@@ -46,7 +73,7 @@ export function useZipEncryption(): UseZipEncryptionResult {
       toast.error('Please enter a password (min 4 characters)');
       return;
     }
-    if (!filename.trim()) {
+    if (!plainName(filename)) {
       toast.error('Please enter a filename for the zip');
       return;
     }
@@ -64,7 +91,7 @@ export function useZipEncryption(): UseZipEncryptionResult {
       }
     } catch (error: unknown) {
       console.error('Zip generation error:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to generate zip');
+      toast.error('The archive could not be made. Add the files again and try once more.');
     } finally {
       setProcessing(false);
     }
@@ -74,15 +101,13 @@ export function useZipEncryption(): UseZipEncryptionResult {
     const blobWriter = new BlobWriter('application/zip');
     const zipWriter = new ZipWriter(blobWriter, { bufferedWrite: true, useWebWorkers: false });
     const totalFiles = files.length;
+    const paths = pathsOf(files);
 
     for (let i = 0; i < totalFiles; i++) {
       const item = files[i];
       setCurrentAction(`Compressing ${item.name}...`);
 
-      const folder = item.subcategory.trim();
-      const zipFilename = folder ? `${folder}/${item.name}` : item.name;
-
-      await zipWriter.add(zipFilename, new BlobReader(item.file), {
+      await zipWriter.add(paths[i], new BlobReader(item.file), {
         password: password,
         level: 5,
         zipCrypto: true,
@@ -115,13 +140,10 @@ export function useZipEncryption(): UseZipEncryptionResult {
     });
 
     const totalFiles = files.length;
+    const paths = pathsOf(files);
 
     for (let i = 0; i < totalFiles; i++) {
-      const item = files[i];
-      const folder = item.subcategory.trim();
-      const filename = folder ? `${folder}/${item.name}` : item.name;
-
-      await innerZipWriter.add(filename, new BlobReader(item.file), {
+      await innerZipWriter.add(paths[i], new BlobReader(files[i].file), {
         level: 0, // No compression for inner zip to speed up, outer zip will compress
       });
 
@@ -139,7 +161,7 @@ export function useZipEncryption(): UseZipEncryptionResult {
       useWebWorkers: false,
     });
 
-    const innerFilename = `${zipFilename}_content.zip`;
+    const innerFilename = `${plainName(zipFilename)}_content.zip`;
 
     await outerZipWriter.add(innerFilename, new BlobReader(innerBlob), {
       password: password,

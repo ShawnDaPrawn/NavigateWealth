@@ -42,8 +42,8 @@ export function SaveFormatDialog({
         <DialogHeader>
           <DialogTitle>Save signature format</DialogTitle>
           <DialogDescription>
-            Saves the theme, logo, office details, social links and footer for other staff. Personal
-            details are not saved.
+            Saves the theme, logo, office details, social links and footer in this browser, to use
+            again for another person. Personal details are not saved.
           </DialogDescription>
         </DialogHeader>
 

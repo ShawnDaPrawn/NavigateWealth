@@ -15,6 +15,7 @@ import { kbApi } from '../api';
 import { QUERY_STALE_TIME } from '../constants';
 import type { CreateKBEntryInput, KBEntryStatus, KBSaveResult, UpdateKBEntryInput } from '../types';
 import { toast } from 'sonner';
+import { fileText } from '../../../../../shared/formatting/fileText';
 import { getErrorMessage } from '../../../../../utils/errorUtils';
 import { splitIntoParts } from '../extractDocumentText';
 import { entriesForDocument, parseMarkdownDocument } from '../markdownImport';
@@ -272,7 +273,7 @@ export function useUploadToLibrary() {
 
       for (const [index, file] of files.entries()) {
         try {
-          const document = parseMarkdownDocument(file.name, await file.text());
+          const document = parseMarkdownDocument(file.name, await fileText(file));
           if (document.content.length < 20) throw new Error('The file has no text in it');
           for (const entry of entriesForDocument(document, library, status)) {
             const saved = await kbApi.create(entry);

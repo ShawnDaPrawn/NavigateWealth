@@ -144,7 +144,7 @@ describe('Brand administration', () => {
     const voice = { tone: 'Friendly', terminology: 'Plain', notes: '' };
     await put('/guidelines/voice', { voice });
     expect((await call('/guidelines')).guidelines).toMatchObject({ voice, rules: [] });
-    await put('/guidelines/rules', { rules, updatedBy: 'editor' });
+    await put('/guidelines/rules', { rules, updatedBy: 'somebody else' });
     expect(io.audit).toHaveBeenCalledWith(
       expect.objectContaining({ actorId: 'editor', metadata: { ruleCount: 1 } }),
     );
@@ -190,7 +190,7 @@ describe('Brand uploads', () => {
       file('pdfFile'),
       { name: 'label', value: 'Mark' },
       { name: 'usageNotes', value: 'On white' },
-      { name: 'uploadedBy', value: 'editor' },
+      { name: 'uploadedBy', value: 'somebody else' },
     ]);
     expect(io.createBucket).toHaveBeenCalledTimes(1);
     expect(io.audit).toHaveBeenCalledWith(
@@ -216,9 +216,10 @@ describe('Brand uploads', () => {
       contentType: 'image/png',
       upsert: true,
     });
-    expect(kvStore.get('brand:logos:metadata')).toEqual(saved.logos);
-    expect(saved.logos[0]).not.toHaveProperty('signedUrl');
+    expect(saved.logos).toEqual(logos);
     for (const asset of logo.assets) expect(asset.signedUrl).toBe('signed/' + asset.storagePath);
+    expect(JSON.stringify(kvStore.get('brand:logos:metadata'))).not.toContain('signed');
+    expect(kvStore.get('brand:logos:metadata')).toMatchObject([{ uploadedBy: 'editor' }]);
     const updated = await upload('/logos/upload', [icon, file('pngFile', 'new.png', 'image/png')]);
     expect(updated.logos[0].assets).toMatchObject([
       { format: 'svg' },
@@ -260,7 +261,9 @@ describe('Brand uploads', () => {
     kvStore.set('brand:logos:metadata', [entry]);
     await upload('/logos/upload', [{ name: 'variant', value: 'dark_icon_only' }, png]);
     const { logos } = await call('/logos/' + variant, { method: 'DELETE' });
-    expect(logos).toMatchObject([{ variant: 'dark_icon_only' }]);
+    expect(logos).toMatchObject([
+      { variant: 'dark_icon_only', signedUrl: expect.stringMatching(/^signed\/logos\//) },
+    ]);
     expect(io.remove).toHaveBeenCalledWith([
       entry.assets[0].storagePath,
       entry.assets[1].storagePath,
@@ -289,8 +292,15 @@ describe('Brand uploads', () => {
     const {
       items: [deck],
     } = await upload('/collateral/upload', [file(), { name: 'name', value: 'Deck' }]);
-    expect(deck).toMatchObject({ category: 'other', description: '', uploadedBy: 'admin' });
-    const item = { ...deck, name: 'Handout' };
+    expect(deck).toMatchObject({
+      category: 'other',
+      description: '',
+      uploadedBy: 'editor',
+      signedUrl: 'signed/' + deck.storagePath,
+    });
+    const { signedUrl: _link, ...stored } = deck;
+    expect(kvStore.get('brand:collateral:index')).toEqual([stored]);
+    const item = { ...stored, name: 'Handout' };
     expect(await new BrandService().upsertCollateral(item)).toEqual([item]);
     io.createSignedUrl.mockResolvedValueOnce(failed);
     expect((await call('/collateral')).items).toEqual([{ ...item, signedUrl: null }]);
@@ -300,14 +310,46 @@ describe('Brand uploads', () => {
     expect((await call('/collateral')).items).toEqual([]);
   });
 
+  it('answers a removal with links to the files that are left', async () => {
+    const {
+      items: [deck],
+    } = await upload('/collateral/upload', [file(), { name: 'name', value: 'Deck' }]);
+    const { items } = await upload('/collateral/upload', [file(), { name: 'name', value: 'Card' }]);
+    expect(items).toMatchObject([
+      { name: 'Deck' },
+      { signedUrl: 'signed/' + items[1].storagePath },
+    ]);
+    expect((await call('/collateral/' + deck.id, { method: 'DELETE' })).items).toEqual([items[1]]);
+  });
+
+  it('stores a file whatever its name holds, and keeps the name', async () => {
+    // The characters Supabase Storage takes in a path; any other is refused as an invalid key.
+    const allowed = /^[\w/!.*'() &$@=;:+,?-]+$/;
+    const name = 'Brochure – “préparé” [v2].pdf';
+    const { items } = await upload('/collateral/upload', [
+      file('file', name),
+      { name: 'name', value: 'Brochure' },
+    ]);
+    expect(items[0].fileName).toBe(name);
+    expect(items[0].storagePath).toMatch(allowed);
+    const { logos } = await upload('/logos/upload', [icon, file('pngFile', 'möwe', 'image/png')]);
+    expect(logos[0]).toMatchObject({
+      fileName: 'möwe',
+      storagePath: expect.stringMatching(allowed),
+    });
+    expect(logos[0].storagePath).toMatch(/\.png$/);
+    for (const [path] of io.upload.mock.calls) expect(path).toMatch(allowed);
+  });
+
   it('does not publish logo metadata or a success audit when storage fails', async () => {
-    const original = await upload('/logos/upload', [icon, svg]);
+    await upload('/logos/upload', [icon, svg]);
+    const original = structuredClone(kvStore.get('brand:logos:metadata'));
     const lastUpdated = kvStore.get('brand:meta:last_updated');
     io.audit.mockClear();
     io.upload.mockResolvedValueOnce(failed);
     expect((await upload('/logos/upload', [icon, png], 500)).code).toBe('INTERNAL_ERROR');
     expect(io.audit).not.toHaveBeenCalled();
-    expect(kvStore.get('brand:logos:metadata')).toEqual(original.logos);
+    expect(kvStore.get('brand:logos:metadata')).toEqual(original);
     expect(kvStore.get('brand:meta:last_updated')).toBe(lastUpdated);
   });
 

@@ -294,25 +294,9 @@ describe('useDashboardData — returned state', () => {
     expect(result.tasks).toEqual(tasksData);
   });
 
-  it('activities is empty until stats and metrics have both arrived', () => {
+  it('asks for three things and no fourth', () => {
     setupQueries();
-    expect(useDashboardData().activities).toEqual([]);
-
-    setupQueries({ statsData: { new_this_month: 3, new_last_month: 0, pending_tasks: 7 } });
-    expect(useDashboardData().activities).toEqual([]);
-  });
-
-  it('derives activities from stats and metrics rather than fetching them', () => {
-    setupQueries({
-      statsData: { new_this_month: 3, new_last_month: 0, pending_tasks: 7 },
-      metricsData: { newPoliciesCount: 4, completedFNAs: 9 },
-    });
-    const byType = new Map(useDashboardData().activities.map((a) => [a.type, a.count]));
-    expect(byType.get('new_applications')).toBe(3);
-    expect(byType.get('new_policies')).toBe(4);
-    expect(byType.get('pending_tasks')).toBe(7);
-    expect(byType.get('completed_fnas')).toBe(9);
-    // Three queries, not four: the old activity query re-fetched stats+metrics.
+    useDashboardData();
     expect(mockUseQuery).toHaveBeenCalledTimes(3);
   });
 
@@ -377,19 +361,16 @@ describe('useDashboardData — returned state', () => {
       stats: true,
       metrics: false,
       tasks: false,
-      // Derived from stats + metrics, so it is loading while either is.
-      activities: true,
     });
   });
 
-  it('tasks loading does not hold up the activity tiles', () => {
+  it('a slow task list does not hold up the figures', () => {
     mockUseQuery
       .mockReturnValueOnce({ data: undefined, isLoading: false, error: null, refetch: vi.fn() })
       .mockReturnValueOnce({ data: undefined, isLoading: false, error: null, refetch: vi.fn() })
       .mockReturnValueOnce({ data: undefined, isLoading: true, error: null, refetch: vi.fn() });
     const { loadingStates } = useDashboardData();
     expect(loadingStates.tasks).toBe(true);
-    expect(loadingStates.activities).toBe(false);
     expect(loadingStates.stats).toBe(false);
   });
 });

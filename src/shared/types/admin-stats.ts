@@ -28,15 +28,10 @@ export interface ApplicationStats {
   /** New applications in that period, and in the period before it. */
   new_in_period?: number;
   new_previous_period?: number;
-  // Task statistics
-  new_tasks: number;
-  pending_tasks: number;
-  // Request statistics
-  pending_requests: number;
-  total_requests: number;
-  // E-Signature statistics
-  pending_esignatures: number;
-  // User statistics
-  active_users: number;
-  total_clients: number;
+  // Task statistics (null: they could not be read)
+  new_tasks: number | null;
+  pending_tasks: number | null;
+  // User statistics (null: they could not be read)
+  active_users: number | null;
+  total_clients: number | null;
 }

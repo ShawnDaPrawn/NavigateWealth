@@ -26,6 +26,7 @@ import { formatZodError } from './shared-validation-utils.ts';
 import {
   getSupabase,
   logSafeError,
+  signInAccount,
   ensureSelfOrAdmin,
   ensureCanAdministerTarget,
   isAdminRole,
@@ -98,12 +99,10 @@ app.post('/:userId/email-change/request', requireAuth, async (c) => {
     const { newEmail, currentPassword } = parsed.data;
     const normalizedNewEmail = normalizeEmail(newEmail);
 
-    const { data: user, error: getUserError } = await getSupabase().auth.admin.getUserById(userId);
-    if (getUserError || !user?.user) {
-      return c.json({ success: false, error: 'User not found' }, 404);
-    }
+    const account = await signInAccount(userId);
+    if (!account) return c.json({ success: false, error: 'User not found' }, 404);
 
-    const currentEmail = normalizeEmail(user.user.email || '');
+    const currentEmail = normalizeEmail(account.email || '');
     if (!currentEmail) {
       return c.json({ success: false, error: 'Current email address is missing' }, 400);
     }

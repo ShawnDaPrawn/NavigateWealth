@@ -15,7 +15,8 @@ import { FileText } from 'lucide-react';
 import { LetterheadPdfLayout, LetterMeta } from '../templates/LetterheadPdfLayout';
 import { FormBlock } from '../builder/types';
 import { renderBlock } from './renderBlock';
-import { resolveNestedKey } from './DynamicFormRenderer';
+import { letterFor } from '../templates/letterFor';
+import { resolveNestedKey } from './resolveNestedKey';
 
 // ============================================================================
 // TYPES
@@ -90,7 +91,7 @@ export const LetterRenderer = ({
     );
   }
 
-  return <LetterheadPdfLayout pages={pages} meta={letterMeta} />;
+  return <LetterheadPdfLayout pages={pages} meta={letterFor(letterMeta, data)} />;
 };
 
 export default LetterRenderer;

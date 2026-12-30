@@ -55,6 +55,7 @@ beforeEach(() => {
   api.getFormTemplateFile.mockResolvedValue({ base64Content: btoa('\x01') });
   api.fillFormTemplate.mockImplementation(async (_id: string, clientId: string) => ({
     filledBase64: btoa(clientId === 'c1' ? '\x02' : '\x03'),
+    filledFields: [],
   }));
   api.previewTemplatePrefill.mockResolvedValue({ matches: [], unmatchedFormFields: [] });
 });

@@ -33,6 +33,7 @@ import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import {
+  getVascoConfig,
   getVascoStatus,
   updateVascoConfig,
   chat,
@@ -364,7 +365,7 @@ app.delete('/session/:sessionId', asyncHandler(async (c) => {
 // ============================================================================
 
 app.get('/config', requireAdmin, asyncHandler(async (c) => {
-  const config = await getVascoStatus();
+  const config = await getVascoConfig();
   return c.json({ success: true, config });
 }));
 

@@ -236,6 +236,36 @@ describe('envelope details dialog', () => {
   });
 });
 
+describe('copying the ID', () => {
+  it('says that it was copied only when it was', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('Write permission denied.'));
+    vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
+    vi.spyOn(window, 'prompt').mockReturnValue(null);
+    const refused = () => waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+
+    const details = render(<EnvelopeDetailsDialog {...props} envelope={base} />);
+    const tick = () => button(/^Copy envelope ID/).querySelector('.lucide-check');
+    click(/^Copy envelope ID/);
+    await refused();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(tick()).toBeNull();
+
+    writeText.mockResolvedValue(undefined);
+    click(/^Copy envelope ID/);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    expect(writeText).toHaveBeenLastCalledWith(base.id);
+    expect(tick()).not.toBeNull();
+    details.unmount();
+
+    vi.mocked(toast.error).mockClear();
+    writeText.mockRejectedValue(new Error('Write permission denied.'));
+    render(<EnvelopeInspector {...props} envelope={base} />);
+    click(/Copy envelope ID$/);
+    await refused();
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('envelope inspector', () => {
   it('surfaces delivery failures and identity checks after an activity refresh and reports CSV errors', async () => {
     const history = [

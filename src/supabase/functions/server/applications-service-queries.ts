@@ -16,7 +16,7 @@ import { ERROR_MESSAGES } from './constants.ts';
 
 import { createModuleLogger } from './stderr-logger.ts';
 import { countInPeriod, periodWindow, type DashboardPeriod } from './dashboard-period.ts';
-import type { KvApplication, KvTask, KvRequest, KvEsignEnvelope } from './applications-types.ts';
+import type { KvApplication, KvTask } from './applications-types.ts';
 import {
   isRootApplicationRecord,
   excludeApplicationsForDeletedClients,
@@ -207,33 +207,32 @@ async function loadRootApplications(): Promise<KvApplication[]> {
   return await excludeApplicationsForDeletedClients(roots, false);
 }
 
+/** What a read brings, or null when it fails (and why, in the log). */
+async function ifPossible<T>(what: string, read: Promise<T>): Promise<T | null> {
+  try {
+    return await read;
+  } catch (error) {
+    log.error(`getStats: the ${what} could not be read`, error);
+    return null;
+  }
+}
+
 /**
  * Get application statistics
  *
- * Every read below is independent of every other, so they are issued together.
- * They used to run one after another — five round trips in series on the most
- * expensive route in the app, which the admin dashboard blocks its first paint
- * on. `allSettled` preserves the old per-read error isolation: a namespace
- * that fails degrades its own counts to zero and the endpoint still responds,
- * rather than one failure taking the whole payload down.
+ * The reads are independent of one another, so they are issued together: this
+ * is the most expensive route in the app, and the admin dashboard blocks its
+ * first paint on it. The tasks and the clients are read "if possible": a read
+ * that fails leaves its figure null, which the dashboard shows as a dash, and
+ * the others stand. Never a 0 in its place, nor a count that was made another
+ * way. Without the applications there is nothing to say, and the route fails.
  */
 export async function getStats(period: DashboardPeriod = 'month'): Promise<ApplicationStats> {
-  const [applicationsRead, tasksRead, eligibleClientsRead, requestsRead, esignRead] =
-    await Promise.allSettled([
-      loadRootApplications(),
-      kv.getByPrefix('task:') as Promise<KvTask[]>,
-      countEligibleClients(),
-      kv.getByPrefix('requests:request:') as Promise<KvRequest[]>,
-      kv.getByPrefix('esign:envelope:') as Promise<KvEsignEnvelope[]>,
-    ]);
-
-  let applications: KvApplication[] = [];
-  if (applicationsRead.status === 'fulfilled') {
-    applications = applicationsRead.value;
-  } else {
-    // Safe defaults so the endpoint still responds.
-    log.error('getStats: Failed to fetch applications from KV', applicationsRead.reason as Error);
-  }
+  const [applications, tasks, clients] = await Promise.all([
+    loadRootApplications(),
+    ifPossible('tasks', kv.getByPrefix('task:') as Promise<KvTask[]>),
+    ifPossible('clients', countEligibleClients()),
+  ]);
 
   const draftCount = applications.filter((a) => a.status === 'draft').length;
   const inProgressCount = applications.filter((a) => a.status === 'in_progress').length;
@@ -259,65 +258,8 @@ export async function getStats(period: DashboardPeriod = 'month'): Promise<Appli
   }).length;
 
   // Tasks are stored in KV store (not a Postgres table)
-  const taskStats = { new_tasks: 0, pending_tasks: 0 };
-  if (tasksRead.status === 'fulfilled') {
-    const kvTasks = tasksRead.value;
-    if (Array.isArray(kvTasks)) {
-      taskStats.new_tasks = kvTasks.filter((t) => t && t.status === 'new').length;
-      taskStats.pending_tasks = kvTasks.filter(
-        (t) => t && (t.status === 'new' || t.status === 'in_progress' || isWaiting(t.status)),
-      ).length;
-    }
-  } else {
-    log.error('getStats: Failed to fetch task stats', tasksRead.reason as Error);
-  }
-
-  // Client count MUST match Client Management (same eligibility as ClientsService.getAllClients)
-  let activeUsers: number;
-  if (eligibleClientsRead.status === 'fulfilled') {
-    activeUsers = eligibleClientsRead.value;
-  } else {
-    log.error(
-      'getStats: ClientsService eligible count failed; falling back to application user IDs',
-      eligibleClientsRead.reason as Error,
-    );
-    activeUsers = new Set(applications.map((a) => a.user_id).filter(Boolean)).size;
-  }
-
-  let pendingRequests = 0;
-  let totalRequests = 0;
-  if (requestsRead.status === 'fulfilled') {
-    const requests = requestsRead.value;
-    if (requests) {
-      totalRequests = requests.length;
-      pendingRequests = requests.filter(
-        (r) =>
-          r.status === 'New' ||
-          r.status === 'In Compliance Review' ||
-          r.status === 'In Lifecycle' ||
-          r.status === 'In Sign-Off',
-      ).length;
-    }
-  } else {
-    log.error('getStats: Failed to fetch request stats', requestsRead.reason as Error);
-  }
-
-  let pendingEsignatures = 0;
-  if (esignRead.status === 'fulfilled') {
-    const esignItems = esignRead.value;
-    pendingEsignatures = esignItems
-      ? esignItems.filter(
-          (item) =>
-            item &&
-            typeof item === 'object' &&
-            !Array.isArray(item) &&
-            item.status &&
-            (item.status === 'sent' || item.status === 'in_progress'),
-        ).length
-      : 0;
-  } else {
-    log.error('getStats: Failed to fetch esign stats', esignRead.reason as Error);
-  }
+  const countTasks = (wanted: (status?: string) => boolean) =>
+    tasks && tasks.filter((task) => task && wanted(task.status)).length;
 
   const inPeriod = countInPeriod(
     applications.map((a) => a.created_at),
@@ -344,12 +286,11 @@ export async function getStats(period: DashboardPeriod = 'month'): Promise<Appli
     period,
     new_in_period: inPeriod.current,
     new_previous_period: inPeriod.previous,
-    new_tasks: taskStats.new_tasks,
-    pending_tasks: taskStats.pending_tasks,
-    pending_requests: pendingRequests,
-    total_requests: totalRequests,
-    pending_esignatures: pendingEsignatures,
-    active_users: activeUsers,
-    total_clients: activeUsers,
+    new_tasks: countTasks((status) => status === 'new'),
+    pending_tasks: countTasks(
+      (status) => status === 'new' || status === 'in_progress' || isWaiting(status),
+    ),
+    active_users: clients,
+    total_clients: clients,
   };
 }

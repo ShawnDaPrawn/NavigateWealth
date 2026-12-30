@@ -30,11 +30,12 @@ export function renderCombInput(
   resolveNestedKey: ResolveFunction,
   options?: RenderOptions,
 ) {
-  const count = data.charCount || 13;
   const bound = data.key ? resolveNestedKey(formData, data.key) : undefined;
   const value = String(
     typeof bound === 'string' || typeof bound === 'number' ? bound : data.value || '',
   );
+  // A number longer than its boxes gets more of them: cut short it would be a wrong one.
+  const count = Math.max(data.charCount || 13, value.length);
   const chip = !value && options?.design ? answerFor(undefined, data.key, options) : null;
   return (
     <SheetGrid
@@ -66,8 +67,14 @@ export function renderBankDetails(
   formData: Record<string, unknown>,
   resolveNestedKey: ResolveFunction,
 ) {
-  const value = (field: string) =>
-    answerFor(firstOf(formData, resolveNestedKey, `banking.${field}`, `bank.${field}`), undefined);
+  const stored = (field: string) =>
+    firstOf(formData, resolveNestedKey, `banking.${field}`, `bank.${field}`);
+  const value = (field: string) => answerFor(stored(field), undefined);
+  const type = String(stored('accountType') ?? '');
+  // "Cheque or current" ticks Current; a kind without a box of its own gets one.
+  const isType = (option: string) => type.toLowerCase().includes(option.toLowerCase());
+  const types = ['Current', 'Savings'];
+  if (type && !types.some(isType)) types.push(type);
   return (
     <div>
       <div className="nwf-bar is-quiet">
@@ -89,7 +96,7 @@ export function renderBankDetails(
           ],
           [
             { kind: 'label', content: 'Account type' },
-            { kind: 'answer', span: 3, content: <TickOptions options={['Current', 'Savings']} /> },
+            { kind: 'answer', span: 3, content: <TickOptions options={types} isTicked={isType} /> },
           ],
           ...(data.showAuthorization
             ? [
@@ -182,39 +189,47 @@ export function renderWitnessSignature(data: WitnessSignatureData) {
 }
 
 /** The physical address, and the postal address unless it is the same. */
+const SAME_AS_PHYSICAL = 'Same as Physical';
+
 export function renderAddressBlock(
   _data: AddressBlockData,
   formData: Record<string, unknown>,
   resolveNestedKey: ResolveFunction,
 ) {
-  const value = (...keys: string[]) =>
-    answerFor(firstOf(formData, resolveNestedKey, ...keys), undefined);
+  const stored = (key: string) => firstOf(formData, resolveNestedKey, key);
+  const value = (key: string) => answerFor(stored(key), undefined);
+  const town = new Set([stored('address.physicalSuburb'), stored('address.physicalCity')]);
+  // `clientRecord.ts` gives these words for a client whose post goes home.
+  const isSame = (option: string) => option === stored('address.postal');
   return (
     <SheetGrid
       rows={[
         [
           { kind: 'label', content: 'Unit / Complex' },
-          { kind: 'answer', content: value('address.physicalLine1') },
-          { kind: 'label', content: 'Street Name & Number' },
           { kind: 'answer', content: value('address.physicalLine2') },
+          { kind: 'label', content: 'Street Name & Number' },
+          { kind: 'answer', content: value('address.physicalLine1') },
         ],
         [
           { kind: 'label', content: 'Suburb / City' },
-          { kind: 'answer', content: value('address.physicalSuburb', 'address.physicalCity') },
+          { kind: 'answer', content: [...town].filter(Boolean).join(', ') },
           { kind: 'label', content: 'Code' },
           { kind: 'answer', content: value('address.physicalCode') },
         ],
         [
           { kind: 'label', content: 'Postal Address' },
-          { kind: 'answer', content: <TickOptions options={['Same as Physical']} /> },
+          {
+            kind: 'answer',
+            content: <TickOptions options={[SAME_AS_PHYSICAL]} isTicked={isSame} />,
+          },
           { kind: 'label', content: 'Box / Street' },
-          { kind: 'answer' },
+          { kind: 'answer', content: isSame(SAME_AS_PHYSICAL) ? null : value('address.postal') },
         ],
         [
           { kind: 'label', content: 'City / Post Office' },
-          { kind: 'answer' },
+          { kind: 'answer', content: value('address.postalCity') },
           { kind: 'label', content: 'Code' },
-          { kind: 'answer' },
+          { kind: 'answer', content: value('address.postalCode') },
         ],
       ]}
     />

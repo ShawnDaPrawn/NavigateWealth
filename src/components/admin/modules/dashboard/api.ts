@@ -40,36 +40,6 @@ export const dashboardStatsApi = {
       throw error;
     }
   },
-
-  async getClientCount(): Promise<number> {
-    try {
-      const stats = await this.getStats();
-      return stats.total_clients;
-    } catch (error) {
-      logger.error('Failed to fetch client count', error);
-      return 0;
-    }
-  },
-
-  async getPendingApplicationsCount(): Promise<number> {
-    try {
-      const stats = await this.getStats();
-      return stats.pending_applications;
-    } catch (error) {
-      logger.error('Failed to fetch pending applications count', error);
-      return 0;
-    }
-  },
-
-  async getPendingTasksCount(): Promise<number> {
-    try {
-      const stats = await this.getStats();
-      return stats.pending_tasks;
-    } catch (error) {
-      logger.error('Failed to fetch pending tasks count', error);
-      return 0;
-    }
-  },
 };
 
 export const dashboardMetricsApi = {
@@ -98,36 +68,6 @@ export const dashboardMetricsApi = {
     } catch (error) {
       logger.error('Failed to fetch dashboard metrics', error);
       throw error;
-    }
-  },
-
-  async getActivePoliciesCount(): Promise<number> {
-    try {
-      const metrics = await this.getMetrics();
-      return metrics.activePolicies;
-    } catch (error) {
-      logger.error('Failed to fetch active policies count', error);
-      return 0;
-    }
-  },
-
-  async getNewPoliciesCount(): Promise<number> {
-    try {
-      const metrics = await this.getMetrics();
-      return metrics.newPoliciesCount;
-    } catch (error) {
-      logger.error('Failed to fetch new policies count', error);
-      return 0;
-    }
-  },
-
-  async getCompletedFNAsCount(): Promise<number> {
-    try {
-      const metrics = await this.getMetrics();
-      return metrics.completedFNAs;
-    } catch (error) {
-      logger.error('Failed to fetch completed FNAs count', error);
-      return 0;
     }
   },
 };
@@ -168,36 +108,12 @@ export const tasksApi = {
       throw error;
     }
   },
-
-  async getDueTodayCount(): Promise<number> {
-    try {
-      const tasks = await this.getDueToday();
-      return tasks.length;
-    } catch (error) {
-      logger.error('Failed to fetch tasks due today count', error);
-      return 0;
-    }
-  },
-
-  async getHighPriorityDueToday(): Promise<TaskDueToday[]> {
-    try {
-      const tasks = await this.getDueToday();
-      return tasks.filter((task) => task.priority === 'high' || task.priority === 'critical');
-    } catch (error) {
-      logger.error('Failed to fetch high priority tasks', error);
-      return [];
-    }
-  },
 };
 
 /**
  * The dashboard's three data sources — one request each, no aggregate fetcher.
- *
- * There is deliberately no `activity` member: System Activity is a projection
- * of stats + metrics, derived client-side by `buildSystemActivity` in
- * `utils.ts`. It used to be a fourth fetcher that re-requested both of the
- * endpoints below, which is how one dashboard load came to hit the app's most
- * expensive route twice.
+ * `/admin/stats` is the app's most expensive route: read a figure from the
+ * dashboard's query rather than ask for the route again.
  */
 /** Task totals for the Tasks figure (open and completed). */
 export const taskStatsApi = {

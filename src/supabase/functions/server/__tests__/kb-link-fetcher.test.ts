@@ -90,6 +90,16 @@ describe('fetchLinkedSource', () => {
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ redirect: 'manual' });
   });
 
+  it('keeps the letters of a page written in the Windows alphabet', async () => {
+    const text = '<p>' + 'R\u00e9sum\u00e9 of the rules for advisers. '.repeat(8) + '</p>';
+    const bytes = Uint8Array.from(text, (c) => c.charCodeAt(0));
+    fetchMock.mockResolvedValue(
+      new Response(bytes, { headers: { 'content-type': 'text/html; charset=iso-8859-1' } }),
+    );
+    const read = await fetchLinkedSource('https://www.example.org/rules');
+    expect(read.text).toContain('R\u00e9sum\u00e9 of the rules');
+  });
+
   it('follows a redirect to another public page', async () => {
     fetchMock
       .mockResolvedValueOnce(

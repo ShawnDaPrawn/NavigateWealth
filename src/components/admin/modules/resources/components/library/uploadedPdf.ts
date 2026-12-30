@@ -49,7 +49,7 @@ export function useUploadedPdf(form: FormDefinition, client: PickedClient | null
         fillFormTemplate(template.id, clientId),
         previewTemplatePrefill(template.id, clientId),
       ]);
-      return { bytes: fromBase64(result.filledBase64), preview };
+      return { bytes: fromBase64(result.filledBase64), filled: result.filledFields, preview };
     },
     enabled: filling,
     staleTime: 60 * 1000,
@@ -57,17 +57,16 @@ export function useUploadedPdf(form: FormDefinition, client: PickedClient | null
   });
 
   const query = filling ? filled : blank;
-  const preview = filling ? filled.data?.preview : undefined;
-  // The details the record lacks, by the names the studio links them by.
-  const missing = preview
-    ? [
-        ...new Set(
-          linked
-            .filter((field) => preview.unmatchedFormFields.includes(field.name))
-            .map((field) => detailLabel.get(field.canonicalKey ?? '') ?? field.label),
-        ),
-      ]
-    : [];
+  const result = filling ? filled.data : undefined;
+  /** The details behind some of the linked boxes, by the names the studio links them by. */
+  const detailsOf = (chosen: (name: string) => boolean) => [
+    ...new Set(
+      linked
+        .filter((field) => result && chosen(field.name))
+        .map((field) => detailLabel.get(field.canonicalKey ?? '') ?? field.label),
+    ),
+  ];
+  const lacks = (name: string) => !!result?.preview.unmatchedFormFields.includes(name);
 
   return {
     template,
@@ -78,7 +77,10 @@ export function useUploadedPdf(form: FormDefinition, client: PickedClient | null
     query,
     bytes: filling ? filled.data?.bytes : blank.data,
     /** How many linked boxes the client's record filled, once filled. */
-    filledCount: preview?.matches.length,
-    missing,
+    filledCount: result?.filled.length,
+    /** The details the client's record does not hold. */
+    missing: detailsOf(lacks),
+    /** Those it holds and the box did not take: too long for it, or none of its choices. */
+    refused: detailsOf((name) => !lacks(name) && !result?.filled.includes(name)),
   };
 }

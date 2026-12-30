@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { COMPANY } from '@/config/companyFacts';
 import { saveFile } from '@/utils/platform/saveFile';
@@ -6,7 +6,10 @@ import { copyToClipboard } from '@/utils/clipboard';
 import VCardBuilder from '../VCardBuilder';
 
 const staff = { id: 'a', firstName: 'Alex', lastName: 'Smith', email: 'alex@example.org' };
+/** What the server says of the person who is signed in. */
+let own: { permissions?: object; isLoading: boolean };
 vi.mock('@/components/auth/AuthContext', () => ({ useAuth: () => ({ user: staff }) }));
+vi.mock('../../../../personnel/shell', () => ({ useCurrentUserPermissions: () => own }));
 vi.mock('@/utils/platform/saveFile', () => ({ saveFile: vi.fn() }));
 vi.mock('@/utils/clipboard', () => ({ copyToClipboard: vi.fn() }));
 
@@ -14,12 +17,35 @@ const click = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const edit = (name: string, value: string) =>
   fireEvent.change(screen.getByLabelText(name), { target: { value } });
 
+beforeEach(() => {
+  own = { permissions: { name: '', firstName: '', lastName: '' }, isLoading: false };
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
 describe('vCard builder', () => {
+  it('carries the name on the staff list, which the account does not follow', () => {
+    own = { isLoading: true };
+    const { rerender } = render(<VCardBuilder />);
+    // Not known yet: no card in the old name, and none of the firm's instead.
+    expect(screen.queryByText('Download .vcf')).toBeNull();
+
+    own = {
+      permissions: {
+        name: 'Alexandra Jones-Smith',
+        firstName: 'Alexandra',
+        lastName: 'Jones-Smith',
+      },
+      isLoading: false,
+    };
+    rerender(<VCardBuilder />);
+    expect(screen.getByLabelText('First name')).toHaveProperty('value', 'Alexandra');
+    expect(screen.getByLabelText('Surname')).toHaveProperty('value', 'Jones-Smith');
+    expect(screen.getByRole('img', { name: /QR code for Alexandra Jones-Smith/ })).toBeTruthy();
+  });
+
   it('starts with a staff name, keeps private emails out and separates staff and firm edits', () => {
     render(<VCardBuilder />);
     expect(screen.getByDisplayValue('Alex')).toBeTruthy();

@@ -7,6 +7,7 @@
  * machine has plenty. The server only ever receives the text.
  */
 
+import { fileText } from '../../../../shared/formatting/fileText';
 import { KB_MAX_LONG_CONTENT_CHARS } from './constants';
 
 export const REFERENCE_FILE_ACCEPT =
@@ -96,9 +97,9 @@ export async function extractDocumentText(
       );
     }
   } else if (/\.(html?)$/.test(name) || file.type === 'text/html') {
-    text = htmlToText(await file.text());
+    text = htmlToText(await fileText(file));
   } else if (/\.(txt|md|markdown)$/.test(name) || file.type.startsWith('text/')) {
-    text = await file.text();
+    text = await fileText(file);
   } else {
     throw new DocumentReadError('Upload a PDF, a text or Markdown file, or a saved web page.');
   }

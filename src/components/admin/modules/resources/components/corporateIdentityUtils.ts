@@ -20,6 +20,19 @@ export function formatDate(d: string | null): string {
   }
 }
 
+/** A colour code as people type it ("#abc", "281E5A") as #rrggbb, or null when it is no colour code. */
+export function readHex(typed: string): string | null {
+  const digits = typed.trim().replace(/^#/, '').toLowerCase();
+  if (/^[0-9a-f]{6}$/.test(digits)) return `#${digits}`;
+  if (/^[0-9a-f]{3}$/.test(digits)) return `#${[...digits].map((d) => d + d).join('')}`;
+  return null;
+}
+
+/** The address that saves a stored file: storage sends it as a download when the link names it. */
+export function downloadAddress(signedUrl: string, fileName: string): string {
+  return `${signedUrl}&download=${encodeURIComponent(fileName)}`;
+}
+
 /** Parse a #rrggbb hex colour into its r/g/b components. */
 export function hexToRgb(hex: string): { r: number; g: number; b: number } {
   const r = parseInt(hex.slice(1, 3), 16);

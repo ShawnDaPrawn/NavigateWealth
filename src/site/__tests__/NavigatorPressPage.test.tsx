@@ -270,16 +270,23 @@ describe('Navigator press newsroom', () => {
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
   });
 
-  it('treats a failed request as nothing published', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        throw new Error('offline');
-      }),
-    );
-    await renderPage();
-    expect(screen.getByRole('heading', { name: 'No News Available' })).toBeDefined();
-  });
+  it.each([
+    ['the visitor is offline', () => Promise.reject(new Error('offline'))],
+    [
+      'the server could not read them',
+      () => Promise.resolve(Response.json({ success: false }, { status: 500 })),
+    ],
+  ])(
+    'says that the news could not be loaded when %s, not that there is none',
+    async (_, answer) => {
+      vi.stubGlobal('fetch', vi.fn(answer));
+      await renderPage();
+      expect(screen.getByRole('heading', { name: "Our News Couldn't Be Loaded" })).toBeDefined();
+      expect(screen.queryByRole('heading', { name: 'No News Available' })).toBeNull();
+      // The way to the firm stays where it is.
+      expect(screen.getByRole('link', { name: 'Contact Us' })).toBeDefined();
+    },
+  );
 });
 
 describe('Navigator press boilerplate', () => {

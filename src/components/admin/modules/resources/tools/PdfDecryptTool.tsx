@@ -7,7 +7,11 @@ import { Unlock, Download, RefreshCw, FileText, ShieldAlert, X } from 'lucide-re
 import { toast } from 'sonner';
 
 import { usePdfDecryption } from '../hooks/usePdfDecryption';
+import { formatFileSize } from '@/shared/formatting/format';
+import { saveFile } from '@/utils/platform/saveFile';
 import { pressable } from '@/utils/pressable';
+
+const MAX_MEGABYTES = 50;
 
 /** The PDF Decryptor's page body (Resources › Tools › PDF Decryptor). */
 export function PdfDecryptTool() {
@@ -15,60 +19,55 @@ export function PdfDecryptTool() {
   const [password, setPassword] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { processing, decryptedUrl, decryptPdf, reset } = usePdfDecryption();
+  const { processing, unlocked, problem, decryptPdf, reset } = usePdfDecryption();
+
+  const chooseFile = (chosen: File | null) => {
+    setFile(chosen);
+    reset();
+    // The same file can be chosen again after it was taken out.
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const selectedFile = e.target.files[0];
-      if (selectedFile.type !== 'application/pdf') {
-        toast.error('Please upload a valid PDF file');
-        return;
-      }
-      setFile(selectedFile);
-      reset(); // Reset previous result if any
+    const chosen = e.target.files?.[0];
+    if (!chosen) return;
+    // Some devices give a PDF no type.
+    if (chosen.type !== 'application/pdf' && !/\.pdf$/i.test(chosen.name)) {
+      toast.error('Please upload a valid PDF file');
+    } else if (chosen.size > MAX_MEGABYTES * 1024 * 1024) {
+      toast.error(`This file is larger than ${MAX_MEGABYTES} MB`);
+    } else {
+      chooseFile(chosen);
     }
   };
 
-  const handleRemoveFile = () => {
-    setFile(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-    reset();
-  };
-
-  const handleDecrypt = () => {
-    if (file && password) {
-      decryptPdf(file, password);
-    }
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (file && !processing) void decryptPdf(file, password);
   };
 
   const handleReset = () => {
-    setFile(null);
+    chooseFile(null);
     setPassword('');
-    reset();
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
   };
 
   return (
     <div className="max-w-xl space-y-6 rounded-xl border border-nw-line bg-white p-6">
-      {/* Success State */}
-      {decryptedUrl ? (
+      {file && unlocked ? (
         <div className="bg-green-50 border border-green-100 rounded-lg p-6 text-center space-y-4 animate-in fade-in zoom-in-95 duration-200">
           <div className="mx-auto h-12 w-12 bg-green-100 rounded-full flex items-center justify-center">
             <Unlock className="h-6 w-6 text-green-600" />
           </div>
-          <div>
+          <div role="status">
             <h3 className="font-medium text-green-900">PDF unlocked successfully</h3>
             <p className="text-sm text-green-700 mt-1">Your document is ready to download.</p>
           </div>
 
-          <Button asChild className="w-full bg-green-600 hover:bg-green-700">
-            <a href={decryptedUrl} download={`unlocked_${file?.name || 'document.pdf'}`}>
-              <Download className="h-4 w-4 mr-2" /> Download unlocked PDF
-            </a>
+          <Button
+            className="w-full bg-green-600 hover:bg-green-700"
+            onClick={() => saveFile(unlocked, `unlocked_${file.name}`)}
+          >
+            <Download className="h-4 w-4 mr-2" /> Download unlocked PDF
           </Button>
 
           <Button variant="outline" size="sm" onClick={handleReset} className="w-full">
@@ -76,8 +75,7 @@ export function PdfDecryptTool() {
           </Button>
         </div>
       ) : (
-        /* Input State */
-        <div className="space-y-4">
+        <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-2">
             <Label>Upload encrypted PDF</Label>
             {!file ? (
@@ -87,7 +85,9 @@ export function PdfDecryptTool() {
               >
                 <FileText className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
                 <p className="text-sm font-medium">Click to upload PDF</p>
-                <p className="text-xs text-muted-foreground mt-1">Max file size: 50MB</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Max file size: {MAX_MEGABYTES} MB
+                </p>
               </div>
             ) : (
               <div className="flex items-center justify-between p-3 border rounded-lg bg-muted/30 overflow-hidden">
@@ -99,16 +99,16 @@ export function PdfDecryptTool() {
                     <p className="text-sm font-medium truncate" title={file.name}>
                       {file.name}
                     </p>
-                    <p className="text-xs text-muted-foreground">
-                      {(file.size / 1024 / 1024).toFixed(2)} MB
-                    </p>
+                    <p className="text-xs text-muted-foreground">{formatFileSize(file.size)}</p>
                   </div>
                 </div>
                 <Button
+                  type="button"
                   aria-label="Remove this file"
                   variant="ghost"
                   size="icon"
-                  onClick={handleRemoveFile}
+                  onClick={() => chooseFile(null)}
+                  disabled={processing}
                   className="h-8 w-8 text-muted-foreground hover:text-destructive flex-shrink-0 ml-2"
                 >
                   <X className="h-4 w-4" />
@@ -119,7 +119,7 @@ export function PdfDecryptTool() {
               type="file"
               ref={fileInputRef}
               className="hidden"
-              accept=".pdf"
+              accept="application/pdf,.pdf"
               onChange={handleFileChange}
             />
           </div>
@@ -129,12 +129,22 @@ export function PdfDecryptTool() {
             <Input
               id="pdf-pass"
               type="password"
-              placeholder="Enter password (leave blank if not required to open)"
+              autoComplete="off"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                reset();
+              }}
               disabled={!file}
+              aria-invalid={problem ? true : undefined}
+              aria-describedby={problem ? 'pdf-pass-hint pdf-problem' : 'pdf-pass-hint'}
             />
-            <p className="text-[10px] text-muted-foreground">
+            {problem && (
+              <p id="pdf-problem" role="alert" className="text-sm text-red-700">
+                {problem}
+              </p>
+            )}
+            <p id="pdf-pass-hint" className="text-xs text-muted-foreground">
               If the file opens without a password but has printing or editing restrictions, leave
               this blank.
             </p>
@@ -145,7 +155,7 @@ export function PdfDecryptTool() {
             <p>This tool removes all password protection and restrictions.</p>
           </div>
 
-          <Button className="w-full" onClick={handleDecrypt} disabled={!file || processing}>
+          <Button type="submit" className="w-full" disabled={!file || processing}>
             {processing ? (
               <div className="contents">
                 <RefreshCw className="h-4 w-4 mr-2 animate-spin" /> Decrypting
@@ -156,7 +166,7 @@ export function PdfDecryptTool() {
               </div>
             )}
           </Button>
-        </div>
+        </form>
       )}
     </div>
   );

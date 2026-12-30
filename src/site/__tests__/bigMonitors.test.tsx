@@ -14,10 +14,6 @@ vi.mock('../../components/auth/AuthContext', () => ({
   useAuth: () => ({ isAuthenticated: false, user: null }),
 }));
 vi.mock('../../hooks/useIsStandalone', () => ({ useIsStandalone: () => false }));
-vi.mock('../../hooks/useIsArticleBrowserEscape', () => ({
-  useIsArticleBrowserEscape: () => false,
-}));
-vi.mock('../../components/pwa/StandaloneRedirect', () => ({ StandaloneRedirect: () => null }));
 vi.mock('../../components/pwa/InstallAppPrompt', () => ({ InstallAppPrompt: () => null }));
 vi.mock('../layout/NavigatorChrome', () => ({
   NavigatorHeader: () => <header>Website header</header>,

@@ -28,6 +28,7 @@ import { escapeHtml, formatZodError } from './shared-validation-utils.ts';
 import {
   getSupabase,
   logSafeError,
+  signInAccount,
   ensureSelfOrAdmin,
   factorRequiredForTarget,
   ensureAdmin,
@@ -313,12 +314,8 @@ app.post('/:userId/2fa/send-code', requirePrimaryAuth, async (c) => {
     }
 
     // Get user details from Supabase
-    const { data: user, error: getUserError } = await getSupabase().auth.admin.getUserById(userId);
-
-    if (getUserError || !user) {
-      log.error('❌ User not found:', getUserError);
-      return c.json({ success: false, error: 'User not found' }, 404);
-    }
+    const account = await signInAccount(userId);
+    if (!account) return c.json({ success: false, error: 'User not found' }, 404);
 
     // Deliver to the client's contact inbox, not necessarily their sign-in
     // address: a client enrolled on a household mailbox signs in with a derived
@@ -327,7 +324,7 @@ app.post('/:userId/2fa/send-code', requirePrimaryAuth, async (c) => {
     // Never to an address named in the request. This used to fall back to a
     // body-supplied `email`, and a second factor delivered wherever the caller
     // asks is no second factor.
-    const targetEmail = await resolveDeliveryEmail(userId, user.user?.email);
+    const targetEmail = await resolveDeliveryEmail(userId, account.email);
 
     if (!targetEmail) {
       log.error('❌ No email address found for user');

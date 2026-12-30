@@ -49,6 +49,7 @@ vi.mock('@/components/shared/ClientPicker', () => ({
 
 import { useState } from 'react';
 import { SendFormDialog } from '../shell/SendFormDialog';
+import type { FormBlock } from '../types';
 import { formRequestUrl } from '@/utils/formRequests';
 
 const ID = '7d1f2a4e-0b3c-4d5e-8f60-123456789abc';
@@ -66,7 +67,7 @@ afterEach(() => {
 });
 
 /** The dialog open, as Send on a form's page opens it, and Send to open it again. */
-function Opened() {
+function Opened({ blocks = [] }: { blocks?: FormBlock[] }) {
   const [open, setOpen] = useState(true);
   return (
     <>
@@ -78,6 +79,7 @@ function Opened() {
         onOpenChange={setOpen}
         resourceId="form-1"
         formName="Client Consent Form"
+        blocks={blocks}
       />
     </>
   );
@@ -90,6 +92,18 @@ async function openDialog() {
 }
 
 describe('Send to fill in', () => {
+  it('names the parts of the form that the link leaves out', async () => {
+    const block = (id: string, type: string) => ({ id, type, data: {} }) as unknown as FormBlock;
+    const whole = render(<Opened blocks={[block('a', 'text'), block('b', 'signature')]} />);
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+    whole.unmount();
+    render(<Opened blocks={[block('a', 'bank_details'), block('b', 'clause_initial')]} />);
+    expect((await screen.findByRole('status')).textContent).toBe(
+      'The link leaves out what can only be printed: Bank details and Initial here.',
+    );
+  });
+
   it('makes a link for a client picked from the list, and copies it', async () => {
     await openDialog();
     const dialog = screen.getByRole('dialog', { name: 'Send to fill in' });

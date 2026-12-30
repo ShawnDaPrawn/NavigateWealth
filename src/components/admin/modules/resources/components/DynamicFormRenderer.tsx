@@ -9,6 +9,7 @@ import { FileText } from 'lucide-react';
 import { FormBlock } from '../builder/types';
 import { DynamicFormRendererProps } from '../types';
 import { renderBlock } from './renderBlock';
+import { resolveNestedKey } from './resolveNestedKey';
 import { BlockMeasurer, FormPdfLayout, type FormMeasurement } from '../templates/FormPdfLayout';
 import { paginateBlocks, type PagePiece } from '../templates/formDocument';
 import { formBlockClass } from '../templates/formSheet';
@@ -16,38 +17,7 @@ import { SPLIT_KIND } from '../templates/formSplit';
 import { isBlockVisible } from '@/shared/forms/blockVisibility';
 import type { RenderOptions } from './formSheetParts';
 
-/**
- * Helper function to resolve nested object paths
- * @example resolveNestedKey(obj, 'client.firstName') => obj.client.firstName
- * @example resolveNestedKey(obj, '{{personalInformation.idNumber}}') => obj.personalInformation.idNumber
- */
-export const resolveNestedKey = (obj: Record<string, unknown>, path: string): unknown => {
-  if (!path) return undefined;
-
-  // Strip template syntax if present: {{ key }} -> key
-  const cleanPath = path
-    .replace(/^\{\{\s*/, '')
-    .replace(/\s*\}\}$/, '')
-    .trim();
-
-  // First try direct access (flat key)
-  if (obj[cleanPath] !== undefined) {
-    return obj[cleanPath];
-  }
-
-  // Then try nested path
-  const keys = cleanPath.split('.');
-  let current: unknown = obj;
-
-  for (const key of keys) {
-    if (current === null || current === undefined) {
-      return undefined;
-    }
-    current = (current as Record<string, unknown>)[key];
-  }
-
-  return current;
-};
+export { resolveNestedKey };
 
 /** One block as it sits on the page. Section headers carry the 6mm space above them. */
 const blockClassName = (block: FormBlock) => formBlockClass(block.type);

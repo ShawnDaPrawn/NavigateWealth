@@ -172,12 +172,14 @@ describe('automatic net worth snapshots', () => {
     expect(kv.set).not.toHaveBeenCalled();
   });
 
-  it('keeps an automatic write failure from aborting the triggering profile save', async () => {
+  it('tells a snapshot that failed from a client without a profile', async () => {
+    const service = new NetWorthSnapshotService();
+    await expect(service.autoSnapshotFromKV('a', 'manual-trigger')).resolves.toBeNull();
     kvStore.set('user_profile:a:personal_info', {});
     vi.mocked(kv.set).mockRejectedValueOnce(new Error('store offline'));
-    const service = new NetWorthSnapshotService();
-    await expect(service.autoSnapshotFromKV('a', 'profile-save')).resolves.toBeNull();
-    expect(kv.set).toHaveBeenCalledOnce();
+    await expect(service.autoSnapshotFromKV('a', 'manual-trigger')).rejects.toThrow(
+      'store offline',
+    );
     expect(kvStore.has(today)).toBe(false);
   });
 

@@ -251,7 +251,6 @@ export const brandApi = {
     formData.append('variant', variant);
     formData.append('label', label);
     formData.append('usageNotes', usageNotes);
-    formData.append('uploadedBy', 'admin');
     (Object.entries(files) as Array<[LogoAssetFormat, File | null | undefined]>).forEach(
       ([format, file]) => {
         if (file) {
@@ -322,7 +321,6 @@ export const brandApi = {
     formData.append('name', name);
     formData.append('category', category);
     formData.append('description', description);
-    formData.append('uploadedBy', 'admin');
     const res = await api.post<{ success: boolean; items: CollateralItem[] }>(
       '/brand/collateral/upload',
       formData,
@@ -348,11 +346,11 @@ export const brandApi = {
   },
 
   async saveGuidelineRules(rules: BrandRule[]): Promise<void> {
-    await api.put('/brand/guidelines/rules', { rules, updatedBy: 'admin' });
+    await api.put('/brand/guidelines/rules', { rules });
   },
 
   async saveGuidelineVoice(voice: BrandGuidelines['voice']): Promise<void> {
-    await api.put('/brand/guidelines/voice', { voice, updatedBy: 'admin' });
+    await api.put('/brand/guidelines/voice', { voice });
   },
 
   async uploadGuidelinePdf(file: File): Promise<void> {

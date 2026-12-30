@@ -17,7 +17,7 @@ import {
   escapeHtmlText,
   navigateWealthPdfDocumentTitle,
 } from '../../../../../utils/pdfPrintTitle';
-import { BasePdfLayout, BASE_PDF_CSS } from '../../../../shared/pdf';
+import { BasePdfLayout, BASE_PDF_CSS, FLOWING_SHEETS_CSS } from '../../../../shared/pdf';
 import { MessageRenderer } from '../../../../shared/MessageRenderer';
 import { downloadWillPdf, type WillRecord as WillRecordPdf } from '../utils/will-pdf-generator';
 import { writtenWill } from '../utils/writtenWill';
@@ -336,45 +336,7 @@ export function WillPdfView({ open, onClose, willId, clientName }: WillPdfViewPr
   <title>${escapeHtmlText(navigateWealthPdfDocumentTitle(willTitleForPrint))}</title>
   <style>
     ${BASE_PDF_CSS}
-    /* Override for print: allow content to flow across pages naturally */
-    .pdf-page {
-      height: auto !important;
-      min-height: var(--a4-h);
-      overflow: visible !important;
-      page-break-after: auto !important;
-    }
-    .pdf-content {
-      height: auto !important;
-      padding-bottom: var(--margin-bottom) !important;
-    }
-    .pdf-footer {
-      position: relative !important;
-      inset: auto !important;
-      margin-top: 8mm;
-    }
-    /* Ensure sections don't break across pages mid-section */
-    .section {
-      page-break-inside: avoid;
-    }
-    /* Allow tables to break if they are very long */
-    table {
-      page-break-inside: auto;
-    }
-    tr {
-      page-break-inside: avoid;
-    }
-    /* Signatures should stay together */
-    .section:last-child {
-      page-break-inside: avoid;
-    }
-    @media print {
-      .pdf-page {
-        height: auto !important;
-        overflow: visible !important;
-        box-shadow: none !important;
-        border: none !important;
-      }
-    }
+    ${FLOWING_SHEETS_CSS}
   </style>
 </head>
 <body>
@@ -416,7 +378,6 @@ export function WillPdfView({ open, onClose, willId, clientName }: WillPdfViewPr
           </main>
           <footer class="pdf-footer">
             <div class="footer-row">
-              <div class="footer-page">Page 1</div>
               <div class="footer-text">
                 Wealthfront (Pty) Ltd, trading as Navigate Wealth, is an Authorised Financial Services Provider - FSP 54606.
                 Registration Number: 2024/071953/07. Located at First Floor, Milestone Place Block A, 25 Sovereign Drive, Route 21 Business Park, Pretoria, 0157.

@@ -21,6 +21,7 @@ import { formatDayTime } from '../../../../../shared/formatting/format';
 
 import { esignApi } from '../api';
 import { toast } from 'sonner';
+import { copyAndSay } from '@/components/shared/copyAndSay';
 import { BackLink } from '../../../layout/page/FilterControls';
 import { DsButton, DsSegmented, PageHeader } from '../../../layout/page';
 import { VoidEnvelopeDialog } from './VoidEnvelopeDialog';
@@ -89,10 +90,7 @@ export function EnvelopeInspector({
 
   if (!envelope) return null;
 
-  const handleCopyId = () => {
-    navigator.clipboard.writeText(envelope.id);
-    toast.success('Envelope ID copied to clipboard');
-  };
+  const handleCopyId = () => void copyAndSay(envelope.id, 'Envelope ID copied to clipboard');
 
   const remind = async (signerId?: string) => {
     if (!onSendReminder || reminding) return;

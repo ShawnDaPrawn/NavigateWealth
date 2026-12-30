@@ -122,9 +122,13 @@ export class CalendarService {
       .select('*')
       .eq('id', eventId)
       .eq('created_by', userId)
-      .single();
+      .maybeSingle();
 
-    if (error || !data) {
+    if (error) {
+      log.error('Error reading event', error);
+      throw error;
+    }
+    if (!data) {
       throw new NotFoundError('Event not found');
     }
 
@@ -286,9 +290,13 @@ export class CalendarService {
       .select('*')
       .eq('id', reminderId)
       .or(`assignee_id.eq.${userId},created_by.eq.${userId}`)
-      .single();
+      .maybeSingle();
 
-    if (error || !data) {
+    if (error) {
+      log.error('Error reading reminder', error);
+      throw error;
+    }
+    if (!data) {
       throw new NotFoundError('Reminder not found');
     }
 

@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card';
 import { Button } from '../../ui/button';
 import { Badge } from '../../ui/badge';
+import { copyAndSay } from '../../shared/copyAndSay';
 import { Download, Package, FileCode2, Palette, FolderArchive, Check, Copy } from 'lucide-react';
 
 // ============================================================================
@@ -68,12 +69,10 @@ const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
 export const DownloadCodebaseTab = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const handleCopyInstall = (id: string) => {
-    const command = `npx navigate-wealth-cli init --template ${id}`;
-    navigator.clipboard.writeText(command).then(() => {
-      setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 2000);
-    });
+  const handleCopyInstall = async (id: string) => {
+    if (!(await copyAndSay(`npx navigate-wealth-cli init --template ${id}`))) return;
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
   };
 
   return (

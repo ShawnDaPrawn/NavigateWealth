@@ -61,6 +61,7 @@ import type { Client } from '../../communication';
 import { useBulkSendLists } from '../hooks/useBulkSendLists';
 import { DsButton, Notice } from '../../../layout/page';
 import { parseCsv, toCsv } from '../../../../../shared/formatting/csv';
+import { fileText } from '../../../../../shared/formatting/fileText';
 import { saveCsv } from '../../../../../utils/platform/saveFile';
 
 interface BulkSendDialogProps {
@@ -255,11 +256,8 @@ export function BulkSendDialog({
     if (!title && list[0]) setTitle(list[0].name.replace(/\.pdf$/i, ''));
   };
 
-  const handleCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    setCsvText(text);
+  const handleCsvFile = async ({ target }: React.ChangeEvent<HTMLInputElement>) => {
+    if (target.files?.[0]) setCsvText(await fileText(target.files[0]));
   };
 
   const handleDownloadCsvTemplate = () => {
@@ -598,6 +596,8 @@ export function BulkSendDialog({
                         type="file"
                         aria-label="CSV file"
                         accept=".csv,text/csv"
+                        // So that a corrected file of the same name is read again.
+                        onClick={(e) => (e.currentTarget.value = '')}
                         onChange={handleCsvFile}
                         className="flex-1"
                       />

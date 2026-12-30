@@ -169,15 +169,9 @@ describe('getTemplate', () => {
     expect(template).toMatchObject({ version: 2, recipients: [], documents: [], fields: [] });
   });
 
-  it('returns null rather than throwing when the store fails', async () => {
-    const get = vi.mocked(kv.get);
-    const original = get.getMockImplementation()!;
-    get.mockRejectedValueOnce(new Error('KV unavailable'));
-    try {
-      await expect(getTemplate('anything')).resolves.toBeNull();
-    } finally {
-      get.mockImplementation(original);
-    }
+  it('says a failed read is a failure, not that there is no such template', async () => {
+    vi.mocked(kv.get).mockRejectedValueOnce(new Error('KV unavailable'));
+    await expect(getTemplate('anything')).rejects.toThrow('KV unavailable');
   });
 });
 
@@ -476,6 +470,16 @@ describe('incrementUsageCount', () => {
 
     expect(storedTemplate(template.id)?.version).toBe(1);
   });
+
+  it.each(['get', 'set'] as const)(
+    'stops nobody who uses the template when the count fails (%s)',
+    async (step) => {
+      const template = await newTemplate();
+      vi.mocked(kv[step]).mockRejectedValueOnce(new Error('The database did not answer.'));
+
+      await expect(incrementUsageCount(template.id)).resolves.toBeUndefined();
+    },
+  );
 
   it('is a silent no-op for a template that has gone', async () => {
     await expect(incrementUsageCount('no-such-template')).resolves.toBeUndefined();

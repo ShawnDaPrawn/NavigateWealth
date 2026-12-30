@@ -3,6 +3,7 @@ import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { RefreshCw, Home, ShieldCheck } from 'lucide-react';
 import { StatusScreen } from './StatusScreen';
 import { logger } from '../../utils/logger';
+import { homeAddress } from '../../utils/pwa/displayMode';
 import {
   markErrorReported,
   reportRuntimeClientIssue,
@@ -122,7 +123,7 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   handleGoHome = () => {
-    window.location.href = '/';
+    window.location.href = homeAddress();
   };
 
   handleReload = () => {

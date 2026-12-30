@@ -106,42 +106,26 @@ export async function createPacket(params: {
   }
 }
 
+/** Null: there is no such packet. A read that fails throws, as in the other reads here. */
 export async function getPacket(id: string): Promise<PacketRecord | null> {
-  try {
-    return ((await kv.get(EsignKeys.packet(id))) as PacketRecord | null) || null;
-  } catch (error) {
-    log.error(`Failed to get packet ${id}:`, error);
-    return null;
-  }
+  return ((await kv.get(EsignKeys.packet(id))) as PacketRecord | null) || null;
 }
 
 export async function listPackets(): Promise<PacketRecord[]> {
-  try {
-    const ids: string[] = (await kv.get(EsignKeys.packetsList())) || [];
-    if (ids.length === 0) return [];
-    const records = await Promise.all(ids.map((id) => kv.get(EsignKeys.packet(id))));
-    return (records.filter(Boolean) as PacketRecord[]).sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    );
-  } catch (error) {
-    log.error('Failed to list packets:', error);
-    return [];
-  }
+  const ids: string[] = (await kv.get(EsignKeys.packetsList())) || [];
+  const records = await Promise.all(ids.map((id) => kv.get(EsignKeys.packet(id))));
+  return (records.filter(Boolean) as PacketRecord[]).sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+  );
 }
 
-export async function deletePacket(id: string): Promise<{ ok: boolean; error?: string }> {
-  try {
-    await kv.del(EsignKeys.packet(id));
-    const ids: string[] = (await kv.get(EsignKeys.packetsList())) || [];
-    await kv.set(
-      EsignKeys.packetsList(),
-      ids.filter((x) => x !== id),
-    );
-    return { ok: true };
-  } catch (error) {
-    log.error(`Failed to delete packet ${id}:`, error);
-    return { ok: false, error: getErrMsg(error) };
-  }
+export async function deletePacket(id: string): Promise<void> {
+  await kv.del(EsignKeys.packet(id));
+  const ids: string[] = (await kv.get(EsignKeys.packetsList())) || [];
+  await kv.set(
+    EsignKeys.packetsList(),
+    ids.filter((x) => x !== id),
+  );
 }
 
 // ============================================================================
@@ -248,44 +232,28 @@ export async function startPacketRun(
 }
 
 export async function getPacketRun(id: string): Promise<PacketRunRecord | null> {
-  try {
-    return ((await kv.get(EsignKeys.packetRun(id))) as PacketRunRecord | null) || null;
-  } catch (error) {
-    log.error(`Failed to get packet run ${id}:`, error);
-    return null;
-  }
+  return ((await kv.get(EsignKeys.packetRun(id))) as PacketRunRecord | null) || null;
 }
 
 export async function listPacketRuns(): Promise<PacketRunRecord[]> {
-  try {
-    const ids: string[] = (await kv.get(EsignKeys.packetRunsList())) || [];
-    if (ids.length === 0) return [];
-    const records = await Promise.all(ids.map((id) => kv.get(EsignKeys.packetRun(id))));
-    return (records.filter(Boolean) as PacketRunRecord[]).sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    );
-  } catch (error) {
-    log.error('Failed to list packet runs:', error);
-    return [];
-  }
+  const ids: string[] = (await kv.get(EsignKeys.packetRunsList())) || [];
+  const records = await Promise.all(ids.map((id) => kv.get(EsignKeys.packetRun(id))));
+  return (records.filter(Boolean) as PacketRunRecord[]).sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+  );
 }
 
 export async function cancelPacketRun(
   id: string,
 ): Promise<{ run?: PacketRunRecord; error?: string }> {
-  try {
-    const run = await getPacketRun(id);
-    if (!run) return { error: 'Packet run not found' };
-    if (run.status === 'completed') return { error: 'Run already completed' };
-    run.status = 'cancelled';
-    run.steps = run.steps.map((s) => (s.status === 'pending' ? { ...s, status: 'skipped' } : s));
-    run.updated_at = new Date().toISOString();
-    await kv.set(EsignKeys.packetRun(id), run);
-    return { run };
-  } catch (error) {
-    log.error(`Failed to cancel packet run ${id}:`, error);
-    return { error: getErrMsg(error) };
-  }
+  const run = await getPacketRun(id);
+  if (!run) return { error: 'Packet run not found' };
+  if (run.status === 'completed') return { error: 'Run already completed' };
+  run.status = 'cancelled';
+  run.steps = run.steps.map((s) => (s.status === 'pending' ? { ...s, status: 'skipped' } : s));
+  run.updated_at = new Date().toISOString();
+  await kv.set(EsignKeys.packetRun(id), run);
+  return { run };
 }
 
 // ============================================================================
@@ -419,8 +387,12 @@ async function materialisePacketStep(
     if (!tpl) return { error: `Template ${stepRec.template_id} not found` };
 
     // 1. Create envelope (stamps packet provenance for completion hook).
-    const stepDef = (await getPacket(run.packet_id))?.steps[stepIndex];
-    const title = stepDef?.label || tpl.name;
+    // A label that cannot be read must not hold the document back.
+    const packet = await getPacket(run.packet_id).catch((error: unknown) => {
+      log.error(`The label of step ${stepIndex} of run ${run.id} could not be read:`, error);
+      return null;
+    });
+    const title = packet?.steps[stepIndex]?.label || tpl.name;
     const created = await createEnvelope({
       firmId: run.firm_id,
       clientId: plan.clientId,

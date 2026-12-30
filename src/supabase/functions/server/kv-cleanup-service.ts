@@ -430,9 +430,5 @@ export async function runKvCleanup(options: KvCleanupOptions = {}): Promise<KvCl
  * Returns null if no live run has been performed yet.
  */
 export async function getLastCleanupRun(): Promise<LastCleanupRun | null> {
-  try {
-    return await cleanupState.get('last_run');
-  } catch {
-    return null;
-  }
+  return cleanupState.get('last_run');
 }

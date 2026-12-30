@@ -40,15 +40,19 @@ have every emailed article link captured into it.
 
 **The apex must answer those URLs itself, not redirect them.** Android applies
 installed-app link capture to server redirects as well as to the tapped URL, so
-an apex link that 301s to `www` is handed to the app anyway — and the app's
-escape interstitial then aimed back at the apex, which redirected into scope
-again. Clients saw the browser and the app trade the link back and forth in an
-endless loading loop. The `(?!resources/article/|assets/)` exclusion in
+an apex link that 301s to `www` is handed to the app anyway. The app used to send
+such a link back to the apex, and clients saw the browser and the app trade it back
+and forth in an endless loading loop. The `(?!resources/article/|assets/)` exclusion in
 `vercel.json` is what stops it, and
 `src/__tests__/apex-article-escape-routing.test.ts` pins it. `assets/` stands in it
 because those pages need their scripts from the same address: behind a redirect
 every script came from two addresses and ran twice, so two copies of the app fought
 over one page.
+
+The installed app sends any other page there too: "Open in browser", in the bar below a
+page of the website, leads to the apex with `in=browser` in the address, which both
+redirects let pass (`missing` in `vercel.json`). The app first asks the apex whether it
+answers. While it does not, the bar offers "Copy link" (`src/utils/pwa/browserAddress.ts`).
 
 This requires `navigatewealth.co` to be **attached to the Vercel project as a
 serving domain**, so requests reach the deployment and `vercel.json` decides what
@@ -89,8 +93,8 @@ dashboard/registrar changes, not code:
    (`76.76.21.21` at the time of writing). Leave the `www` CNAME alone.
 
 Once DNS has propagated, Vercel issues the apex certificate automatically and
-`vercel.json` takes over: article paths and `/assets/` are served on the apex, and
-everything else goes to `www` with a 301.
+`vercel.json` takes over: article paths, `/assets/` and addresses with `in=browser` are
+served on the apex, and everything else goes to `www` with a 301.
 
 To check the apex is set up correctly:
 
@@ -100,6 +104,9 @@ dig +short navigatewealth.co A
 
 # Article path: must be 200 on the apex, with NO redirect to www.
 curl -sSI "https://navigatewealth.co/resources/article/<a-published-slug>" | head -1
+
+# The way out of the installed app: also 200, with no redirect.
+curl -sSI "https://navigatewealth.co/services?in=browser" | head -1
 
 # Everything else: must be a single 301 straight to the canonical www host.
 curl -sSI "https://navigatewealth.co/about" | grep -iE "^(HTTP|location:)"

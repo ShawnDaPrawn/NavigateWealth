@@ -261,6 +261,13 @@ describe('read_file', () => {
     });
   });
 
+  it('gives a file saved by Excel on Windows with its letters', async () => {
+    file('Notes.csv');
+    const text = 'Client;Note\nAndr\u00e9 Made-Up;caf\u00e9';
+    store.loadTaskFile.mockResolvedValue(Uint8Array.from(text, (c) => c.charCodeAt(0)));
+    expect((await tool('read_file', { file_id: 'f1' })).text).toBe(text);
+  });
+
   it('takes the numbers out of a CSV column headed as one', async () => {
     file('Export.csv');
     store.loadTaskFile.mockResolvedValue(

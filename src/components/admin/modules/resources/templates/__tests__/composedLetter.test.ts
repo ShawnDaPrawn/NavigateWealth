@@ -3,6 +3,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { FormBlock } from '../../builder/types';
 import type { LetterMeta } from '../LetterheadPdfLayout';
 import { exportLetterAsDocx } from '../letterDocxExport';
+import { prefillData } from '../../components/library/formLibrary';
+
+const variables = [{ key: 'fee', label: 'Fee', defaultValue: '1%' }];
 
 vi.mock('@/shared/brand/loadBrandLogo', () => ({ loadBrandLogoPng: async () => null }));
 
@@ -12,7 +15,12 @@ afterEach(() => {
 });
 
 // Capture the actual download and read the Word XML back from its archive.
-async function download(blocks: FormBlock[], meta: LetterMeta, name?: string) {
+async function download(
+  blocks: FormBlock[],
+  meta: LetterMeta,
+  name?: string,
+  data?: Record<string, unknown>,
+) {
   const create = vi.fn((_blob: Blob) => 'blob:letter');
   const revoke = vi.fn();
   vi.stubGlobal(
@@ -23,7 +31,7 @@ async function download(blocks: FormBlock[], meta: LetterMeta, name?: string) {
     },
   );
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-  await exportLetterAsDocx(blocks, meta, name);
+  await exportLetterAsDocx(blocks, meta, name, data);
   expect(click).toHaveBeenCalledOnce();
   const link = click.mock.contexts[0];
   if (!(link instanceof HTMLAnchorElement)) throw new Error('Expected a download link');
@@ -85,7 +93,7 @@ it('exports the addressed letter, formatting, lists and closing in reading order
 it('keeps editable grids, repeating table headers and optional signature dates', async () => {
   const letter = await download(
     [
-      { id: 'intro', type: 'instructional_callout', data: { content: 'Complete below' } },
+      { id: 'intro', type: 'instructional_callout', data: { text: 'Complete below' } },
       {
         id: 'f',
         type: 'field_grid',
@@ -119,7 +127,7 @@ it('keeps editable grids, repeating table headers and optional signature dates',
   expect(letter.name).toBe('Navigate_Wealth_Letter.docx');
   expect(letter.rows).toEqual([
     expect.stringMatching(/^Name: PatContact: _+$/),
-    expect.stringMatching(/^Office: HQ_+$/),
+    'Office: HQ',
     'FundFee',
     'Local',
   ]);
@@ -128,4 +136,103 @@ it('keeps editable grids, repeating table headers and optional signature dates',
     /Complete below.*Client.*Date: _+.*Witness.*\[Risk Profile\]/,
   );
   expect(letter.paragraphs.filter((p) => p?.startsWith('Date:'))).toHaveLength(1);
+});
+
+it('writes to the chosen client, with every detail that the page shows', async () => {
+  const data = prefillData({
+    id: 'c1',
+    firstName: 'Thandi',
+    lastName: 'Mokoena',
+    email: 'thandi@example.com',
+    profile: { title: 'Ms', residentialAddressLine1: '1 Main Road', residentialCity: 'Pretoria' },
+  });
+  const blocks = [
+    { id: 'a', type: 'text', data: { content: '<p>Dear {{profile_first_name}},</p>' } },
+    {
+      id: 'k',
+      type: 'smart_clause',
+      data: { clauseNumber: '4.', title: 'Fees', content: '<p>The fee is {fee}.</p>', variables },
+    },
+    { id: 'n', type: 'smart_clause', data: { content: '<p>No heading</p>' } },
+    {
+      id: 'c',
+      type: 'container',
+      data: {
+        blocks: [
+          {
+            id: 'g',
+            type: 'field_grid',
+            data: {
+              fields: [
+                { label: 'Email', key: 'profile_email' },
+                { label: 'Tax number', key: 'profile_tax_number' },
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      id: 't',
+      type: 'table',
+      data: {
+        hasColumnHeaders: true,
+        hasRowHeaders: true,
+        columnHeaders: ['On file'],
+        rowHeaders: ['City'],
+        rows: [
+          { id: 'r1', cells: [{ type: 'field', value: 'address.physicalCity' }] },
+          { id: 'r2', cells: [{ type: 'field', value: 'address.physicalCode' }] },
+        ],
+      },
+    },
+  ];
+  const letter = await download(blocks as FormBlock[], {}, 'To Thandi', data);
+  expect(letter.paragraphs.join('|')).toMatch(
+    /Ms Thandi Mokoena\|1 Main Road\|Pretoria\|.*Dear Thandi,\|4\. Fees\|The fee is 1%\.\|No heading\|/,
+  );
+  expect(letter.rows).toEqual([
+    expect.stringMatching(/^Email: thandi@example\.comTax number: _+$/),
+    'On file',
+    'CityPretoria',
+    'Row 2',
+  ]);
+});
+
+it('holds what the page shows: sections that apply, words to initial, no line without a question', async () => {
+  const text = (id: string, content: string) => ({ id, type: 'text', data: { content } });
+  const married = (conditionValue: string, words: string) => ({
+    id: conditionValue,
+    type: 'container',
+    data: {
+      conditionVariable: 'profile_marital_status',
+      conditionValue,
+      blocks: [text(words, `<p>${words}</p>`)],
+    },
+  });
+  const letter = await download(
+    [
+      married('Married', 'About your marriage contract'),
+      married('Single', 'About living alone'),
+      {
+        id: 'i',
+        type: 'clause_initial',
+        data: { text: 'I have read this', initialLabel: 'Initials' },
+      },
+      {
+        id: 'g',
+        type: 'field_grid',
+        data: { columns: 2, fields: [{ label: 'One' }, { label: 'Two' }, { label: 'Three' }] },
+      },
+    ] as FormBlock[],
+    {},
+    'Sections',
+    { profile_marital_status: 'Married' },
+  );
+  const words = letter.paragraphs.join('|');
+  expect(words).toContain('About your marriage contract');
+  expect(words).not.toContain('About living alone');
+  expect(words).toMatch(/I have read this\|Initials: _+\|/);
+  expect(letter.rows.at(-1)).toMatch(/^Three: _+$/);
+  expect(letter.rows.at(-1)?.match(/_+/g)).toHaveLength(1);
 });

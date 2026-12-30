@@ -21,6 +21,7 @@ import { forgetProgress, useInProgressSignatures } from '../useInProgressSignatu
 import { checkFieldText, isoDateOf, typesInPlace } from '../fieldTextRules';
 import { useFieldSteps } from './useFieldSteps';
 import { isLockedValue, sastIsoDate } from '../../../shared/esign/fieldText';
+import { homeAddress } from '../../../utils/pwa/displayMode';
 
 export interface SigningWorkflowProps {
   token: string;
@@ -608,14 +609,12 @@ export function useSigningWorkflow(
     }
     // Send the user away. The browser tab close is the cleanest UX; a
     // navigation here would feel arbitrary so we just let them close.
-    if (typeof window !== 'undefined') {
-      // Try to close the tab; modern browsers will only close tabs the
-      // script opened, so as a fallback navigate home.
-      window.close();
-      setTimeout(() => {
-        if (!window.closed) window.location.href = '/';
-      }, 250);
-    }
+    // Try to close the tab; modern browsers will only close tabs the
+    // script opened, so as a fallback navigate home.
+    window.close();
+    setTimeout(() => {
+      if (!window.closed) window.location.href = homeAddress();
+    }, 250);
   }, [token, completedFields.length, requiredFields.length]);
 
   // ==================== DOWNLOAD ORIGINAL FOR READ ====================

@@ -12,6 +12,7 @@ import {
 } from '../../../../../ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../../../ui/popover';
 import { Badge } from '../../../../../ui/badge';
+import { ON_THE_RECORD } from '../../components/library/clientRecord';
 import { KeyAPI } from '../../key-manager/api';
 import type { ProductKey } from '@/shared/types/product-keys';
 
@@ -31,8 +32,11 @@ export function KeySelector({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
 
-  const allKeys = useMemo(() => KeyAPI.getAllKeys(), []);
-  const selectedKey = allKeys.find((key) => key.id === value);
+  const everyKey = useMemo(() => KeyAPI.getAllKeys(), []);
+  const selectedKey = everyKey.find((key) => key.id === value);
+  // Only what a client's record can fill. A policy's figures are kept apart, for
+  // super admins, and their boxes printed blank.
+  const allKeys = useMemo(() => everyKey.filter((key) => ON_THE_RECORD.has(key.id)), [everyKey]);
 
   // Filter keys based on search
   const filteredKeys = useMemo(() => {

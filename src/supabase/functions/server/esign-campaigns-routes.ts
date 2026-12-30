@@ -330,8 +330,7 @@ campaignsRoutes.get('/packets/:id', requireAdmin, async (c) => {
 campaignsRoutes.delete('/packets/:id', requireAdmin, rateLimit('SENDER_MUTATE'), async (c) => {
   try {
     await getAuthContext(c);
-    const result = await deletePacket(c.req.param('id')!);
-    if (!result.ok) return c.json({ error: result.error }, 400);
+    await deletePacket(c.req.param('id')!);
     return c.json({ ok: true });
   } catch (error: unknown) {
     if (error instanceof AuthError) return c.json({ error: 'Unauthorized' }, 401);

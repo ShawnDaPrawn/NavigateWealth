@@ -18,6 +18,8 @@ import { createNotificationsApp } from '../../../notifications/app.ts';
 import { createManualApp } from '../../../operating-manual/app.ts';
 import { createReportsApp } from '../../../reports/app.ts';
 import { createWillsApp } from '../../../wills/app.ts';
+import { filledIn, type Route } from './made-up-request.ts';
+import { PREFIX } from './public-surface.ts';
 
 export const MAIN_FUNCTION = 'make-server-91ed8379';
 
@@ -57,4 +59,28 @@ export async function everyRouter(mounted: Mount[]): Promise<MountedRouter[]> {
     })),
     ...SMALL.map(([server, create]) => ({ server, mount: '', router: create() })),
   ];
+}
+
+/** How a route is named in a list or a failure: `main GET /tasks/all`. */
+export const routeName = (server: string, method: string, address: string) =>
+  [
+    server === MAIN_FUNCTION ? 'main' : server,
+    method,
+    address.replace(PREFIX, '').replace(/\/$/, '') || '/',
+  ].join(' ');
+
+/** Every route of all eight functions, ready to be asked (`askRoute`). */
+export async function everyRoute(mounted: Mount[]): Promise<Route[]> {
+  const routes: Route[] = [];
+  for (const { server, mount, router } of await everyRouter(mounted)) {
+    const seen = new Set<string>();
+    for (const { method, path } of router.routes) {
+      const name = routeName(server, method, mount + path);
+      // `ALL` is how Hono keeps middleware, and a route with middleware is listed twice.
+      if (method === 'ALL' || seen.has(name)) continue;
+      seen.add(name);
+      routes.push({ name, method, router, path: filledIn(path) });
+    }
+  }
+  return routes;
 }

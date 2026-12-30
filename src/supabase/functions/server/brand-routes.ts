@@ -9,6 +9,7 @@
  */
 
 import { Hono } from 'npm:hono';
+import type { Context } from 'npm:hono';
 import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 
@@ -31,6 +32,39 @@ const LOGO_FILE_FIELDS = [
   { field: 'svgFile', format: 'svg', mimeTypes: ['image/svg+xml'] },
   { field: 'pdfFile', format: 'pdf', mimeTypes: ['application/pdf'] },
 ] as const;
+
+/** The page draws the list an answer gives it, so every answer carries the links to show and save the files. */
+const logosWithLinks = (logos: LogoEntry[]) =>
+  Promise.all(
+    logos.map(async (logo) => {
+      const assets = await Promise.all(
+        (logo.assets || []).map(async (asset) => ({
+          ...asset,
+          signedUrl: await service.getLogoSignedUrl(asset.storagePath),
+        })),
+      );
+      const shown = assets.find((asset) => asset.storagePath === logo.storagePath) || assets[0];
+      return {
+        ...logo,
+        assets,
+        signedUrl: shown?.signedUrl ?? (await service.getLogoSignedUrl(logo.storagePath)),
+      };
+    }),
+  );
+
+const collateralWithLinks = (items: CollateralItem[]) =>
+  Promise.all(
+    items.map(async (item) => ({
+      ...item,
+      signedUrl: await service.getCollateralSignedUrl(item.storagePath),
+    })),
+  );
+
+/** Who is signed in. Never read from the request, which could name anybody. */
+const actor = (c: Context) => ({
+  actorId: c.get('userId') as string,
+  actorRole: (c.get('userRole') as string | undefined) || 'admin',
+});
 
 // ============================================================================
 // HEALTH
@@ -63,25 +97,7 @@ app.get(
   '/logos',
   requireAdmin,
   asyncHandler(async (c) => {
-    const logos = await service.getLogos();
-    const enriched = await Promise.all(
-      logos.map(async (l) => {
-        const assets = await Promise.all(
-          (l.assets || []).map(async (asset) => ({
-            ...asset,
-            signedUrl: await service.getLogoSignedUrl(asset.storagePath),
-          })),
-        );
-        const displayAsset =
-          assets.find((asset) => asset.storagePath === l.storagePath) || assets[0];
-        return {
-          ...l,
-          assets,
-          signedUrl: displayAsset?.signedUrl ?? (await service.getLogoSignedUrl(l.storagePath)),
-        };
-      }),
-    );
-    return c.json({ success: true, logos: enriched });
+    return c.json({ success: true, logos: await logosWithLinks(await service.getLogos()) });
   }),
 );
 
@@ -93,7 +109,7 @@ app.post(
     const variant = formData.get('variant') as string;
     const label = (formData.get('label') as string) || variant;
     const usageNotes = (formData.get('usageNotes') as string) || '';
-    const uploadedBy = (formData.get('uploadedBy') as string) || 'admin';
+    const { actorId: uploadedBy } = actor(c);
     const legacyFile = formData.get('file') as File | null;
 
     if (!variant) {
@@ -126,8 +142,7 @@ app.post(
         }
 
         const buffer = new Uint8Array(await candidate.arrayBuffer());
-        const ext = candidate.name.split('.').pop() || format;
-        const storagePath = `logos/${variant}_${format}_${Date.now()}.${ext}`;
+        const storagePath = `logos/${variant}_${format}_${Date.now()}.${format}`;
         await service.uploadFile(buffer, storagePath, candidate.type);
         return {
           format,
@@ -156,7 +171,6 @@ app.post(
 
     if (assets.length === 0 && legacyFile) {
       const buffer = new Uint8Array(await legacyFile.arrayBuffer());
-      const ext = legacyFile.name.split('.').pop() || 'png';
       const inferredFormat =
         legacyFile.type === 'application/pdf'
           ? 'pdf'
@@ -165,7 +179,7 @@ app.post(
             : legacyFile.type === 'image/jpeg' || legacyFile.type === 'image/jpg'
               ? 'jpeg'
               : 'png';
-      const storagePath = `logos/${variant}_${inferredFormat}_${Date.now()}.${ext}`;
+      const storagePath = `logos/${variant}_${inferredFormat}_${Date.now()}.${inferredFormat}`;
       await service.uploadFile(buffer, storagePath, legacyFile.type);
       assets = [
         {
@@ -207,8 +221,7 @@ app.post(
 
     // Audit trail (non-blocking — §12.2)
     AdminAuditService.record({
-      actorId: uploadedBy,
-      actorRole: 'admin',
+      ...actor(c),
       category: 'configuration',
       action: 'brand_logo_uploaded',
       summary: `Brand logo uploaded: ${variant}`,
@@ -217,7 +230,7 @@ app.post(
       metadata: { variant, files: assets.map((asset) => asset.fileName) },
     }).catch(() => {});
 
-    return c.json({ success: true, logos });
+    return c.json({ success: true, logos: await logosWithLinks(logos) });
   }),
 );
 
@@ -229,10 +242,8 @@ app.delete(
     const logos = await service.deleteLogo(variant);
 
     // Audit trail
-    const adminUserId = (c.get('userId') as string) || 'admin';
     AdminAuditService.record({
-      actorId: adminUserId,
-      actorRole: (c.get('userRole') as string | undefined) || 'admin',
+      ...actor(c),
       category: 'configuration',
       action: 'brand_logo_deleted',
       summary: `Brand logo deleted: ${variant}`,
@@ -241,7 +252,7 @@ app.delete(
       metadata: { variant },
     }).catch(() => {});
 
-    return c.json({ success: true, logos });
+    return c.json({ success: true, logos: await logosWithLinks(logos) });
   }),
 );
 
@@ -277,8 +288,7 @@ app.put(
     const saved = await service.saveColourPalette(body);
 
     AdminAuditService.record({
-      actorId: (c.get('userId') as string | undefined) || 'admin',
-      actorRole: (c.get('userRole') as string | undefined) || 'admin',
+      ...actor(c),
       category: 'configuration',
       action: 'brand_colours_updated',
       summary: 'Brand colour palette updated',
@@ -311,8 +321,7 @@ app.put(
     const saved = await service.saveTypography(body);
 
     AdminAuditService.record({
-      actorId: (c.get('userId') as string | undefined) || 'admin',
-      actorRole: (c.get('userRole') as string | undefined) || 'admin',
+      ...actor(c),
       category: 'configuration',
       action: 'brand_typography_updated',
       summary: 'Brand typography configuration updated',
@@ -332,14 +341,10 @@ app.get(
   '/collateral',
   requireAdmin,
   asyncHandler(async (c) => {
-    const items = await service.getCollateral();
-    const enriched = await Promise.all(
-      items.map(async (item) => ({
-        ...item,
-        signedUrl: await service.getCollateralSignedUrl(item.storagePath),
-      })),
-    );
-    return c.json({ success: true, items: enriched });
+    return c.json({
+      success: true,
+      items: await collateralWithLinks(await service.getCollateral()),
+    });
   }),
 );
 
@@ -352,14 +357,15 @@ app.post(
     const name = formData.get('name') as string;
     const category = (formData.get('category') as string) || 'other';
     const description = (formData.get('description') as string) || '';
-    const uploadedBy = (formData.get('uploadedBy') as string) || 'admin';
 
     if (!file || !name) {
       return c.json({ error: 'File and name are required' }, 400);
     }
 
     const buffer = new Uint8Array(await file.arrayBuffer());
-    const storagePath = `collateral/${category}/${Date.now()}_${file.name}`;
+    // Storage refuses a path with an accent, a long dash or a bracket in it.
+    const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+    const storagePath = `collateral/${category}/${Date.now()}_${safeName}`;
 
     await service.uploadFile(buffer, storagePath, file.type);
 
@@ -373,11 +379,11 @@ app.post(
       mimeType: file.type,
       fileSize: file.size,
       uploadedAt: new Date().toISOString(),
-      uploadedBy,
+      uploadedBy: actor(c).actorId,
     };
 
     const items = await service.upsertCollateral(item);
-    return c.json({ success: true, items });
+    return c.json({ success: true, items: await collateralWithLinks(items) });
   }),
 );
 
@@ -387,7 +393,7 @@ app.delete(
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     const items = await service.deleteCollateral(id);
-    return c.json({ success: true, items });
+    return c.json({ success: true, items: await collateralWithLinks(items) });
   }),
 );
 
@@ -413,12 +419,11 @@ app.put(
   '/guidelines/rules',
   requireAdmin,
   asyncHandler(async (c) => {
-    const { rules, updatedBy } = (await c.req.json()) as { rules: BrandRule[]; updatedBy: string };
-    await service.saveGuidelineRules(rules, updatedBy);
+    const { rules } = (await c.req.json()) as { rules: BrandRule[] };
+    await service.saveGuidelineRules(rules);
 
     AdminAuditService.record({
-      actorId: updatedBy || (c.get('userId') as string | undefined) || 'admin',
-      actorRole: (c.get('userRole') as string | undefined) || 'admin',
+      ...actor(c),
       category: 'configuration',
       action: 'brand_guidelines_rules_updated',
       summary: `Brand guideline rules updated (${rules.length} rules)`,
@@ -435,15 +440,13 @@ app.put(
   '/guidelines/voice',
   requireAdmin,
   asyncHandler(async (c) => {
-    const { voice, updatedBy } = (await c.req.json()) as {
+    const { voice } = (await c.req.json()) as {
       voice: { tone: string; terminology: string; notes: string };
-      updatedBy: string;
     };
-    await service.saveGuidelineVoice(voice, updatedBy);
+    await service.saveGuidelineVoice(voice);
 
     AdminAuditService.record({
-      actorId: updatedBy || (c.get('userId') as string | undefined) || 'admin',
-      actorRole: (c.get('userRole') as string | undefined) || 'admin',
+      ...actor(c),
       category: 'configuration',
       action: 'brand_guidelines_voice_updated',
       summary: 'Brand voice & terminology guidelines updated',

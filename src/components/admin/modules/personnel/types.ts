@@ -90,8 +90,10 @@ export interface PermissionSet {
 export interface OwnPermissions extends PermissionSet {
   isSuperAdmin: boolean;
 
-  /** Their name on the staff list; empty when it holds none. */
+  /** Their name on the staff list, whole and in parts; empty when it holds none. */
   name?: string;
+  firstName?: string;
+  lastName?: string;
 }
 
 /**

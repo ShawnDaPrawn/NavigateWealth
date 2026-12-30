@@ -98,7 +98,7 @@ describe('getByPrefix', () => {
   it('fails when a later page fails, so a partial answer never passes for a whole one', async () => {
     seed(1500);
     db.failRequest = 2;
-    await expect(getByPrefix('log:')).rejects.toThrow('statement timeout');
+    await expect(getByPrefix('log:')).rejects.toThrow('The data could not be read just now.');
   });
 });
 

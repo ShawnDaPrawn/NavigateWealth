@@ -13,6 +13,7 @@
 import { Buffer } from 'node:buffer';
 import { Hono } from 'npm:hono';
 import { hubSwitches } from '../../../shared/agent-hub-tools.ts';
+import { textOf } from '../../../shared/formatting/fileText.ts';
 import type { StoredConnection } from './repositories/vault-store.ts';
 import { addAgentFile, cardFile, openUpload, claimUpload } from './repositories/task-agents.ts';
 import { carriesSecret, tableWithoutNumbers, withoutNumbers } from './agent-text.ts';
@@ -169,7 +170,7 @@ uploads.put('/:token{[A-Za-z0-9_-]{43}}', async (c) => {
         again,
       400,
     );
-  if (kind.text && carriesSecret(new TextDecoder().decode(bytes)))
+  if (kind.text && carriesSecret(textOf(bytes)))
     return refuse('Leave out passwords, codes and tokens.' + again, 400);
   try {
     return c.json(await keep(agent, upload.task, upload.name, bytes), 201);
@@ -199,7 +200,7 @@ async function readPart(name: string, type: string, path: string, part: number) 
       throw new TaskToolError('This file is too long to read here.' + ASK);
     const clean =
       type === 'text/csv' || ending(name) === 'csv' ? tableWithoutNumbers : withoutNumbers;
-    const all = clean(new TextDecoder().decode(bytes));
+    const all = clean(textOf(bytes));
     const parts = Math.max(1, Math.ceil(all.length / PART_LETTERS));
     return { parts, text: all.slice((part - 1) * PART_LETTERS, part * PART_LETTERS) };
   }

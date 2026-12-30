@@ -155,7 +155,8 @@ export class NetWorthSnapshotService {
    *   - user_profile:{clientId}:personal_info  (assets, liabilities)
    *   - policies:client:{clientId}             (policies array)
    *
-   * This is best-effort — failures are logged but never block the caller.
+   * Null when the client has no profile. A failure is logged and thrown: the
+   * callers for whom this is a side effect catch it, the others report it.
    */
   async autoSnapshotFromKV(
     clientId: string,
@@ -233,12 +234,12 @@ export class NetWorthSnapshotService {
       log.info('Auto-snapshot created', { clientId, trigger: triggeredBy, netWorth });
       return snapshot;
     } catch (err) {
-      log.error('Auto-snapshot failed (non-blocking)', {
+      log.error('Auto-snapshot failed', {
         clientId,
         trigger: triggeredBy,
         error: String(err),
       });
-      return null;
+      throw err;
     }
   }
 

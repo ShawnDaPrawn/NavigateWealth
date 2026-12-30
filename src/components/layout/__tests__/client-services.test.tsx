@@ -38,9 +38,6 @@ vi.mock('../../client/fna-intake/ClientFNAHub', () => ({
   ),
 }));
 vi.mock('../../../hooks/useIsStandalone', () => ({ useIsStandalone: () => false }));
-vi.mock('../../../hooks/useIsArticleBrowserEscape', () => ({
-  useIsArticleBrowserEscape: () => false,
-}));
 afterEach(() => {
   user.suspended = false;
   get.mockReset();

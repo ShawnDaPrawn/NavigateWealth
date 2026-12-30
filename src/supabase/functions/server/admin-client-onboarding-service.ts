@@ -720,12 +720,11 @@ export class AdminClientOnboardingService {
   ): Promise<LinkSharedMailboxResult> {
     const supabase = createServiceClient();
 
-    const { data: userData, error: fetchError } = await supabase.auth.admin.getUserById(userId);
-    if (fetchError || !userData?.user) {
-      return { success: false, error: 'Client not found', errorCode: 'NOT_FOUND' };
-    }
+    const { data, error } = await supabase.auth.admin.getUserById(userId);
+    if (error && error.status !== 404) throw error;
+    const user = data?.user;
+    if (!user) return { success: false, error: 'Client not found', errorCode: 'NOT_FOUND' };
 
-    const user = userData.user;
     const currentEmail = normalizeEmail(user.email);
     if (!currentEmail) {
       return { success: false, error: 'Client has no sign-in email', errorCode: 'NO_EMAIL' };

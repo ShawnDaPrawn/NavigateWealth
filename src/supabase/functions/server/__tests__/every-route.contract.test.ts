@@ -25,15 +25,18 @@
  * route of the main function goes into `route-auth-classification.ts`.
  *
  * A route that turns the made-up form down has not shown its check, so that is a failure
- * too: add what it asks for to `FORM`, or to `BODIES` where the words clash.
+ * too: add what it asks for to `FORM` in `helpers/made-up-request.ts`, or to `BODIES`
+ * where the words clash.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { alignFileGlobal } from './helpers/contract-harness.ts';
 import type { Mount } from './helpers/every-router.ts';
-import { everyRouter, MAIN_FUNCTION } from './helpers/every-router.ts';
-import { PREFIX, publicUrls } from './helpers/public-surface.ts';
+import { everyRoute, MAIN_FUNCTION, routeName } from './helpers/every-router.ts';
+import { askRoute, type Route } from './helpers/made-up-request.ts';
+import { publicUrls } from './helpers/public-surface.ts';
 
-const h = vi.hoisted(() => {
+const h = await vi.hoisted(async () => {
+  const { CALLER, OTHER, RECORD } = await import('./helpers/made-up-request.ts');
   const env = new Map([
     ['SUPABASE_URL', 'https://example.invalid'],
     ['SUPABASE_SERVICE_ROLE_KEY', 'test-key'],
@@ -53,9 +56,6 @@ const h = vi.hoisted(() => {
     throw new Error('No network in this test');
   });
 
-  const CALLER = '11111111-1111-4111-8111-111111111111';
-  const OTHER = '22222222-2222-4222-8222-222222222222';
-  const RECORD = '33333333-3333-4333-8333-333333333333';
   const MARK = 'belongs to the other client';
 
   /** One record with the names every part of the app uses for its owner. */
@@ -335,113 +335,26 @@ const meantTo = (as: string) =>
 const isDraftForCompliance = (as: string, name: string) =>
   as === 'compliance' && name.includes(' /advice-engine/roa/drafts');
 
-interface Route {
-  /** As a failure names it: `main GET /tasks/all`, `funds GET /funds/website`. */
-  name: string;
-  method: string;
-  router: Awaited<ReturnType<typeof everyRouter>>[number]['router'];
-  /** The address inside its router, with the other client and their record filled in. */
-  path: string;
-}
 const routes: Route[] = [];
-const named = (server: string, method: string, address: string) =>
-  [
-    server === MAIN_FUNCTION ? 'main' : server,
-    method,
-    address.replace(PREFIX, '').replace(/\/$/, '') || '/',
-  ].join(' ');
 const open = new Set([
-  ...publicUrls().urls.map(({ method, url }) => named(MAIN_FUNCTION, method, url)),
+  ...publicUrls().urls.map(({ method, url }) => routeName(MAIN_FUNCTION, method, url)),
   ...Object.values(OPEN_FOR_ANOTHER_REASON).flat(),
 ]);
 
-/** `:clientId` becomes the other client, any other part of an address their record. */
-const filledIn = (pattern: string) =>
-  pattern
-    .replace(/:token\{[^/]*/g, 'x'.repeat(43))
-    .replace(/:(\w+)(\{[^}]*\})?\??/g, (_part, name: string) => {
-      if (name === 'domain') return 'risk';
-      if (name === 'step') return '1';
-      if (name === 'willId') return `${h.OTHER}-last_will-v1`;
-      return /client|user|person|owner|applicant/i.test(name) ? h.OTHER : h.RECORD;
-    })
-    .replace(/\*/g, 'x');
-
 beforeAll(async () => {
   await alignFileGlobal();
-  for (const { server, mount, router } of await everyRouter(h.mounted)) {
-    const seen = new Set<string>();
-    for (const { method, path } of router.routes) {
-      const name = named(server, method, mount + path);
-      // `ALL` is how Hono keeps middleware, and a route with middleware is listed twice.
-      if (method === 'ALL' || seen.has(name)) continue;
-      seen.add(name);
-      routes.push({ name, method, router, path: filledIn(path) });
-    }
-  }
+  routes.push(...(await everyRoute(h.mounted)));
 }, 120_000);
-
-const THEM = {
-  ...{ clientId: h.OTHER, client_id: h.OTHER, userId: h.OTHER, user_id: h.OTHER },
-  ...{ clientUserId: h.OTHER, applicantId: h.OTHER, id: h.RECORD, policyId: h.RECORD },
-  ...{ applicationId: h.RECORD, providerId: h.RECORD, categoryId: 'risk_planning' },
-  ...{ key: `user_profile:${h.OTHER}:personal_info`, uploadedBy: h.OTHER },
-};
-/** One form with what every route asks for, so that none stops at a missing answer. */
-const FORM = {
-  ...{ ...THEM, name: 'Someone', title: 'Something', email: 'other@example.test', role: 'client' },
-  ...{ firstName: 'Some', lastName: 'One', type: 'last_will', status: 'draft', version: 1 },
-  ...{ message: 'Hello', content: 'Hello', body: 'Hello', subject: 'Hello', recipients: [h.OTHER] },
-  ...{ inputs: {}, inputData: {}, results: {}, data: { a: 1 }, answers: {}, responses: {} },
-  ...{ consent: true, consentAccepted: true, confirmed: true, ids: [h.RECORD], items: [] },
-  ...{ accountStatus: 'approved', applicationData: { a: 1 }, applicationStatus: 'approved' },
-  ...{ sessionId: h.RECORD, answer: 'Hello', messages: [{ role: 'user', content: 'Hello' }] },
-  ...{ transactional: { email: true, sms: true }, marketing: { email: true, sms: true } },
-  ...{ frequency: 'daily', service: 'risk', serviceLabel: 'Risk', changeType: 'cover' },
-  ...{
-    changeTypeLabel: 'Cover',
-    start_at: '2027-01-04T08:00:00.000Z',
-    due_at: '2027-01-04T08:00:00.000Z',
-  },
-  ...{ end_at: '2027-01-04T09:00:00.000Z', formId: 'risk-fna-step1', domain: 'risk' },
-  ...{ fileName: 'form.pdf', base64Content: 'JVBERi0=', token: 'a'.repeat(40), platform: 'web' },
-};
-/** The same words mean something else to these. */
-const BODIES: Record<string, object> = {
-  'main PUT /personnel/:id': { ...FORM, role: 'adviser', status: 'active' },
-  'main PUT /calendar/events/:id': { ...FORM, status: 'scheduled' },
-  'main POST /calendar/reminders': { ...FORM, type: 'follow_up', status: 'pending' },
-  'main PUT /calendar/reminders/:id': { ...FORM, type: 'follow_up', status: 'pending' },
-};
-const FILE_UPLOADS = [
-  'main POST /profile/upload',
-  'main POST /integrations/policy-documents/upload',
-];
-function fileForm() {
-  const form = new FormData();
-  for (const [name, value] of Object.entries(THEM)) form.append(name, value);
-  form.append('file', new File(['%PDF-1.4'], 'form.pdf', { type: 'application/pdf' }));
-  return form;
-}
 
 /** Changes something of the other client's: it names them, or it is under their record's number. */
 const isTheirs = ({ at, words }: { at: string; words: string }) =>
   words.includes(h.OTHER) || (at.includes(h.RECORD) && !at.includes(h.CALLER));
 
-async function ask({ name, method, router, path }: Route, as?: string) {
+async function ask(route: Route, as?: string) {
   h.writes.length = 0;
   h.sent.length = 0;
   h.made.clear();
-  const headers: Record<string, string> = as ? { Authorization: `Bearer ${as}` } : {};
-  let body: string | FormData | undefined;
-  if (FILE_UPLOADS.includes(name)) body = fileForm();
-  else if (method !== 'GET') {
-    headers['Content-Type'] = 'application/json';
-    body = JSON.stringify(BODIES[name] ?? FORM);
-  }
-  const address = `http://localhost${path}?${new URLSearchParams(THEM)}`;
-  const response = await router.request(address, { method, headers, body });
-  return { status: response.status, text: await response.text() };
+  return await askRoute(route, as);
 }
 
 describe('every route of all eight functions', () => {

@@ -194,7 +194,7 @@ app.get(
           ),
         ),
       ),
-      kbService.getAllEntries().catch(() => []),
+      kbService.getAllEntries(),
     ]);
 
     const libraries = { general: 0, advanced: 0, team: 0 };

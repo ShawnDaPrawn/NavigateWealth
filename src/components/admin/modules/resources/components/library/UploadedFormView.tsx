@@ -14,6 +14,7 @@ import { Checkbox } from '../../../../../ui/checkbox';
 import { Label } from '../../../../../ui/label';
 import { DsButton, DsPill, DsSegmented, ErrorState } from '../../../../layout/page';
 import { fillFormTemplate } from '../../../../../../services/form-prefill-api';
+import { saveFile } from '../../../../../../utils/platform/saveFile';
 import type { FormDefinition } from '../../types';
 import { BackLink } from '../BackLink';
 import { BreadcrumbTrail } from '../BreadcrumbTrail';
@@ -34,17 +35,8 @@ const FILL_OPTIONS = [
   { value: 'client', label: 'A client’s details' },
 ] as const;
 
-/** Saves the bytes as a file in the browser's downloads. */
-function saveFile(bytes: Uint8Array, fileName: string) {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+const savePdf = (bytes: Uint8Array<ArrayBuffer>, fileName: string) =>
+  saveFile(new Blob([bytes], { type: 'application/pdf' }), fileName);
 
 interface UploadedFormViewProps {
   form: FormDefinition;
@@ -80,13 +72,14 @@ export function UploadedFormView({
     bytes,
     filledCount,
     missing,
+    refused,
   } = useUploadedPdf(form, filledFor);
   const fileName = `${downloadTitle([form], filledFor)}.pdf`;
 
   const download = async () => {
     if (!bytes) return;
     if (!filling || !keepCopy || !filledFor) {
-      saveFile(bytes, fileName);
+      savePdf(bytes, fileName);
       return;
     }
     // The copy kept is the one downloaded: filled once, then both saved.
@@ -95,7 +88,7 @@ export function UploadedFormView({
       const result = await fillFormTemplate(template.id, filledFor.id, {
         attachToDocuments: true,
       });
-      saveFile(fromBase64(result.filledBase64), fileName);
+      savePdf(fromBase64(result.filledBase64), fileName);
       toast.success('Saved to the client’s documents');
     } catch (error) {
       toast.error('The form could not be filled', {
@@ -178,6 +171,7 @@ export function UploadedFormView({
                 linkedCount={linked.length}
                 filledCount={filledCount}
                 missing={missing}
+                refused={refused}
               />
             )}
             {filling && (

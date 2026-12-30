@@ -77,6 +77,7 @@ import { kvStore } from './helpers/contract-harness.ts';
 };
 
 const {
+  getVascoConfig,
   getVascoStatus,
   updateVascoConfig,
   chat,
@@ -148,6 +149,14 @@ describe('feature flag', () => {
     // Failing closed on an unreadable flag matters more here than elsewhere:
     // the fallback decides whether an unauthenticated endpoint is live.
     expect(await getVascoStatus()).toMatchObject({ enabled: false });
+  });
+
+  it('does not tell an administrator that it is off when it could not be read', async () => {
+    await updateVascoConfig(true, 'admin@navigatewealth.co');
+    expect(await getVascoConfig()).toMatchObject({ enabled: true });
+    const kv = await import('../kv_store.tsx');
+    vi.mocked(kv.get).mockRejectedValueOnce(new Error('kv down'));
+    await expect(getVascoConfig()).rejects.toThrow('kv down');
   });
 });
 

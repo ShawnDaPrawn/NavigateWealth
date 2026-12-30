@@ -49,6 +49,7 @@ describe('cleanHtml', () => {
       'legal-signatures',
       'editor-callout editor-callout-note article-callout article-callout-note',
       'ql-align-center',
+      'variable-tag',
       'my-8 border-gray-200',
       'text-purple-600 underline hover:text-purple-700 cursor-pointer',
       'rounded-xl shadow-lg my-6 max-w-full mx-auto',

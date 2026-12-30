@@ -305,7 +305,12 @@ it('previews ten rows but imports the full normalized list and reports individua
   await renderList();
   click('Bulk import');
   upload();
+  const field = document.querySelector<HTMLInputElement>('input[type=file]')!;
+  const emptied = vi.spyOn(field, 'value', 'set');
   upload(csv('Email,First Name\n'));
+  // The corrected file of the same name can be chosen after it.
+  expect(emptied).toHaveBeenCalledWith('');
+  emptied.mockRestore();
   await waitFor(() =>
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('No valid email')),
   );

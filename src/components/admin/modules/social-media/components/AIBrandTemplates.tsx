@@ -30,6 +30,7 @@ import {
   DialogFooter,
 } from '../../../../ui/dialog';
 import { toast } from 'sonner';
+import { copyAndSay } from '@/components/shared/copyAndSay';
 import {
   Sparkles,
   Loader2,
@@ -490,9 +491,8 @@ export function AIBrandTemplates({ onUseContent }: AIBrandTemplatesProps) {
       post.hashtags.length > 0
         ? `${post.content}\n\n${post.hashtags.map((h) => `#${h}`).join(' ')}`
         : post.content;
-    await navigator.clipboard.writeText(text);
+    if (!(await copyAndSay(text))) return;
     setCopiedPlatform(post.platform);
-    toast.success('Copied to clipboard');
     setTimeout(() => setCopiedPlatform(null), 2000);
   }, []);
 

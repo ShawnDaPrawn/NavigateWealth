@@ -9,6 +9,7 @@
 import * as kv from './kv_store.tsx';
 import { EsignKeys } from './esign-keys.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import { APIError } from './error.middleware.ts';
 import { getEnvelopeDocuments } from './esign-documents.ts';
 import { applyManifest, type PageManifest } from './esign-pdf-transform.ts';
 import {
@@ -170,37 +171,25 @@ export async function createTemplate(params: {
 // READ
 // ============================================================================
 
+/** Null: there is no such template. A read that fails throws, as in the other reads here. */
 export async function getTemplate(templateId: string): Promise<EsignTemplateRecord | null> {
-  try {
-    const template = await kv.get(EsignKeys.template(templateId));
-    if (!template) return null;
+  const template = await kv.get(EsignKeys.template(templateId));
+  if (!template) return null;
 
-    const record = template as EsignTemplateRecord;
-    if (typeof record.version !== 'number') record.version = 1;
-    if (!Array.isArray(record.documents)) record.documents = [];
-    if (!Array.isArray(record.recipients)) record.recipients = [];
-    if (!Array.isArray(record.fields)) record.fields = [];
-    return record;
-  } catch (error) {
-    log.error(`Failed to get template ${templateId}:`, error);
-    return null;
-  }
+  const record = template as EsignTemplateRecord;
+  if (typeof record.version !== 'number') record.version = 1;
+  if (!Array.isArray(record.documents)) record.documents = [];
+  if (!Array.isArray(record.recipients)) record.recipients = [];
+  if (!Array.isArray(record.fields)) record.fields = [];
+  return record;
 }
 
 export async function listTemplates(): Promise<EsignTemplateRecord[]> {
-  try {
-    const listKey = EsignKeys.templatesList();
-    const templateIds: string[] = (await kv.get(listKey)) || [];
-    if (templateIds.length === 0) return [];
-
-    const templates = await Promise.all(templateIds.map((id: string) => getTemplate(id)));
-    return templates
-      .filter((template): template is EsignTemplateRecord => Boolean(template))
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  } catch (error) {
-    log.error('Failed to list templates:', error);
-    return [];
-  }
+  const templateIds: string[] = (await kv.get(EsignKeys.templatesList())) || [];
+  const templates = await Promise.all(templateIds.map((id: string) => getTemplate(id)));
+  return templates
+    .filter((template): template is EsignTemplateRecord => Boolean(template))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
 // ============================================================================
@@ -278,13 +267,8 @@ export async function getTemplateVersion(
 ): Promise<EsignTemplateRecord | null> {
   const live = await getTemplate(templateId);
   if (live && (live.version ?? 1) === version) return live;
-  try {
-    const snap = await kv.get(EsignKeys.templateVersion(templateId, version));
-    return (snap as EsignTemplateRecord | null) ?? null;
-  } catch (err) {
-    log.error(`Failed to load template ${templateId} v${version}:`, err);
-    return null;
-  }
+  const snap = await kv.get(EsignKeys.templateVersion(templateId, version));
+  return (snap as EsignTemplateRecord | null) ?? null;
 }
 
 export async function listTemplateVersions(
@@ -305,13 +289,18 @@ export async function listTemplateVersions(
   );
 }
 
+/** Counts one use. The envelope stands by then, so a count that fails stops nothing. */
 export async function incrementUsageCount(templateId: string): Promise<void> {
-  const existing = await getTemplate(templateId);
-  if (!existing) return;
+  try {
+    const existing = await getTemplate(templateId);
+    if (!existing) return;
 
-  existing.usageCount = (existing.usageCount || 0) + 1;
-  existing.updatedAt = new Date().toISOString();
-  await kv.set(EsignKeys.template(templateId), existing);
+    existing.usageCount = (existing.usageCount || 0) + 1;
+    existing.updatedAt = new Date().toISOString();
+    await kv.set(EsignKeys.template(templateId), existing);
+  } catch (error) {
+    log.error(`A use of template ${templateId} was not counted:`, error);
+  }
 }
 
 // ============================================================================
@@ -319,25 +308,20 @@ export async function incrementUsageCount(templateId: string): Promise<void> {
 // ============================================================================
 
 export async function deleteTemplate(templateId: string): Promise<boolean> {
-  try {
-    const existing = await getTemplate(templateId);
-    if (!existing) return false;
+  const existing = await getTemplate(templateId);
+  if (!existing) return false;
 
-    await kv.del(EsignKeys.template(templateId));
+  await kv.del(EsignKeys.template(templateId));
 
-    const listKey = EsignKeys.templatesList();
-    const templateIds: string[] = (await kv.get(listKey)) || [];
-    await kv.set(
-      listKey,
-      templateIds.filter((id: string) => id !== templateId),
-    );
+  const listKey = EsignKeys.templatesList();
+  const templateIds: string[] = (await kv.get(listKey)) || [];
+  await kv.set(
+    listKey,
+    templateIds.filter((id: string) => id !== templateId),
+  );
 
-    log.success(`Template deleted: "${existing.name}" (${templateId})`);
-    return true;
-  } catch (error) {
-    log.error(`Failed to delete template ${templateId}:`, error);
-    return false;
-  }
+  log.success(`Template deleted: "${existing.name}" (${templateId})`);
+  return true;
 }
 
 // ============================================================================
@@ -433,7 +417,7 @@ async function cloneEnvelopeDocumentsToTemplate(params: {
 }> {
   const sourceDocuments = await getEnvelopeDocuments(params.envelope);
   if (sourceDocuments.length === 0) {
-    throw new Error('Cannot save a template without a source document.');
+    throw new APIError('This document has no file yet, so it cannot be saved as a template.', 409);
   }
 
   const documents: TemplateDocument[] = [];
@@ -441,20 +425,22 @@ async function cloneEnvelopeDocumentsToTemplate(params: {
   const useSingleDocManifest = sourceDocuments.length <= 1;
 
   for (const sourceDoc of sourceDocuments) {
+    const fileName = sourceDoc.original_filename || sourceDoc.display_name || 'template.pdf';
     const sourceRecord = (await kv.get(
       EsignKeys.PREFIX_DOCUMENT + sourceDoc.document_id,
     )) as EsignDocument | null;
     const storagePath = sourceRecord?.storage_path || sourceDoc.storage_path;
     if (!storagePath) {
-      throw new Error(
-        `Template source document ${sourceDoc.document_id} is missing its storage path.`,
+      throw new APIError(
+        `The file "${fileName}" is no longer in storage, so the template was not saved.`,
+        409,
       );
     }
 
     const sourceBuffer = await downloadDocument(storagePath);
     if (!sourceBuffer) {
       throw new Error(
-        `Failed to download template source document ${sourceDoc.original_filename}.`,
+        `The file "${fileName}" could not be read, so the template was not saved. Please try again.`,
       );
     }
 
@@ -472,12 +458,12 @@ async function cloneEnvelopeDocumentsToTemplate(params: {
       params.firmId,
       documentId,
       bufferToPersist,
-      sourceDoc.original_filename || sourceDoc.display_name || 'template.pdf',
+      fileName,
       'application/pdf',
     );
     if (error || !path) {
       throw new Error(
-        error || `Failed to clone ${sourceDoc.original_filename} into the template library.`,
+        `The file "${fileName}" could not be copied, so the template was not saved. Please try again.`,
       );
     }
 
@@ -487,7 +473,7 @@ async function cloneEnvelopeDocumentsToTemplate(params: {
       id: documentId,
       firm_id: params.firmId,
       storage_path: path,
-      original_filename: sourceDoc.original_filename || sourceDoc.display_name || 'template.pdf',
+      original_filename: fileName,
       page_count: pageCount,
       hash: await calculateHash(bufferToPersist),
       created_at: createdAt,
@@ -497,7 +483,7 @@ async function cloneEnvelopeDocumentsToTemplate(params: {
       documentId,
       order: sourceDoc.order,
       displayName: sourceDoc.display_name || sourceDoc.original_filename,
-      originalFilename: sourceDoc.original_filename || sourceDoc.display_name || 'template.pdf',
+      originalFilename: fileName,
       pageCount,
       storagePath: path,
     });
@@ -520,7 +506,7 @@ async function buildTemplateSnapshotFromEnvelope(envelopeId: string): Promise<{
 }> {
   const envelope = (await kv.get(EsignKeys.envelope(envelopeId))) as EsignEnvelope | null;
   if (!envelope) {
-    throw new Error(`Envelope not found: ${envelopeId}`);
+    throw new APIError('This document no longer exists, so it cannot be saved as a template.', 404);
   }
 
   const signerIds: string[] =
@@ -589,25 +575,20 @@ export async function createTemplateFromEnvelope(params: {
   description?: string;
   category?: string;
   createdBy: string;
-}): Promise<EsignTemplateRecord | null> {
-  try {
-    const snapshot = await buildTemplateSnapshotFromEnvelope(params.envelopeId);
-    return await createTemplate({
-      name: params.name,
-      description: params.description,
-      category: params.category,
-      signingMode: snapshot.signingMode,
-      defaultMessage: snapshot.defaultMessage,
-      defaultExpiryDays: snapshot.defaultExpiryDays,
-      recipients: snapshot.recipients,
-      documents: snapshot.documents,
-      fields: snapshot.fields,
-      createdBy: params.createdBy,
-    });
-  } catch (error) {
-    log.error('Failed to create template from envelope:', error);
-    return null;
-  }
+}): Promise<EsignTemplateRecord> {
+  const snapshot = await buildTemplateSnapshotFromEnvelope(params.envelopeId);
+  return createTemplate({
+    name: params.name,
+    description: params.description,
+    category: params.category,
+    signingMode: snapshot.signingMode,
+    defaultMessage: snapshot.defaultMessage,
+    defaultExpiryDays: snapshot.defaultExpiryDays,
+    recipients: snapshot.recipients,
+    documents: snapshot.documents,
+    fields: snapshot.fields,
+    createdBy: params.createdBy,
+  });
 }
 
 export async function syncTemplateFromEnvelope(params: {
@@ -617,29 +598,21 @@ export async function syncTemplateFromEnvelope(params: {
   description?: string;
   category?: string;
 }): Promise<EsignTemplateRecord | null> {
-  try {
-    const existing = await getTemplate(params.templateId);
-    if (!existing) return null;
+  const existing = await getTemplate(params.templateId);
+  if (!existing) return null;
 
-    const snapshot = await buildTemplateSnapshotFromEnvelope(params.envelopeId);
-    return await updateTemplate(params.templateId, {
-      name: params.name?.trim() || existing.name,
-      description: params.description?.trim() || existing.description,
-      category: params.category?.trim() || existing.category,
-      signingMode: snapshot.signingMode,
-      defaultMessage: snapshot.defaultMessage,
-      defaultExpiryDays: snapshot.defaultExpiryDays,
-      recipients: snapshot.recipients,
-      documents: snapshot.documents,
-      fields: snapshot.fields,
-    });
-  } catch (error) {
-    log.error(
-      `Failed to sync template ${params.templateId} from envelope ${params.envelopeId}:`,
-      error,
-    );
-    return null;
-  }
+  const snapshot = await buildTemplateSnapshotFromEnvelope(params.envelopeId);
+  return updateTemplate(params.templateId, {
+    name: params.name?.trim() || existing.name,
+    description: params.description?.trim() || existing.description,
+    category: params.category?.trim() || existing.category,
+    signingMode: snapshot.signingMode,
+    defaultMessage: snapshot.defaultMessage,
+    defaultExpiryDays: snapshot.defaultExpiryDays,
+    recipients: snapshot.recipients,
+    documents: snapshot.documents,
+    fields: snapshot.fields,
+  });
 }
 
 // ============================================================================
@@ -664,9 +637,10 @@ export async function cloneTemplateDocumentsToEnvelope(params: {
   const documentMap: Record<string, string> = {};
 
   for (const templateDoc of sortedDocs) {
+    const fileName = templateDoc.originalFilename || templateDoc.displayName || 'template.pdf';
     const buffer = await downloadDocument(templateDoc.storagePath);
     if (!buffer) {
-      throw new Error(`Failed to load template document ${templateDoc.originalFilename}.`);
+      throw new Error(`The template's file "${fileName}" could not be read. Please try again.`);
     }
 
     const documentId = crypto.randomUUID();
@@ -674,11 +648,11 @@ export async function cloneTemplateDocumentsToEnvelope(params: {
       params.firmId,
       documentId,
       buffer,
-      templateDoc.originalFilename || templateDoc.displayName || 'template.pdf',
+      fileName,
       'application/pdf',
     );
     if (error || !path) {
-      throw new Error(error || `Failed to prepare ${templateDoc.originalFilename} for sending.`);
+      throw new Error(`The template's file "${fileName}" could not be copied. Please try again.`);
     }
 
     const createdAt = new Date().toISOString();
@@ -687,7 +661,7 @@ export async function cloneTemplateDocumentsToEnvelope(params: {
       id: documentId,
       firm_id: params.firmId,
       storage_path: path,
-      original_filename: templateDoc.originalFilename || templateDoc.displayName || 'template.pdf',
+      original_filename: fileName,
       page_count: pageCount,
       hash: await calculateHash(buffer),
       created_at: createdAt,
@@ -697,7 +671,7 @@ export async function cloneTemplateDocumentsToEnvelope(params: {
       document_id: documentId,
       order: documents.length,
       display_name: templateDoc.displayName || templateDoc.originalFilename,
-      original_filename: templateDoc.originalFilename || templateDoc.displayName || 'template.pdf',
+      original_filename: fileName,
       page_count: pageCount,
       storage_path: path,
       added_at: createdAt,

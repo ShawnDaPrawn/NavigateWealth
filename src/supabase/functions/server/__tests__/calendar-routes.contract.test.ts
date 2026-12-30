@@ -22,7 +22,8 @@ beforeEach(() => {
   caller.role = 'adviser';
 });
 
-// The service awaits list and delete queries directly and uses single() for a row.
+// The service awaits list and delete queries directly and asks for one row with
+// single() or, where there may be none, maybeSingle().
 function result(data: unknown, error: unknown = null) {
   const chain = () => vi.fn().mockReturnThis();
   const query = Object.assign(Promise.resolve({ data, error }), {
@@ -36,6 +37,7 @@ function result(data: unknown, error: unknown = null) {
     lte: chain(),
     in: chain(),
     single: chain(),
+    maybeSingle: chain(),
   });
   from.mockReturnValueOnce(query);
   return query;
@@ -174,6 +176,16 @@ it.each(['events', 'reminders'])(
     expect(response.code).toBe('NOT_FOUND');
     expect(from).toHaveBeenCalledOnce();
     expect(lookup.eq).toHaveBeenCalledWith('id', 'x');
+    expect(lookup.update).not.toHaveBeenCalled();
+  },
+);
+
+it.each(['events', 'reminders'])(
+  'tells a missing entry in %s from one that could not be read',
+  async (table) => {
+    const lookup = result(null, { message: 'canceling statement due to statement timeout' });
+    const answer = await request(table + '/x', 'PUT', { title: 'Revised' }, 500);
+    expect(JSON.stringify(answer)).not.toContain('statement');
     expect(lookup.update).not.toHaveBeenCalled();
   },
 );

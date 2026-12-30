@@ -54,6 +54,8 @@ const CSP_COVERED: Record<string, string> = {
   'www.tradingview.com': 'script-src',
   'www.googletagmanager.com': 'script-src',
   'fonts.googleapis.com': 'style-src',
+  // Asked by the installed app whether it answers (utils/pwa/browserAddress.ts).
+  'navigatewealth.co': 'connect-src',
 };
 
 /**
@@ -79,7 +81,6 @@ const FROM_DATA: Record<string, string> = {
 const NOT_FETCHED: Record<string, string> = {
   // Self. Canonical URLs, sitemap entries, structured data.
   'www.navigatewealth.co': 'own origin — canonical/OG/sitemap URLs, covered by self',
-  'navigatewealth.co': 'own origin, apex form used in redirect config and copy',
 
   // Issue labels (shared/quality/issueLabels.ts): a docs link inside a
   // "likely cause" hint shown to admins, and the dummy base used to parse a

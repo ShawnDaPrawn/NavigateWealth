@@ -102,17 +102,32 @@ it('keeps the sanitised message out of the last 100 event summaries', async () =
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it('acknowledges a bearer-authenticated heartbeat and recovers from unreadable history', async () => {
+it('acknowledges a bearer-authenticated heartbeat and replaces a list that is none', async () => {
   kvStore.set(history, { invalid: true });
   expect(await (await request(app, '/events/latest')).json()).toEqual({
     success: true,
     events: [],
   });
-  vi.mocked(kv.get).mockRejectedValueOnce(new Error('Unavailable'));
   const { event, action } = await (
     await post(heartbeat, { Authorization: 'Bearer ' + secret })
   ).json();
   expect(action).toBe('acknowledged');
   expect(event.requiresReview).toBe(false);
   expect(kvStore.get(history)).toEqual([event]);
+});
+
+it('leaves the list of the latest events alone when it cannot be read', async () => {
+  const earlier = [{ id: 'earlier' }];
+  kvStore.set(history, earlier);
+  vi.mocked(kv.get).mockRejectedValueOnce(new Error('Unavailable'));
+  const response = await post(heartbeat);
+  expect(response.status).toBeLessThan(300);
+  const { event } = await response.json();
+  expect(kvStore.get(history)).toEqual(earlier);
+  expect([...kvStore.keys()].some((key) => key.startsWith(prefix) && key.includes(event.id))).toBe(
+    true,
+  );
+
+  vi.mocked(kv.get).mockRejectedValueOnce(new Error('Unavailable'));
+  expect((await request(app, '/events/latest')).status).toBe(500);
 });

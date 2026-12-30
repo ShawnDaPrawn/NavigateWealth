@@ -23,6 +23,8 @@ import { Upload, FileText, Trash2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { brandApi, COLLATERAL_CATEGORIES } from './brand-api';
 import type { CollateralItem } from './brand-api';
+import { downloadAddress } from './corporateIdentityUtils';
+import { formatFileSize } from '@/shared/formatting/format';
 import { SectionSkeleton } from './CorporateIdentitySkeleton';
 import { DsButton, DsChipSelect, DsState, useConfirm, ErrorState } from '../../../layout/page';
 
@@ -180,7 +182,7 @@ export function CollateralSection({ onUpdate }: { onUpdate: () => void }) {
               <div className="flex flex-1 flex-col gap-1 p-2.5">
                 <b className="truncate text-[13.5px] font-medium text-nw-ink">{item.name}</b>
                 <span className="ds-meta">
-                  {getCategoryLabel(item.category)} · {(item.fileSize / 1024).toFixed(0)} KB
+                  {getCategoryLabel(item.category)} · {formatFileSize(item.fileSize)}
                 </span>
                 {item.description && (
                   <span className="ds-meta line-clamp-2">{item.description}</span>
@@ -198,8 +200,7 @@ export function CollateralSection({ onUpdate }: { onUpdate: () => void }) {
                       </a>
                       <a
                         className="ds-btn ds-btn-sm"
-                        href={item.signedUrl}
-                        download={item.fileName}
+                        href={downloadAddress(item.signedUrl, item.fileName)}
                         target="_blank"
                         rel="noopener noreferrer"
                       >

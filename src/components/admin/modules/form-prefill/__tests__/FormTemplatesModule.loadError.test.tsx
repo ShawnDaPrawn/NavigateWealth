@@ -63,7 +63,7 @@ describe('FormTemplatesModule', () => {
   });
 
   it('a saved link reaches the forms page, which would otherwise show the old boxes for five minutes', async () => {
-    const box = { id: 'f0', name: 'first', label: 'First name', type: 'text' };
+    const box = { id: 'f0', name: 'First_name', label: 'First name', type: 'text' };
     const before = { id: 't-1', name: 'Allan Gray application', status: 'draft', fields: [box] };
     const after = {
       ...before,

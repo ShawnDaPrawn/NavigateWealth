@@ -30,9 +30,8 @@ vi.mock('../email-service.ts', () => ({}));
 vi.mock('../rateLimiter.ts', () => ({ checkRateLimit: limit }));
 // What the newsletter does with it: client-address-change.contract.test.ts.
 vi.mock('../client-newsletter.ts', () => ({ followNewAddress: follow }));
-vi.mock('../security-shared.ts', async (original) => ({
-  ...(await original<typeof import('../security-shared.ts')>()),
-  getSupabase: () => ({
+vi.mock('../supabase-sdk.ts', () => ({
+  createClient: () => ({
     auth: {
       admin: {
         getUserById: async () => ({ data: { user: { id: owner, email: 'first@example.org' } } }),
@@ -40,6 +39,9 @@ vi.mock('../security-shared.ts', async (original) => ({
       },
     },
   }),
+}));
+vi.mock('../security-shared.ts', async (original) => ({
+  ...(await original<typeof import('../security-shared.ts')>()),
   verifyCurrentPassword: verify,
   updateStoredPrimaryEmail: store,
   writeActivityLog: vi.fn(),
@@ -74,6 +76,7 @@ async function start() {
 beforeEach(() => {
   kvStore.clear();
   vi.resetAllMocks();
+  vi.stubGlobal('Deno', { env: { get: () => 'test' } });
   verify.mockResolvedValue(true);
   update.mockResolvedValue({ error: null });
   limit.mockResolvedValue({ allowed: true });

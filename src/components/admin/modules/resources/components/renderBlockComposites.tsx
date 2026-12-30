@@ -82,39 +82,8 @@ function cellText(value: unknown): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 }
 
-/** A numbered clause, its title and its text, with `{{key}}` and `{key}` filled in. */
-export function renderSmartClause(
-  data: SmartClauseData,
-  formData: Record<string, unknown>,
-  resolveNestedKey: ResolveFunction,
-) {
-  // Content is now HTML from RichTextEditor. Variables are stored as:
-  // - <span class="variable-tag">{{key}}</span> (from RichTextEditor variable button)
-  // - {key} or {{key}} (from legacy plain-text input)
-  // Resolve both patterns against formData.
-  let resolvedContent = data.content || '';
-
-  // Pattern 1: resolve {{key}} (double-brace) — used by RichTextEditor and variable-tag spans
-  resolvedContent = resolvedContent.replace(/\{\{([^}]+)\}\}/g, (_match: string, key: string) => {
-    const resolved = resolveNestedKey(formData, key.trim());
-    if (resolved || resolved === 0) return String(resolved);
-    const variable = data.variables?.find((v) => v.key === key.trim());
-    if (variable?.defaultValue) return variable.defaultValue;
-    return _match; // Keep unresolved template
-  });
-
-  // Pattern 2: resolve {key} (single-brace, legacy) — but skip HTML tags like <span>
-  resolvedContent = resolvedContent.replace(
-    /\{([a-zA-Z0-9_.]+)\}/g,
-    (_match: string, key: string) => {
-      const variable = data.variables?.find((v) => v.key === key);
-      const resolved = resolveNestedKey(formData, key);
-      if (resolved || resolved === 0) return String(resolved);
-      if (variable?.defaultValue) return variable.defaultValue;
-      return _match;
-    },
-  );
-
+/** A numbered clause: its title and its text. */
+export function renderSmartClause(data: SmartClauseData) {
   return (
     <div className="nwf-clause">
       <span className="nwf-clause-num">{data.clauseNumber || ''}</span>
@@ -122,7 +91,7 @@ export function renderSmartClause(
         {data.title && <div className="nwf-clause-title">{data.title}</div>}
         <div
           className="nwf-text"
-          dangerouslySetInnerHTML={{ __html: cleanHtml(resolvedContent) }}
+          dangerouslySetInnerHTML={{ __html: cleanHtml(data.content || '') }}
         />
       </div>
     </div>

@@ -266,7 +266,7 @@ app.post('/upload', requireAdmin, async (c) => {
     return c.json({ error: 'Invalid mode' }, 400);
   } catch (e) {
     log.error('Upload error:', e);
-    return c.json({ error: 'Internal server error during upload', details: getErrMsg(e) }, 500);
+    return c.json({ error: 'The file was not taken in. Please try again in a moment.' }, 500);
   }
 });
 

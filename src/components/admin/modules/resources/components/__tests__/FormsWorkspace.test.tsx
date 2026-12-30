@@ -343,7 +343,12 @@ describe('FormsWorkspace: a form’s page', () => {
     expect(vi.mocked(printPdfPreview).mock.calls[0][0].isLetter).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Download Word' }));
     await waitFor(() =>
-      expect(exportLetterAsDocx).toHaveBeenCalledWith([], { subject: 'Welcome' }, 'Welcome letter'),
+      expect(exportLetterAsDocx).toHaveBeenCalledWith(
+        [],
+        { subject: 'Welcome' },
+        'Welcome letter',
+        expect.any(Object),
+      ),
     );
   });
 

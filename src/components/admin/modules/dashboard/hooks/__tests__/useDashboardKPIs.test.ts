@@ -89,6 +89,33 @@ describe('useDashboardKPIs', () => {
     expect(result.current.kpis[3]).toMatchObject({ value: '—', subtitle: "Couldn't load" });
   });
 
+  it('says so when the clients or the tasks could not be read, and keeps the others', () => {
+    const { result } = renderHook(() =>
+      useDashboardKPIs({
+        stats: makeStats({ total_clients: null, pending_tasks: null }),
+        metrics: makeMetrics(),
+      }),
+    );
+    const [clients, applications, tasks, policies] = result.current.kpis;
+    expect(clients).toMatchObject({ value: '—', subtitle: "Couldn't load" });
+    expect(tasks).toMatchObject({ value: '—', subtitle: "Couldn't load" });
+    // No "— open": there is no number for the word to belong to.
+    expect(tasks.valueSuffix).toBeUndefined();
+    expect(applications.value).toBe(8);
+    expect(policies.value).toBe(50);
+  });
+
+  it('still shows a real 0', () => {
+    const { result } = renderHook(() =>
+      useDashboardKPIs({
+        stats: makeStats({ total_clients: 0, pending_tasks: 0 }),
+        metrics: makeMetrics(),
+      }),
+    );
+    expect(result.current.kpis[0].value).toBe(0);
+    expect(result.current.kpis[2]).toMatchObject({ value: 0, valueSuffix: 'open' });
+  });
+
   // ── loading flag ───────────────────────────────────────────────────────────
 
   describe('top-level loading flag', () => {

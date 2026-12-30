@@ -292,17 +292,5 @@ export async function getLastClientCleanupRun(): Promise<{
   suspendedStatusBackfilled: number;
   durationMs: number;
 } | null> {
-  try {
-    const data = await kv.get('system:client_cleanup:last_run');
-    return data as {
-      timestamp: string;
-      totalProfilesScanned: number;
-      orphanedProfilesClosed: number;
-      deletedStatusBackfilled: number;
-      suspendedStatusBackfilled: number;
-      durationMs: number;
-    } | null;
-  } catch {
-    return null;
-  }
+  return (await kv.get('system:client_cleanup:last_run')) ?? null;
 }

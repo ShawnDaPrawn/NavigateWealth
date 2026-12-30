@@ -162,6 +162,7 @@ async function visible(conn: StoredConnection, id: string) {
   return { entry, item };
 }
 
+const NO_CODE = 'This login has no one-time code saved.';
 const PASSWORD_WORDS = { go: 'allowed', ask: 'needs_approval', deny: 'not_allowed' } as const;
 
 async function servicesById() {
@@ -192,6 +193,8 @@ async function secretFlow(
     });
     throw new ToolError('You may not receive the ' + what + ' for this login.');
   }
+  // Before a person is asked: they would approve something that does not exist.
+  if (kind === 'otp' && !item.hasOtp) throw new ToolError(NO_CODE);
   if (
     mode === 'ask' &&
     !(
@@ -224,7 +227,7 @@ async function secretFlow(
   }
   const secret = await revealSecret(entry);
   if (kind === 'otp') {
-    if (!secret.otpSecret) throw new ToolError('This login has no one-time code saved.');
+    if (!secret.otpSecret) throw new ToolError(NO_CODE);
     await recordEvent({
       ...actor,
       action: 'Received one-time code',

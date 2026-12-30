@@ -25,7 +25,7 @@ const PERSONNEL_PREFIX = 'personnel:profile:';
 
 function assertCanAssignRole(currentUserRole: UserRole, targetRole: UserRole): void {
   if (targetRole === 'super_admin' && currentUserRole !== 'super_admin') {
-    throw new Error('Cannot assign super_admin role');
+    throw refusal('Cannot assign super_admin role', 403);
   }
 }
 
@@ -70,7 +70,7 @@ export const PersonnelService = {
   async inviteUser(currentUserRole: UserRole, payload: CreatePersonnelPayload, siteUrl?: string) {
     // 1. Security Check
     if (!['super_admin', 'admin'].includes(currentUserRole)) {
-      throw new Error('Unauthorized: Only admins can invite users.');
+      throw refusal('Unauthorized: Only admins can invite users.', 403);
     }
     assertCanAssignRole(currentUserRole, payload.role);
 
@@ -144,7 +144,7 @@ export const PersonnelService = {
    */
   async resendInvite(currentUserRole: UserRole, personnelId: string, siteUrl?: string) {
     if (!['super_admin', 'admin'].includes(currentUserRole)) {
-      throw new Error('Unauthorized: Only admins can resend invitations.');
+      throw refusal('Unauthorized: Only admins can resend invitations.', 403);
     }
 
     const profile = await openInvitation(
@@ -236,7 +236,7 @@ export const PersonnelService = {
    */
   async cancelInvite(currentUserRole: UserRole, personnelId: string) {
     if (!['super_admin', 'admin'].includes(currentUserRole)) {
-      throw new Error('Unauthorized: Only admins can cancel invitations.');
+      throw refusal('Unauthorized: Only admins can cancel invitations.', 403);
     }
 
     const profile = await openInvitation(
@@ -361,7 +361,7 @@ export const PersonnelService = {
   async getProfile(viewerId: string, viewerRole: UserRole, targetId: string) {
     // RLS Logic
     if (viewerId !== targetId && !['super_admin', 'admin', 'compliance'].includes(viewerRole)) {
-      throw new Error('Unauthorized to view this profile');
+      throw refusal('Unauthorized to view this profile', 403);
     }
     return await PersonnelRepository.getProfile(targetId);
   },
@@ -373,15 +373,15 @@ export const PersonnelService = {
     if (!['super_admin', 'admin', 'compliance'].includes(viewerRole)) {
       // Allow self-update? Maybe for phone number, but not Role/Commission
       // But for now, strict control
-      throw new Error('Unauthorized to update profile');
+      throw refusal('Unauthorized to update profile', 403);
     }
 
     const existing = await PersonnelRepository.getProfile(targetId);
-    if (!existing) throw new Error('Profile not found');
+    if (!existing) throw refusal('Profile not found', 404);
 
     // Prevent Role Escalation by non-super-admin
     if (updates.role && updates.role === 'super_admin' && viewerRole !== 'super_admin') {
-      throw new Error('Cannot assign super_admin role');
+      throw refusal('Cannot assign super_admin role', 403);
     }
 
     // app_metadata.role is what every guard trusts, so a role change must
@@ -391,10 +391,10 @@ export const PersonnelService = {
     // itself), and only the super admin may change a super admin's role.
     if (updates.role && updates.role !== existing.role) {
       if (!['super_admin', 'admin'].includes(viewerRole)) {
-        throw new Error('Unauthorized: Only admins can change a role.');
+        throw refusal('Unauthorized: Only admins can change a role.', 403);
       }
       if (existing.role === 'super_admin' && viewerRole !== 'super_admin') {
-        throw new Error('Cannot change a super_admin role');
+        throw refusal('Cannot change a super_admin role', 403);
       }
       const { error: roleError } = await getSupabase().auth.admin.updateUserById(targetId, {
         app_metadata: { role: updates.role },
@@ -430,11 +430,11 @@ export const PersonnelService = {
    */
   async addDocument(viewerRole: UserRole, targetId: string, doc: PersonnelDocument) {
     if (!['super_admin', 'admin', 'compliance'].includes(viewerRole)) {
-      throw new Error('Unauthorized to add documents');
+      throw refusal('Unauthorized to add documents', 403);
     }
 
     const profile = await PersonnelRepository.getProfile(targetId);
-    if (!profile) throw new Error('Profile not found');
+    if (!profile) throw refusal('Profile not found', 404);
 
     const documents = profile.documents || [];
     documents.push(doc);
@@ -464,7 +464,7 @@ export const PersonnelService = {
   ) {
     // 1. Security Check
     if (!['super_admin', 'admin'].includes(currentUserRole)) {
-      throw new Error('Unauthorized: Only admins can create personnel accounts.');
+      throw refusal('Unauthorized: Only admins can create personnel accounts.', 403);
     }
     assertCanAssignRole(currentUserRole, payload.role);
 
@@ -503,7 +503,7 @@ export const PersonnelService = {
         authError.message?.includes('already been registered') ||
         (authError as Error & { code?: string })?.code === 'email_exists'
       ) {
-        throw new Error(`A user with email ${payload.email} already exists`);
+        throw refusal(`A user with email ${payload.email} already exists`, 409);
       }
       throw authError;
     }

@@ -49,7 +49,8 @@ interface CareersOpeningsProps {
   categories: readonly CareersCategory[];
   active: string;
   onSelect: (id: string) => void;
-  listings: readonly JobListing[];
+  /** Null: they could not be read, which is not "no openings". */
+  listings: readonly JobListing[] | null;
   loading: boolean;
   /** The short list under the "no openings" panel. */
   perks: readonly string[];
@@ -130,7 +131,7 @@ export function CareersOpenings({
   };
 
   const category = categories.find((c) => c.id === active) ?? categories[0];
-  const roles = listings.filter((l) => l.category === category.id);
+  const roles = (listings ?? []).filter((l) => l.category === category.id);
   const CategoryIcon = category.icon;
 
   const share = async (listing: JobListing) => {
@@ -310,10 +311,16 @@ export function CareersOpenings({
               <div className="nwcr-empty-icon" aria-hidden="true">
                 <CategoryIcon size={34} strokeWidth={1.75} />
               </div>
-              <h3 className="nw-h nwcr-empty-title">No Current {category.title} Openings</h3>
+              <h3 className="nw-h nwcr-empty-title">
+                {listings
+                  ? `No Current ${category.title} Openings`
+                  : "Our Openings Couldn't Be Loaded"}
+              </h3>
               <p className="nwcr-empty-p">
-                {category.description} We don&apos;t have open positions here right now, but
-                we&apos;d love to hear from you.
+                {category.description}{' '}
+                {listings
+                  ? "We don't have open positions here right now, but we'd love to hear from you."
+                  : "We couldn't load our open positions just now. Please try again in a moment, or send us your CV."}
               </p>
               <button type="button" className="nw-btn nwcr-btn-lg nwcr-empty-btn" onClick={onApply}>
                 Send Us Your CV

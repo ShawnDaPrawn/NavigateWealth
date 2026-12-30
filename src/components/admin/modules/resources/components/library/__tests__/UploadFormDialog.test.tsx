@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { uploadedToForm, fileToBase64 } from '../../../hooks/useUploadedForms';
+import { uploadedToForm } from '../../../hooks/useUploadedForms';
 import { MAX_UPLOAD_BYTES, nameFromFile } from '../formLibrary';
 import { UploadFormDialog } from '../UploadFormDialog';
 
@@ -115,8 +115,7 @@ describe('an uploaded form as a row of the forms page', () => {
     expect(uploadedToForm({ ...template, archived: true }).status).toBe('archived');
   });
 
-  it('names a form from its file, and sends the file as base64', async () => {
+  it('is named from its file', () => {
     expect(nameFromFile('discovery__life-application.PDF')).toBe('discovery life application');
-    expect(await fileToBase64(new Blob(['%PDF-1.7']))).toBe(btoa('%PDF-1.7'));
   });
 });

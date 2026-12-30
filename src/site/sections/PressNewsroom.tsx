@@ -75,20 +75,22 @@ const PRESS_CATEGORY_LABEL_MAP: Record<string, string> = {
 
 const PRESS_CATEGORY_TABS = ['All', 'Company News', 'Product Launch', 'Industry Insights'];
 
-/** Any failure resolves to no articles, as on the live page. */
-function usePressArticles(): { articles: PressArticle[]; loading: boolean } {
+function usePressArticles(): { articles: PressArticle[]; loading: boolean; failed: boolean } {
   const [articles, setArticles] = useState<PressArticle[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     fetch(PRESS_ARTICLES_URL)
       .then((res) => res.json())
       .then((json) => {
-        if (!cancelled && json?.success && Array.isArray(json.data)) setArticles(json.data);
+        if (cancelled) return;
+        if (json?.success && Array.isArray(json.data)) setArticles(json.data);
+        else setFailed(true);
       })
       .catch(() => {
-        /* no articles */
+        if (!cancelled) setFailed(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -98,7 +100,7 @@ function usePressArticles(): { articles: PressArticle[]; loading: boolean } {
     };
   }, []);
 
-  return { articles, loading };
+  return { articles, loading, failed };
 }
 
 function filterArticles(articles: PressArticle[], category: string, query: string) {
@@ -131,7 +133,7 @@ export function PressNewsroom({ index, title, lead, contactLink }: PressNewsroom
   const tabId = (i: number) => `${base}-tab-${i}`;
   const panelId = `${base}-panel`;
   const searchId = `${base}-search`;
-  const { articles, loading } = usePressArticles();
+  const { articles, loading, failed } = usePressArticles();
   const [category, setCategory] = useState('All');
   const [query, setQuery] = useState('');
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -236,12 +238,18 @@ export function PressNewsroom({ index, title, lead, contactLink }: PressNewsroom
                 <PressIcon name="newspaper" size={34} strokeWidth={1.7} />
               </div>
               <h3 className="nwpr2-empty-title">
-                {filtering ? 'No Matching Results' : 'No News Available'}
+                {failed
+                  ? "Our News Couldn't Be Loaded"
+                  : filtering
+                    ? 'No Matching Results'
+                    : 'No News Available'}
               </h3>
               <p className="nwpr2-empty-text">
-                {filtering
-                  ? 'Try adjusting your search or category filter to find press releases.'
-                  : "We don't have any press releases or news announcements to share at the moment. Please check back soon for updates on our latest developments and company news."}
+                {failed
+                  ? "We couldn't load our news just now. Please try again in a moment."
+                  : filtering
+                    ? 'Try adjusting your search or category filter to find press releases.'
+                    : "We don't have any press releases or news announcements to share at the moment. Please check back soon for updates on our latest developments and company news."}
               </p>
               <p className="nwpr2-empty-help">
                 For immediate assistance or inquiries, please contact us directly.

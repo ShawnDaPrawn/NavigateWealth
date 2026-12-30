@@ -11,10 +11,10 @@ export const SITE_ORIGIN = 'https://www.navigatewealth.co' as const;
  * served from the `www` host with `scope: "/"`, so Android mints a WebAPK whose
  * intent filter covers every `www` path and none of the apex.
  *
- * Use this ONLY for article links that must open on the public website rather
- * than inside the portal-only PWA, and only after the address has shown the
- * article (the server's `article-link-origin.ts`): it depends on the domain's DNS,
- * and in December 2026 it answered nobody. Everything else uses {@link SITE_ORIGIN}.
+ * Use this ONLY for a link that must open in the browser and not in the installed
+ * app, and only after the address has answered (the server's `article-link-origin.ts`,
+ * the app's `pwa/browserAddress.ts`): it depends on the domain's DNS, and in December
+ * 2026 it answered nobody. Everything else uses {@link SITE_ORIGIN}.
  *
  * IMPORTANT - the apex must *serve* these pages, never redirect them to `www`.
  * Android applies installed-app link capture to server redirects as well as to
