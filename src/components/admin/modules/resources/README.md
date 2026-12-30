@@ -141,7 +141,6 @@ as a page of its own (`?calculator=<id>`).
   Schemes Act regulations, not a tax-year figure, and live with their
   calculator (`utilities/lateJoinerPenalty.ts`).
 - Definitions are filed by planning area: `src/shared/calculators/<area>/`.
-- `docs/ROADMAP.md` §9c has what is built and what follows.
 
 ## Printed forms
 
@@ -181,6 +180,27 @@ in the same cell.
   details meet its condition; `blank` prints it whatever the condition, the
   form to fill in by hand. A form's page (`library/FormPages.tsx`) uses
   `blank` until an answer is typed there.
+
+### Details a text names
+
+"Insert Variable" puts a detail into a text as `{{profile_first_name}}`. The builder's
+page shows that name. Everything a reader sees has it filled in first, in one place,
+`withDetails` in `src/shared/forms/blockDetails.ts`: the printed form (`renderBlock`),
+a letter and its Word file (`templates/letterDocxBlocks.ts`), and both pages where a form
+is filled in online. A detail that is not known prints as a line to write on.
+
+- The picker (`builder/components/KeySelector.tsx`) offers what a client's record can
+  fill, `ON_THE_RECORD` in `components/library/clientRecord.ts`. A detail added there is
+  offered; one that the record cannot give is not. `OTHER_NAMES` reads the names that
+  stood in the list before.
+- A letter that names no recipient goes to the client it is made for
+  (`templates/letterFor.ts`).
+- A client opens a sent form through a public link, so nothing of the client's record is
+  put into that page. A detail there is what the reader typed into the same form.
+- `src/shared/forms/onlineBlocks.ts` lists the blocks that the online pages draw. The
+  window that makes the link names what only prints.
+
+### Pages and margins
 
 Margins and break rules live in `templates/formDocument.ts`. Pages break at the
 form's "page break" blocks and, automatically, wherever the next block would

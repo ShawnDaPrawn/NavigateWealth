@@ -122,6 +122,7 @@ vi.mock('../auth-mw.ts', async () => {
 import { kvStore } from './helpers/contract-harness.ts';
 import { EsignKeys } from '../esign-keys.ts';
 import { sendEmail } from '../email-service.ts';
+import { downloadDocument } from '../esign-storage.ts';
 import * as kv from '../kv_store.tsx';
 
 const app = (await import('../esign-documents-routes.ts')).default;
@@ -161,6 +162,8 @@ const json = async (res: Response) => (await res.json()) as Record<string, never
 
 const ENV_ID = 'env-1';
 const DOC_ID = 'doc-1';
+/** The page changes of the envelope's document. */
+const CHANGES = EsignKeys.envelopeDocumentManifest(ENV_ID, DOC_ID);
 
 /** An envelope with one document, in the given status. */
 function seedEnvelope(status = 'draft', firmId = 'firm-owner') {
@@ -259,9 +262,20 @@ describe('GET /envelopes/:id/manifest', () => {
 
   it('returns the saved manifest', async () => {
     seedEnvelope();
-    kvStore.set(EsignKeys.envelopeManifest(ENV_ID), VALID_MANIFEST);
+    kvStore.set(CHANGES, VALID_MANIFEST);
     const res = await req(`/envelopes/${ENV_ID}/manifest`);
     expect(await json(res)).toEqual({ manifest: VALID_MANIFEST });
+  });
+
+  it('has nothing to do with a document that was replaced', async () => {
+    seedEnvelope();
+    seedSecondDocument();
+    kvStore.set(CHANGES, VALID_MANIFEST);
+    await req(`/envelopes/${ENV_ID}/documents/${DOC_ID}`, { method: 'DELETE' });
+
+    const res = await req(`/envelopes/${ENV_ID}/manifest`);
+    expect(await json(res)).toEqual({ manifest: null });
+    expect(kvStore.has(CHANGES)).toBe(false);
   });
 
   it('404s for an envelope that does not exist', async () => {
@@ -283,7 +297,7 @@ describe('PUT /envelopes/:id/manifest', () => {
 
     expect(res.status).toBe(200);
     expect(await json(res)).toEqual({ success: true, manifest: VALID_MANIFEST });
-    expect(kvStore.get(EsignKeys.envelopeManifest(ENV_ID))).toEqual(VALID_MANIFEST);
+    expect(kvStore.get(CHANGES)).toEqual(VALID_MANIFEST);
 
     const events = await getAuditTrail(ENV_ID);
     expect(events.map((e) => e.action)).toContain('page_manifest_updated');
@@ -296,7 +310,7 @@ describe('PUT /envelopes/:id/manifest', () => {
       body: { manifest: VALID_MANIFEST },
     });
     expect(res.status).toBe(409);
-    expect(kvStore.has(EsignKeys.envelopeManifest(ENV_ID))).toBe(false);
+    expect(kvStore.has(CHANGES)).toBe(false);
   });
 
   it('404s for an unknown envelope', async () => {
@@ -307,18 +321,35 @@ describe('PUT /envelopes/:id/manifest', () => {
     expect(res.status).toBe(404);
   });
 
-  it('409s when the source document has no pages to reorder', async () => {
+  it('counts the pages in the file as it was uploaded, not on the record', async () => {
+    // Until December 2026 a PDF that stores its objects compressed was recorded with one page.
     seedEnvelope();
     kvStore.set(EsignKeys.PREFIX_DOCUMENT + DOC_ID, {
       id: DOC_ID,
-      storage_path: 'esign/mandate.pdf',
-      page_count: 0,
+      storage_path: 'signing/prepared.pdf',
+      original_storage_path: 'esign/mandate.pdf',
+      page_count: 1,
     });
     const res = await req(`/envelopes/${ENV_ID}/manifest`, {
       method: 'PUT',
       body: { manifest: VALID_MANIFEST },
     });
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(200);
+    expect(downloadDocument).toHaveBeenLastCalledWith('esign/mandate.pdf');
+  });
+
+  it('saves nothing when the document cannot be read, and says so', async () => {
+    seedEnvelope();
+    const save = () =>
+      req(`/envelopes/${ENV_ID}/manifest`, { method: 'PUT', body: { manifest: VALID_MANIFEST } });
+    vi.mocked(downloadDocument).mockResolvedValueOnce(null);
+    const unread = await save();
+    expect(unread.status).toBe(500);
+    expect(await json(unread)).toEqual({ error: 'The document could not be read. Try again.' });
+
+    kvStore.delete(EsignKeys.PREFIX_DOCUMENT + DOC_ID);
+    expect((await save()).status).toBe(409);
+    expect(kvStore.has(CHANGES)).toBe(false);
   });
 
   it('rejects a manifest referencing a page the source does not have', async () => {
@@ -329,7 +360,7 @@ describe('PUT /envelopes/:id/manifest', () => {
       body: { manifest: { version: 1, pages: [{ sourcePage: 7, rotation: 0 }] } },
     });
     expect(res.status).toBe(400);
-    expect(kvStore.has(EsignKeys.envelopeManifest(ENV_ID))).toBe(false);
+    expect(kvStore.has(CHANGES)).toBe(false);
   });
 
   it('rejects a malformed manifest', async () => {
@@ -353,11 +384,11 @@ describe('PUT /envelopes/:id/manifest', () => {
 describe('DELETE /envelopes/:id/manifest', () => {
   it('clears the manifest and writes an audit event', async () => {
     seedEnvelope();
-    kvStore.set(EsignKeys.envelopeManifest(ENV_ID), VALID_MANIFEST);
+    kvStore.set(CHANGES, VALID_MANIFEST);
 
     const res = await req(`/envelopes/${ENV_ID}/manifest`, { method: 'DELETE' });
     expect(res.status).toBe(200);
-    expect(kvStore.has(EsignKeys.envelopeManifest(ENV_ID))).toBe(false);
+    expect(kvStore.has(CHANGES)).toBe(false);
 
     const events = await getAuditTrail(ENV_ID);
     expect(events.map((e) => e.action)).toContain('page_manifest_cleared');
@@ -369,10 +400,10 @@ describe('DELETE /envelopes/:id/manifest', () => {
     // PUT beside it, and left alone here because clearing a manifest on a sent
     // envelope has no effect on the already-materialised document.
     seedEnvelope('sent');
-    kvStore.set(EsignKeys.envelopeManifest(ENV_ID), VALID_MANIFEST);
+    kvStore.set(CHANGES, VALID_MANIFEST);
     const res = await req(`/envelopes/${ENV_ID}/manifest`, { method: 'DELETE' });
     expect(res.status).toBe(200);
-    expect(kvStore.has(EsignKeys.envelopeManifest(ENV_ID))).toBe(false);
+    expect(kvStore.has(CHANGES)).toBe(false);
   });
 
   it('404s when the envelope does not exist', async () => {
@@ -396,7 +427,7 @@ describe('rate limiting on the manifest write', () => {
     });
 
     expect(res.status).toBe(429);
-    expect(kvStore.has(EsignKeys.envelopeManifest(ENV_ID))).toBe(false);
+    expect(kvStore.has(CHANGES)).toBe(false);
   });
 
   it('lets the write through when the backend allows it', async () => {
@@ -443,9 +474,11 @@ describe('DELETE /envelopes/:id/documents/:documentId', () => {
     const res = await req(`/envelopes/${ENV_ID}/documents/doc-2`, { method: 'DELETE' });
     expect(res.status).toBe(200);
     const { documents } = (await json(res)) as unknown as {
-      documents: Array<{ document_id: string }>;
+      documents: Array<{ document_id: string; url: string }>;
     };
     expect(documents.map((d) => d.document_id)).toEqual([DOC_ID]);
+    // Without the link the studio went on showing the document that was removed.
+    expect(documents[0].url).toBe('https://signed.test/esign/mandate.pdf');
 
     const events = await getAuditTrail(ENV_ID);
     expect(events.map((e) => e.action)).toContain('document_removed');
@@ -488,9 +521,10 @@ describe('PUT /envelopes/:id/documents/order', () => {
 
     expect(res.status).toBe(200);
     const { documents } = (await json(res)) as unknown as {
-      documents: Array<{ document_id: string }>;
+      documents: Array<{ document_id: string; url: string }>;
     };
     expect(documents.map((d) => d.document_id)).toEqual(['doc-2', DOC_ID]);
+    expect(documents[0].url).toBe('https://signed.test/esign/annexure.pdf');
 
     const events = await getAuditTrail(ENV_ID);
     const reordered = events.find((e) => e.action === 'documents_reordered');
@@ -601,7 +635,7 @@ describe('firm scope', () => {
     async (method, path, body) => {
       seedEnvelope();
       seedSecondDocument();
-      kvStore.set(EsignKeys.envelopeManifest(ENV_ID), VALID_MANIFEST);
+      kvStore.set(CHANGES, VALID_MANIFEST);
 
       const res = await req(path, { as: 'other', method, body });
       expect(res.status).toBe(403);
@@ -610,7 +644,7 @@ describe('firm scope', () => {
 
   it('leaves the manifest untouched when a foreign caller tries to overwrite it', async () => {
     seedEnvelope();
-    kvStore.set(EsignKeys.envelopeManifest(ENV_ID), VALID_MANIFEST);
+    kvStore.set(CHANGES, VALID_MANIFEST);
 
     await req(`/envelopes/${ENV_ID}/manifest`, {
       as: 'other',
@@ -618,15 +652,15 @@ describe('firm scope', () => {
       body: { manifest: { version: 1, pages: [{ sourcePage: 2, rotation: 180 }] } },
     });
 
-    expect(kvStore.get(EsignKeys.envelopeManifest(ENV_ID))).toEqual(VALID_MANIFEST);
+    expect(kvStore.get(CHANGES)).toEqual(VALID_MANIFEST);
   });
 
   it('leaves the manifest in place when a foreign caller tries to clear it', async () => {
     seedEnvelope();
-    kvStore.set(EsignKeys.envelopeManifest(ENV_ID), VALID_MANIFEST);
+    kvStore.set(CHANGES, VALID_MANIFEST);
 
     await req(`/envelopes/${ENV_ID}/manifest`, { as: 'other', method: 'DELETE' });
-    expect(kvStore.get(EsignKeys.envelopeManifest(ENV_ID))).toEqual(VALID_MANIFEST);
+    expect(kvStore.get(CHANGES)).toEqual(VALID_MANIFEST);
   });
 
   it('leaves the documents in place when a foreign caller tries to delete one', async () => {
@@ -645,7 +679,7 @@ describe('firm scope', () => {
       kvStore.clear();
       seedEnvelope();
       seedSecondDocument();
-      kvStore.set(EsignKeys.envelopeManifest(ENV_ID), VALID_MANIFEST);
+      kvStore.set(CHANGES, VALID_MANIFEST);
 
       const res = await req(path, { as: 'owner', method, body });
       expect([method, path, res.status]).toEqual([method, path, 200]);

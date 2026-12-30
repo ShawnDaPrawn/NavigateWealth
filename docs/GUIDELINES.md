@@ -44,7 +44,7 @@ v6 came to show `5 _ 60 _ 1000`.
 ## 1. Purpose and scope
 
 These guidelines cover the whole repository: the admin panel, the client
-portal, the public website, the Edge Function server and the database. Section
+portal, the public website, the Edge Functions and the database. Section
 8 is specific to the admin's design.
 
 They exist to:
@@ -129,7 +129,7 @@ Presentation (UI) → Hooks → API → Types
 ### 3.2 Three-tier server architecture
 
 ```text
-Frontend (React) → Server (Hono Edge Function) → Data (Supabase Auth + Postgres)
+Frontend (React) → Server (Hono Edge Functions) → Data (Supabase Auth + Postgres)
 ```
 
 - The frontend never writes data to Supabase directly. Every write goes through
@@ -142,11 +142,16 @@ Frontend (React) → Server (Hono Edge Function) → Data (Supabase Auth + Postg
 **Central API client.** **Ratcheted** — `raw-fetch-baseline` and
 `anon-key-bearer-baseline`.
 
-All frontend calls to the Edge Function go through the central API client at
-`src/utils/api/client.ts` (the exported `api` instance). It owns token
+All frontend calls to the main Edge Function go through the central API client
+at `src/utils/api/client.ts` (the exported `api` instance). It owns token
 handling, endpoint resolution (`src/utils/api/config.ts`,
 `resolveEndpoint.ts`), the error contract (`APIError`, §10) and dead-session
-handling.
+handling. It also sends `/operating-manual/` to that function.
+
+The other small functions each have one thin client, which borrows the session
+token from `api`: `fundsApi.ts`, `willsApi.ts`, `pushApi.ts` and
+`reportsApi.ts` under `src/utils/`. `src/services/calculatorReport.ts` needs no
+session.
 
 - Raw `fetch()`, `axios` or `XMLHttpRequest` to a Supabase Functions URL from
   frontend code is forbidden. So are hand-built endpoint URLs and a hardcoded
@@ -208,7 +213,7 @@ the same rules; see that folder's README.
 
 **Reviewed.** Body validation is **Ratcheted** — `route-validation-baseline`.
 
-Server code lives in `src/supabase/functions/server/`:
+The main function's code lives in `src/supabase/functions/server/`:
 
 ```text
 server/
@@ -225,6 +230,12 @@ server/
   Derive a schema from what the handler actually reads, not from what the
   payload is imagined to be.
 - Services may call other services. They never import route handlers.
+
+The seven small functions live beside it, in `src/supabase/functions/<name>/`.
+Each builds its app with `createFunctionShell`
+(`server/function-shell.ts`: CORS, body limit, request id, error handler and
+health probe) and imports from `server/` only what it needs. A new server
+feature goes in a small function: see **Standing constraints** in `STATUS.md`.
 
 ```ts
 // {domain}-routes.ts: thin dispatcher
@@ -272,8 +283,9 @@ async function performAction(input: ActionInput): Promise<ActionResult> {
   optional `{domain}-types.ts`.
 - Routes are registered in the existing `mount-*.ts` files. Do not create a
   parallel entry tree.
-- The deploy entrypoint is `supabase/functions/make-server-91ed8379/index.ts`,
-  which imports `src/supabase/functions/server/index.tsx`.
+- Each function's deploy entrypoint is `supabase/functions/<name>/index.ts`. The
+  main one, `make-server-91ed8379`, imports
+  `src/supabase/functions/server/index.tsx`.
 
 **Storage boundaries**
 
@@ -288,6 +300,13 @@ async function performAction(input: ActionInput): Promise<ActionResult> {
   is gone. Storage treats a path that is already missing as success, so a
   missing file never blocks a delete. Storage reports a refusal in `error`
   rather than by throwing, so check it.
+- Storage refuses a path with an accent, a long dash or a bracket in it
+  (`InvalidKey`). Build the path from safe letters and keep the name as it was given
+  in the record. A link saves under that name with `&download=<name>`.
+- A text file that somebody chose is read with `fileText`
+  (`src/shared/formatting/fileText.ts`), never as UTF-8 straight away: Excel on
+  Windows saves in another alphabet (§20.3). A file field stays silent when the same
+  name is chosen again, so empty it where a corrected file is likely.
 - Browser `localStorage` and `sessionStorage`: non-sensitive UX state only.
   Never secrets, tokens or durable personal information.
 
@@ -295,14 +314,15 @@ async function performAction(input: ActionInput): Promise<ActionResult> {
 
 - `src/`: application source. The alias `@/` maps to `src/`.
 - `src/shared/`: types, Zod schemas and pure utilities used by both the SPA and
-  the Edge Function.
+  the Edge Functions.
 - `src/site/`: the public website in the Navigator design.
 - `public/`: static assets served as they are.
 - `scripts/`: build and maintenance automation. Never imported by runtime code.
 - `supabase/migrations/`: the database's history (§21.4).
 - `design-system/`: the Untitled UI kit, **not used by the site yet** (§8.1).
-- `middleware.ts`: the Vercel edge middleware. It must not import from the SPA
-  source tree; that breaks the Vercel build.
+- `middleware.ts`: the Vercel edge middleware. It imports only
+  `src/middleware/`, which copies what it needs from the app. An import from the
+  rest of the SPA breaks the Vercel build.
 
 ## 5. File responsibility by layer
 
@@ -605,7 +625,15 @@ Tier 2:
   `formatCurrencyInput` and `cleanCurrencyInput` in a component, is a lint
   error.
 
-- Dates display as `dd MMM yyyy` (for example 05 Dec 2026) in every module.
+- Dates display as `dd MMM yyyy` (for example 05 Dec 2026) in every module. Use
+  `formatDay` and `formatDayTime` from `src/shared/formatting/format.ts`.
+- **A date or a number never follows the reader's browser.** `toLocaleString()`,
+  `toLocaleDateString()` and `toLocaleTimeString()` without a locale print
+  2 November as 11/2/2026 on a computer set to American English. **Enforced** —
+  `src/shared/formatting/__tests__/format.test.ts`.
+- **Spreadsheet files are written and read in one place.** `toCsv` and `parseCsv`
+  (`src/shared/formatting/csv.ts`) keep accents, accept semicolons, and stop a
+  name that starts with "=" from running as a formula. `saveCsv` offers the file.
 - Tables use the same column sizing, sorting, filtering and pagination
   patterns everywhere.
 
@@ -633,6 +661,14 @@ module-specific stat card.
 - Multi-step forms show progress (`DsSteps`).
 - A submission gives immediate feedback: a toast on success, an inline message
   on failure.
+- **What is wrong with a field is said while it is wrong**: not before anything was
+  typed, and not once it is put right.
+- **A page whose work is stored only at the end asks before it is left.** Use
+  `useUnfinishedWork` (`src/components/shared/unsaved-changes/`) and draw its
+  `leaveDialog` on every way the component can return. Opening a page and looking
+  at it never asks.
+- **A field that changes nothing is not offered.** Show it as text, with the way to
+  the place that does change it.
 
 **Navigation**
 
@@ -643,6 +679,10 @@ module-specific stat card.
 - Cmd+K opens global search.
 - A record has its own address (`useRecordInUrl`), so Back returns to the list
   and a link opens the record.
+- Another module or record is a new entry in the browser's history. A tab replaces
+  the one before. So Back returns to the page that was open.
+- A card or a shortcut that leads to another module is shown only to somebody who
+  can open it: `useCurrentUserPermissions().can(module)`.
 
 **Feedback and states**
 
@@ -650,10 +690,33 @@ module-specific stat card.
 - Empty: say what belongs here and what to do next (`DsState`).
 - Error: say what went wrong and offer a retry (`ErrorState`).
 - Success: a brief toast.
+- **Nothing is claimed before the answer is there.** A figure, "none" or "all read"
+  appears once the server has answered. Until then a placeholder or "—". After a
+  failed read the screen shows the failure, and never an empty form that can be
+  saved over what is stored.
+- **A stored code is shown in words**, and the words stand in one place (§19.4).
 
 **Accessibility (WCAG 2.1 AA minimum)**
 
-- Every interactive element works from the keyboard.
+- **Every interactive element works from the keyboard.** Use a real `<button>` or a
+  link. Where a whole card or row reacts to a press, spread `pressable(onPress)`
+  (`src/utils/pressable.ts`) on it. A row that holds buttons of its own keeps the
+  mouse shortcut, and its name is the button. Never put a control inside another
+  control. What shows only under the pointer uses the class `ds-reveal`, so that
+  the keyboard and a tablet reach it too. **Enforced** — `keyboard-reach.test.ts`.
+- **Every field and every icon-only button has a name.** The shared `Label` names
+  the one field beside it. A group of choices is a `role="group"` with a name. An
+  icon-only button, a progress bar and a meter need an `aria-label`. **Enforced** —
+  `named-fields.test.ts`.
+- **A choice says that it is chosen**, not only by its colour: `aria-pressed` on a
+  button that shows a choice, `aria-current` on a step or a page, `aria-expanded`
+  on what opens something, `aria-sort` on a sorted column.
+- **The keyboard is never left nowhere.** A window gives the focus back to what
+  opened it (the shared `Dialog` and `useConfirm` do this). A box that is switched
+  off while an answer is on its way uses `useKeyboardBack`.
+- **A file field that opens by its label** is `sr-only` inside a `relative` label. The
+  keyboard cannot reach one that is `hidden`. **Enforced** — `keyboard-reach.test.ts`.
+- A page has one `<main id="main-content">`, which "Skip to content" jumps to.
 - Focus is clearly visible.
 - Colour is never the only way information is carried.
 - Form errors are announced to screen readers.
@@ -685,9 +748,8 @@ reads backward compatible during a migration. How Vasco is built is in
 
 - Routing imports come from `react-router`. `react-router-dom` is not a
   dependency of this project.
-- Package imports are bare (`import { toast } from 'sonner'`). A few legacy
-  files still import `sonner@2.0.3`. Do not add another version-suffixed
-  import.
+- Package imports are bare (`import { toast } from 'sonner'`). Never add a
+  version suffix.
 - Config-driven UI resolves icons through `resolveIconComponent()` or
   `resolveIcon()`, which fall back to `FileText`.
 - The Figma Make workarounds from v5 and v6 are retired. The project no longer
@@ -820,7 +882,8 @@ screen needs no app version, and must not get one.
 ### 9.1 Type safety
 
 `strict` is on in `tsconfig.json`. **Enforced** — `npm run typecheck` (SPA) and
-`npm run typecheck:deno` (Edge Function), both at a zero-error baseline.
+`npm run typecheck:deno` (the eight Edge Functions), both at a zero-error
+baseline.
 
 - `any` is forbidden in new code except a documented edge case. Prefer
   `unknown`. **Target** — the lint rule is off while the existing uses are
@@ -835,7 +898,7 @@ common source of production bugs. Parse data crossing a boundary with a shared
 contract (`parseContract` in `src/shared/contracts/`). **Ratcheted** —
 `contract-coverage-baseline`, which must not fall.
 
-`tsconfig.typecheck.json` excludes the Edge Function tree. Only `deno check`
+`tsconfig.typecheck.json` excludes the Edge Functions. Only `deno check`
 type-checks server code.
 
 ### 9.2 Type organisation
@@ -899,7 +962,15 @@ A stale response type loses data silently.
 **Reviewed.**
 
 - Never swallow an error silently.
-- Never show a raw stack trace to a user.
+- **A read that failed is not an empty answer.** Do not answer `[]`, `0`, a default
+  or "not found" for it. Let the error through, or say which part is not known:
+  `null` from the server, "—" with "Couldn't load" on the screen.
+  `server/__tests__/every-route-failed-database.contract.test.ts` asks every route
+  while the database fails, and names the one that hides it.
+- **Before a `catch` is taken away, look at every caller.** What it guarded may
+  serve something beside the main task, and the main task must still go on.
+- Never show a raw stack trace to a user, nor the words of the database or of a
+  provider. Log the reason; answer with a sentence.
 - One error shape crosses the API boundary: `APIError` from
   `src/utils/api/client.ts`.
 - Partial failures degrade gracefully.
@@ -944,6 +1015,19 @@ React Query only.
   safe.
 - Handle error and loading states explicitly.
 - Query keys come from the factory in §19.1.
+- **An answer belongs to the item it was asked for.** On a slow connection the
+  answer for the record opened before can arrive last. React Query keeps the two
+  apart by their keys. A screen that still fetches by hand checks, after every
+  `await`, that the item is the one shown before it uses the answer.
+- **An emptied text is sent as an empty text.** The server keeps every field a
+  change leaves out, so `value.trim() || undefined` makes clearing a text do
+  nothing while the screen says "saved". Send `''`, or `null` where the server
+  knows it.
+- **An editor holds only what was changed.** The rest follows the stored record. A
+  record is read again when the window gets the focus back or another part of it is
+  saved, and that must not replace what somebody is typing.
+- **Changes that rewrite one record go one after the other**: `useChangesInTurn`
+  (`src/components/shared/`).
 
 ## 12. Validation and security
 
@@ -971,6 +1055,12 @@ Client-side checks are UX only.
 with the service-role key, which bypasses RLS. So RLS protects against direct
 access with the public key; it is not a substitute for the server's own checks
 (§12.4, §21.4).
+
+**Stored HTML** (articles, legal documents, messages, form texts) is drawn through
+`src/utils/safeHtml.ts` only. It keeps what says how a text reads, and nothing
+that moves it, covers the page or calls another address. Do not import a
+sanitiser directly, and change such a text before it is written out, not after:
+parsing it again can bring back what was taken out.
 
 **Audit trails** for sensitive actions record who, when and what changed.
 
@@ -1016,6 +1106,9 @@ Suspended → Closed (soft-delete)
 - sets `accountStatus: 'closed'` on the profile entry;
 - keeps the auth account (compliance retention).
 
+Only `account-suspension-repository.ts` changes these states. No screen closes a
+client's account yet, and lifting a suspension leaves a closed account closed.
+
 **Downstream guards.** Any code that enumerates clients to act on them
 (communication, group membership, reporting) must:
 
@@ -1025,7 +1118,13 @@ Suspended → Closed (soft-delete)
   calculations and active counts.
 
 The second check exists because older records can hold inconsistent status
-values.
+values. An account without a `security:` entry is in its normal state: nothing was
+ever set.
+
+**The security log** of a person is written by the code that does the thing
+(`writeActivityLog` in `security-shared.ts`) and names the account that did it
+(`actorId`). Staff see who it was. The person's own copy leaves such details out,
+and no route lets anybody write into it.
 
 ### 12.4 Edge security posture
 
@@ -1038,7 +1137,15 @@ point. Its text was missing from v5 and v6.
   `route-auth-baseline`.
 - **Authentication is not authorisation.** An authenticated route that touches
   a client's data also checks that the caller may see that client.
-  **Ratcheted** — `auth-without-authz-baseline`.
+  **Ratcheted** — `auth-without-authz-baseline`. **Enforced** —
+  `every-route.contract.test.ts` asks every route of the eight functions for
+  somebody else's record, as each kind of caller.
+- **About a client is not the same as theirs to change.** The access rule lets the
+  client themselves through. What the practice writes (needs analyses, will
+  drafts, advice records) uses `assertStaffClientAccess`.
+- **Send a client what the screen shows, no more.** The whole answer is in the
+  browser, whatever the page draws. A draft, an adviser's reason or an internal
+  note is taken out on the server.
 - **One way to verify a caller.** Do not add another auth implementation.
   **Ratcheted** — `auth-implementations-baseline`.
 - **CORS is not a security boundary.** `NW_ALLOWED_ORIGINS` is a strict
@@ -1055,8 +1162,13 @@ point. Its text was missing from v5 and v6.
 **Frontend**
 
 - Admin modules are lazy-loaded with `React.lazy()`.
-- A dependency must not land in an eagerly loaded chunk. **Ratcheted** —
-  `npm run bundle:check`.
+- **A module's entry file only passes things on.** The build is told that an
+  `index.ts` of an admin module does nothing by itself, so a page that takes one
+  helper from it does not download the module. A line there that runs something
+  would be dropped. **Enforced** — `admin-entry-files.test.ts`.
+- A dependency must not land in an eagerly loaded chunk, and a page outside the
+  admin never loads the text editor, the drag-and-drop kit or the spreadsheet
+  reader. **Ratcheted** — `npm run bundle:check`.
 - Debounce search inputs (300–500ms).
 - Virtualise long lists (100+ items). Paginate large datasets.
 - Use `useMemo` for expensive computations and `useCallback` only where it is
@@ -1080,7 +1192,7 @@ point. Its text was missing from v5 and v6.
 ```ts
 // External packages: npm: or jsr: specifiers
 import { Hono } from 'npm:hono';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from 'jsr:@supabase/supabase-js@2.50.0';
 
 // Node built-ins: node: specifier
 import process from 'node:process';
@@ -1159,6 +1271,15 @@ behavioural value, and over-mocking.
 could not complete an envelope while every layer's tests passed
 ([`INCIDENTS.md`](INCIDENTS.md)). A workflow that crosses layers needs one test
 that runs it end to end.
+
+**Test data has the shape the app writes.** Let the app's own code store the people
+and records of a test, or copy the shape from a stored one. In December 2026 three
+reports passed their tests and called nearly everybody "Unknown", because the test
+people had been made up in the shape the reports expected.
+
+**A test does not depend on how fast it runs.** Give a list one fixed moment, not the
+running clock for each entry. A stand-in stays until the page is closed: a file's own
+`afterEach` runs before that.
 
 **A capability is wired the day it is written.** A mechanism is not done until
 something calls it and a test fails when it is removed.
@@ -1319,6 +1440,29 @@ Module client interfaces extend `BaseClient` from
 - If an API returns another shape, `api.ts` normalises it to `BaseClient`
   fields and types the raw shape separately.
 
+### 19.4 One answer to a question
+
+**Reviewed**, except where a gate is named in §20.3.
+
+Each of these was once worked out in several places that disagreed. Use the one
+that is there, and change it there.
+
+| Question                                                          | Answer                                                                                                                              |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Who is this client: name, phone, date of birth?                   | `directoryPerson` (`src/shared/client-profile/`), on the server `client-display-name.ts`                                            |
+| Where does this client's mail go?                                 | `client.email` in every list, `resolveContactEmail` on the server. Only the verified change on the Security tab changes it          |
+| Does this person match what was typed?                            | `matchesTyped` (`src/shared/utils/`), in a list to choose from `PeopleCommand`                                                      |
+| Who is this colleague?                                            | The staff list, before the name on the sign-in account: `resolveAdminDisplayNames`                                                  |
+| What is my role, and may I open the admin?                        | `accountRole` (`src/utils/auth/`), `canOpenAdmin` (`src/shared/personnel-permissions.ts`)                                           |
+| What has this client agreed to?                                   | `clientConsents` (`src/shared/compliance/`)                                                                                         |
+| How do they get no more emails?                                   | `recordOptOut` (`newsletter-opt-out.ts`)                                                                                            |
+| What day is it, and how is it written?                            | `saToday` and `daysUntil` (`src/shared/compliance/calendar.ts`), never `toISOString()`; `formatDay`, `formatDayTime`                |
+| What is the word for this code?                                   | `src/shared/client-application/words.ts` for an application, an account and an urgency; `profileAnswers.ts` for a profile's answers |
+| Is this a web address, or an email address?                       | `toWebUrl`, `toLink` (`src/shared/formatting/webUrl.ts`), `isEmailAddress` (`src/shared/email/`)                                    |
+| How is text shown that comes as HTML?                             | In `.formatted-text`. The Tailwind typography plugin is not loaded, so a `prose` class does nothing                                 |
+| How is an answer of an AI model shown?                            | `readMarkdown` reads it, `MessageRenderer` draws it, `layOutMarkdown` sets it in a PDF                                              |
+| What may a risk rating not fall below, and what did a check find? | `ratingFloors`, `listsInWords.ts`, `adverseMedia.ts`, `reportDecisions.ts` (`src/shared/compliance/`)                               |
+
 ## 20. Code quality invariants
 
 ### 20.1 Maximum file size
@@ -1340,8 +1484,9 @@ are excluded. The warning allowance stays at zero.
 
 - Tests sit next to the code in `__tests__/`, named `*.test.ts(x)` or
   `*.spec.ts(x)`. Playwright specs live in `e2e/`.
-- Edge Function tests live in `src/supabase/functions/server/__tests__/` and
-  mock the `npm:`, `jsr:` and `Deno.*` specifiers so they run under Node.
+- Edge Function tests live in each function's own `__tests__/` under
+  `src/supabase/functions/`. They mock the `npm:`, `jsr:` and `Deno.*`
+  specifiers so they run under Node.
 - Mock network requests in Vitest, including writes during component cleanup.
   The shared test setup rejects unmocked fetches and fails the suite even
   when a caller catches the error. Local data and blob URLs still work.
@@ -1354,10 +1499,21 @@ are excluded. The warning allowance stays at zero.
 | Pattern                                                               | Held by                                                          |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | Raw fetch to a Supabase Functions URL from the SPA (§3.2)             | Ratcheted — `raw-fetch-baseline`                                 |
+| Calling an address that no server route answers (§3.2)                | Enforced — `app-calls.contract.test.ts`                          |
+| A source file that nothing running uses                               | Enforced — `unused-source.test.ts`                               |
+| SQL that changes the schema outside a migration (§21)                 | Enforced — `schema-in-migrations.test.ts`                        |
+| Drawing stored HTML without `safeHtml.ts` (§12.2)                     | Enforced — `safeHtml.test.ts`                                    |
+| A field or an icon-only button without a name (§8.3)                  | Enforced — `named-fields.test.ts`                                |
+| Something only a mouse can press (§8.3)                               | Enforced — `keyboard-reach.test.ts`                              |
+| A date or a number in the browser's own language (§8.3)               | Enforced — `format.test.ts`                                      |
+| A link in an email or a push message to a page that does not exist    | Enforced — `server-links.test.ts`                                |
+| An AI request without the instruction not to keep it (§24.2)          | Enforced — `ai-requests-not-stored.test.ts`                      |
+| Code that runs in an admin module's entry file (§13)                  | Enforced — `admin-entry-files.test.ts`                           |
 | SPA importing Edge Function source at runtime (type imports are fine) | Enforced — ESLint `no-restricted-imports`, depcruise             |
 | Importing another module's internals (§4.1)                           | Enforced — depcruise                                             |
 | Direct key-value calls outside a repository (§21.2)                   | Ratcheted — `kv-direct-access-baseline`                          |
 | A route with no auth guard, or no ownership check (§12.4)             | Ratcheted — `route-auth-baseline`, `auth-without-authz-baseline` |
+| A route that answers for another client's record (§12.4)              | Enforced — `every-route.contract.test.ts`                        |
 | A route with an unvalidated body (§12.1)                              | Ratcheted — `route-validation-baseline`                          |
 | Authorising on an email literal (§12.2)                               | Reviewed                                                         |
 | A native `type="number"` input (§8.3)                                 | Enforced — ESLint                                                |
@@ -1366,6 +1522,10 @@ are excluded. The warning allowance stays at zero.
 | `"*"`, `"latest"` or version-suffixed import specifiers               | Reviewed                                                         |
 | `console.log` on the server (§5.1)                                    | Reviewed; `console-override.ts` contains it at runtime           |
 | Personal information in logs (§12.2)                                  | Reviewed                                                         |
+| Reading a chosen text file without `fileText` (§4.4)                  | Enforced — `fileText.test.ts`                                    |
+| Text in a PDF that has not passed `pdfLetters.ts` (§25.4)             | Enforced — `pdf-letters.test.ts`                                 |
+| A `prose` class, or stored HTML without a style for its lists (§19.4) | Enforced — `formatted-text.test.ts`                              |
+| Code the server ships that its deploy workflow does not watch         | Enforced — `deploy-trigger.test.ts`                              |
 | A side panel in the admin (§8.5)                                      | Reviewed                                                         |
 
 ## 21. Data layer
@@ -1405,6 +1565,11 @@ neighbours are.
   it or loading it dynamically in a route hides who owns the keys and fails CI.
 - Lower each affected baseline in the same pull request as the move. If
   splitting a module would add an importer, extract the repository first.
+- **Read again right before you write.** A function that reads a record, waits for
+  something slow and writes the record whole undoes what was saved meanwhile. See
+  `changeClientPolicies` in `client-policies-repository.ts`.
+- The database does not keep the order of an object's fields. Where the order
+  matters, store a list or sort where it is shown.
 
 ### 21.3 Reads are bounded
 
@@ -1590,7 +1755,7 @@ connections, routines and token-protected endpoints.
 
 **Reviewed.**
 
-- A model is called only from the Edge Function. Provider keys are Edge
+- A model is called only from an Edge Function. Provider keys are Edge
   secrets. No key or direct provider call ever ships in the browser bundle.
 - Models and providers are configured in `ai-model-config.ts`. A new provider
   is opt-in and added there, not hardcoded in a feature. The `wills` function
@@ -1700,6 +1865,8 @@ fails `deno check`.
 - A kind marked `sensitive` (sign-in codes, e-sign codes, reset links) is
   logged without a preview of its content.
 - Bulk sends carry a `batchId`.
+- The text part of an email is made of its HTML by `emailText`
+  (`src/shared/email/emailText.ts`). Do not write a second one by hand.
 
 ### 25.2 One layout
 
@@ -1718,7 +1885,10 @@ fails `deno check`.
 - Recipient lists pass the lifecycle guards in §12.3. A closed or suspended
   client is never emailed by a bulk send.
 - Marketing email goes only to people with marketing consent, and every one
-  carries a working unsubscribe link (§23.3).
+  carries a working unsubscribe link (§23.3). A client's own answer on their profile
+  comes before everything else.
+- What is stored under an email address moves with the person whose address changes
+  (`followNewAddress`).
 - Notifying subscribers of a publication is opt-in at publish time.
 - A failed notification never fails the request that triggered it, and is
   never silently lost: it is logged and retried or surfaced.
@@ -1732,6 +1902,21 @@ fails `deno check`.
   theme (§8.1).
 - The issued file is stored. It is not regenerated from current data later, or
   it would no longer be what the client received (§23.3).
+- **A PDF's built-in fonts hold 218 characters.** One outside them stops the whole
+  document in pdf-lib and garbles the whole line in jsPDF. Every jsPDF document
+  passes through `drawsAnyText`, every built-in pdf-lib font through `takesAnyText`
+  (`src/shared/formatting/pdfLetters.ts`). **Enforced** — `pdf-letters.test.ts`.
+- Measure text as it is drawn: `drawnWidth` (`textLayout.ts`).
+- A time in a document or an email names its zone, `Africa/Johannesburg`. The server
+  runs on UTC.
+- What is printed from the browser and may need more than one sheet uses
+  `FLOWING_SHEETS_CSS` (`src/components/shared/pdf/flowingSheets.ts`), placed after
+  `BASE_PDF_CSS`. The base alone is for pages already cut to one sheet, and hides the
+  rest of a longer one.
+- A detail that a text names (`{{profile_first_name}}`) is filled in by
+  `blockDetails.ts` before the text is drawn, wherever it is drawn.
+- Read a produced file to its end before it ships, and test its words
+  (`src/test/pdfText.ts`).
 
 ## Final principles
 
@@ -1756,12 +1941,23 @@ compliance.
 
 ### v7 → v7.1 (2026-12)
 
-| Section | Change                                                                                                                             |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| §8.5    | Added rule 11: no ellipsis in a button, tab or menu, and no clipped label.                                                         |
-| §15     | Added "a screen is opened before it ships": a browser check before the pull request, and a test for whatever it finds.             |
-| §17     | The gates run locally as `npm run verify`. Added slicing of large work, review before the merge, and finishing open pull requests. |
-| §18     | Added item 16: one slice, with review and browser findings fixed before the merge.                                                 |
+| Section | Change                                                                                                                                                                                                               |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| §4.4    | Added: which names storage takes, and how a chosen text file is read.                                                                                                                                                |
+| §8.3    | Added what a test now holds: names for fields and buttons, keyboard use, and one way to write dates and numbers. Added: ask before work is lost, claim nothing before the answer is there, and what Back returns to. |
+| §10     | Added: a failed read is not an empty answer, and what to look at before a `catch` is taken away.                                                                                                                     |
+| §11.2   | Added: a late answer belongs to the item it was asked for, an emptied text is sent as an empty text, and an editor holds only what was changed.                                                                      |
+| §12.2   | Added: stored HTML is drawn through `safeHtml.ts` only.                                                                                                                                                              |
+| §12.3   | Added: what a missing security entry means, who writes the security log, and that no screen closes an account.                                                                                                       |
+| §13     | Added: a module's entry file only passes things on.                                                                                                                                                                  |
+| §19.4   | New. One place for each answer that used to be worked out in several.                                                                                                                                                |
+| §20.3   | Added fourteen patterns that a test holds.                                                                                                                                                                           |
+| §21.2   | Added: read a record again right before writing it whole.                                                                                                                                                            |
+| §25     | Added: an email's text part, what moves with a changed address, which characters a PDF's fonts hold, and printing over several sheets.                                                                               |
+| §8.5    | Added rule 11: no ellipsis in a button, tab or menu, and no clipped label.                                                                                                                                           |
+| §15     | Added "a screen is opened before it ships": a browser check before the pull request, and a test for whatever it finds. Test data has the shape the app writes.                                                       |
+| §17     | The gates run locally as `npm run verify`. Added slicing of large work, review before the merge, and finishing open pull requests.                                                                                   |
+| §18     | Added item 16: one slice, with review and browser findings fixed before the merge.                                                                                                                                   |
 
 ### v6 → v7 (2026-12)
 

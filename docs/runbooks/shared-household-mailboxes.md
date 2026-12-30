@@ -21,9 +21,9 @@ A linked client keeps the household's real address as their contact email and
 signs in with a derived alias — `michael.wood+charlotte-page-wood@gmail.com`.
 The alias is RFC 5233 sub-addressing, so it stays deliverable to the same mailbox
 on providers that honour the convention, but **delivery is not relied on**:
-`ClientsService.getAllClients` resolves `client.email` to the real address, and
-every message the platform sends — campaigns, newsletter, birthday greetings —
-reads that field.
+wherever a client is read to be written to, `resolveContactEmail` gives the real
+address. That holds for campaigns, the newsletter, single messages, birthday
+greetings, documents to sign, decisions on an application and security mail.
 
 ## Onboarding the second person in a household
 
@@ -82,6 +82,15 @@ file lists the same client twice. Tick **"Link rows that share an existing
 email"** on the Bulk Import tab for a household book; linked rows show their
 derived alias in the results table.
 
+## Documents to sign
+
+A document for a linked client is mailed to the shared mailbox and belongs to
+the client it was sent to. It is found by that client's own sign-in account, so
+a parent does not see a child's documents in the portal, nor the child the
+parent's. Whoever reads the mailbox can open the link, and the one-time PIN goes to
+the same mailbox: only an access code tells two people on it apart. A signature
+saved for next time is kept for the person, not for the mailbox.
+
 ## Checks
 
 | Question                                     | Where to look                                                                       |
@@ -103,7 +112,10 @@ derived alias in the results table.
 - A client who later changes their sign-in email through the verified
   email-change flow has their link dropped automatically — they now hold an
   address of their own, and keeping it would carry on routing their mail to the
-  guardian they just moved off.
+  guardian they just moved off. The code and the notice for the _old_ address go
+  to the mailbox, not to the alias, so whoever reads it has to pass the code on;
+  the code for the new address goes there. The newsletter follows to the new
+  address (`followNewAddress` in `client-newsletter.ts`).
 - The **public forgot-password** flow hands the typed address straight to
   Supabase, which mails that Auth address. A linked client who starts it from
   the alias therefore depends on their provider honouring sub-addressing. Every
@@ -116,13 +128,15 @@ derived alias in the results table.
 
 ## Code
 
-| Concern                              | File                                                                             |
-| ------------------------------------ | -------------------------------------------------------------------------------- |
-| Alias derivation, contact resolution | `src/supabase/functions/server/client-email-identity.ts`                         |
-| Creation and repair                  | `src/supabase/functions/server/admin-client-onboarding-service.ts`               |
-| The seam every message reads         | `src/supabase/functions/server/client-management-service.ts` (`getAllClients`)   |
-| Admin flow                           | `src/components/admin/modules/client-management/components/SingleClientForm.tsx` |
-| Security-mail delivery               | `src/supabase/functions/server/security-shared.ts` (`resolveDeliveryEmail`)      |
+| Concern                              | File                                                                                    |
+| ------------------------------------ | --------------------------------------------------------------------------------------- |
+| Alias derivation, contact resolution | `src/supabase/functions/server/client-email-identity.ts`                                |
+| Creation and repair                  | `src/supabase/functions/server/admin-client-onboarding-service.ts`                      |
+| The client list staff write from     | `src/supabase/functions/server/client-management-user-admin-routes.ts`                  |
+| The lists that messages go to        | `getAllClients` in `client-management-service.ts` and `communication-business-logic.ts` |
+| Documents of one client              | `src/supabase/functions/server/esign-sender.ts` (`signInAccount`)                       |
+| Admin flow                           | `src/components/admin/modules/client-management/components/SingleClientForm.tsx`        |
+| Security-mail delivery               | `src/supabase/functions/server/security-shared.ts` (`resolveDeliveryEmail`)             |
 
 ```bash
 npm test -- client-email-identity shared-mailbox shared-email delivery-email

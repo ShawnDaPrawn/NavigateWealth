@@ -291,6 +291,11 @@ only ever affected admin routes, so it does not show up in the
 
 Both queries run against the unified logs stream (24-hour maximum window).
 
+`/publications/articles` is no longer a page's request when it carries
+`limit=1000`: only our own builds ask for the whole library with its texts. The
+pages ask for the cards alone (`view=cards`). Leave the builds out when you
+measure what a visitor waits for.
+
 **Per-route, split by serving region** — the controlled comparison:
 
 ```sql

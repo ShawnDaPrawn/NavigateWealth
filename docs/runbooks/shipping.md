@@ -34,11 +34,11 @@ Paste that summary into the pull request. Full output for each gate is in
 | ---------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | `format`               | `npm run format:check`         | Exit code. Fix with `npm run format`, then re-stage.                                                                          |
 | `lint`                 | `npm run lint`                 | Exit code, **and** the warning count against `eslint-warning-baseline`.                                                       |
-| `typecheck`            | `npm run typecheck`            | Exit code. Does not cover the Edge Function.                                                                                  |
+| `typecheck`            | `npm run typecheck`            | Exit code. Does not cover the Edge Functions.                                                                                 |
 | `typecheck:middleware` | `npm run typecheck:middleware` | Exit code.                                                                                                                    |
 | `test:edge-auth`       | `npm run test:edge-auth`       | Run the Edge SDK with a frozen lock and local transport before type checking.                                                 |
 | `test:database`        | `npm run test:database`        | Apply every migration to an empty in-memory PostgreSQL, and verify access for each role.                                      |
-| `typecheck:deno`       | `npm run typecheck:deno`       | Error count against `deno-check-baseline`. Only check of `server/`, `wills/`.                                                 |
+| `typecheck:deno`       | `npm run typecheck:deno`       | Error count against `deno-check-baseline`. The only type check of the eight Edge Functions.                                   |
 | `depcruise`            | `npm run depcruise`            | Exit code, and the violation count against `depcruise-baseline`.                                                              |
 | `audit`                | `npm audit --json`             | High plus critical count against `npm-audit-baseline`. The exit code is ignored.                                              |
 | `build`                | `npm run build`                | Exit code, with `SEO_REQUIRE_ARTICLES=false` as in CI.                                                                        |
@@ -90,12 +90,18 @@ hand-run subset does not reopen them.
 
 ### The isolated browser tests are not part of `verify`
 
-`e2e/isolated/` runs in its own workflow, and only when a pull request touches
-one of the paths in `.github/workflows/isolated-browser.yml` (e-sign, the Agent
-Hub, sign-in). It is not a required check, so a pull request can merge while it
-is red. A new field in the Agent Hub's form passed `npm run verify` and failed
-there (#944, 2026-12-26). If you touched one of those paths, run it before the
-push; it takes about two minutes:
+Two jobs run them, and `npm run verify` covers neither:
+
+- **`e2e-smoke`, a required check, runs four of them on every pull request**:
+  isolation, sign-in, quote and signing.
+- `isolated-browser` runs all of them, but only when a pull request touches one
+  of the paths in `.github/workflows/isolated-browser.yml` (e-sign, the Agent
+  Hub, sign-in). It is not required, so a pull request can merge while it is red.
+
+A new field in the Agent Hub's form passed `verify` and failed there (#944,
+2026-12-26), and a changed sign-in message held a pull request back at the
+required check (#988, 2026-12-28). Run them before the push whenever a screen
+changed; it takes about two minutes:
 
 ```bash
 npm run test:e2e:isolated -- --trace off
@@ -147,6 +153,12 @@ the backend's per-layer floors, and the reverse is true as well.
 `quality/baselines/eslint-warning-baseline`. `npm audit` exits non-zero for any
 advisory; CI looks only at high plus critical. `verify` reads the counts.
 
+A newly published advisory turns `audit` red on every branch at once, `main`
+included, with nothing changed in the repository. `npm audit --json` names the
+package and the first fixed version. Take that version in the pull request that is
+open (for a package of a package under `overrides`), and leave the baseline where it
+is.
+
 When a ratchet has to rise, its failure message names the way: set the baseline
 to the new number and say why in the pull request. When a count has dropped
 below its floor, `verify` says so. Lower the baseline in the same pull request.
@@ -162,12 +174,11 @@ answered 500 in CI.
 
 ### `typecheck:deno`
 
-`tsconfig.typecheck.json` excludes the Edge Function tree, so
-`npm run typecheck` returning 0 says nothing about `server/`. `deno check` is
-the only thing that type-checks that code. On 2026-08-26 (PR #237) it was the
-one gate skipped, and CI found four errors. The script runs `deno check`
-twice, once for the main function and once for the will builder's `wills`
-function, each with its own `deno.json`.
+`tsconfig.typecheck.json` excludes the Edge Functions, so `npm run typecheck`
+returning 0 says nothing about them. `deno check` is the only thing that
+type-checks that code. On 2026-08-26 (PR #237) it was the one gate skipped, and
+CI found four errors. The script runs `deno check` once for each of the eight
+functions, each with its own `deno.json`.
 
 It needs two things:
 
@@ -243,12 +254,21 @@ request merges only when all of these hold:
   are, and auto-merge gives no warning. Read each comment, fix what is real,
   say why the rest is not, and resolve the conversation.
 
+`quality-check` is a short job that reads the results of the others. Once it was
+cancelled after hanging for minutes, with every other job green (#1008): re-run
+the failed jobs of that run once.
+
 On 2026-11-14 three redesign pull requests sat unmerged behind unresolved
 review comments while the owner was told the redesign was live. See
 [`../INCIDENTS.md`](../INCIDENTS.md).
 
+A CI job that ran into its time limit because GitHub's own checkout step hung may be
+re-run once. So may the newest failed deploy, never an older one: that would put the
+older server back.
+
 After the merge, confirm the `Deploy Supabase Edge Function` run went green if
-the change touched `src/supabase/functions/**`. A red deploy after a green
+the change touched `src/supabase/functions/**` or the shared code the functions
+import (`src/shared/**`). A red deploy after a green
 Quality Check is not flakiness to rerun once and forget:
 [`deployment.md`](deployment.md) and the 2026-11-17 incident say what to do.
 

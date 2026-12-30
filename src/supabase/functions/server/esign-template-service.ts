@@ -11,7 +11,12 @@ import { EsignKeys } from './esign-keys.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { APIError } from './error.middleware.ts';
 import { getEnvelopeDocuments } from './esign-documents.ts';
-import { applyManifest, type PageManifest } from './esign-pdf-transform.ts';
+import {
+  applyManifest,
+  moveFields,
+  type ApplyManifestResult,
+  type PageManifest,
+} from './esign-pdf-transform.ts';
 import {
   calculateHash,
   downloadDocument,
@@ -414,6 +419,8 @@ async function cloneEnvelopeDocumentsToTemplate(params: {
 }): Promise<{
   documents: TemplateDocument[];
   documentIdMap: Map<string, string>;
+  /** Source document → its changed pages, which its fields have to follow. */
+  changes: Map<string, ApplyManifestResult>;
 }> {
   const sourceDocuments = await getEnvelopeDocuments(params.envelope);
   if (sourceDocuments.length === 0) {
@@ -422,14 +429,21 @@ async function cloneEnvelopeDocumentsToTemplate(params: {
 
   const documents: TemplateDocument[] = [];
   const documentIdMap = new Map<string, string>();
-  const useSingleDocManifest = sourceDocuments.length <= 1;
+  const changes = new Map<string, ApplyManifestResult>();
 
   for (const sourceDoc of sourceDocuments) {
     const fileName = sourceDoc.original_filename || sourceDoc.display_name || 'template.pdf';
     const sourceRecord = (await kv.get(
       EsignKeys.PREFIX_DOCUMENT + sourceDoc.document_id,
     )) as EsignDocument | null;
-    const storagePath = sourceRecord?.storage_path || sourceDoc.storage_path;
+    // A sent document's file holds its page changes, and its fields stand on
+    // them. A draft's are still to be made, on the file as it was uploaded: a
+    // sending that failed may have left a prepared copy in its place.
+    const isDraft = params.envelope.status === 'draft';
+    const storagePath =
+      (isDraft && sourceRecord?.original_storage_path) ||
+      sourceRecord?.storage_path ||
+      sourceDoc.storage_path;
     if (!storagePath) {
       throw new APIError(
         `The file "${fileName}" is no longer in storage, so the template was not saved.`,
@@ -445,12 +459,12 @@ async function cloneEnvelopeDocumentsToTemplate(params: {
     }
 
     let bufferToPersist = sourceBuffer;
-    const manifestKey = useSingleDocManifest
-      ? EsignKeys.envelopeManifest(params.envelopeId)
-      : EsignKeys.envelopeDocumentManifest(params.envelopeId, sourceDoc.document_id);
-    const manifest = (await kv.get(manifestKey)) as PageManifest | null;
+    const changesKey = EsignKeys.envelopeDocumentManifest(params.envelopeId, sourceDoc.document_id);
+    const manifest = isDraft ? ((await kv.get(changesKey)) as PageManifest | null) : null;
     if (manifest) {
-      bufferToPersist = (await applyManifest(sourceBuffer, manifest)).pdfBuffer;
+      const changed = await applyManifest(sourceBuffer, manifest);
+      bufferToPersist = changed.pdfBuffer;
+      changes.set(sourceDoc.document_id, changed);
     }
 
     const documentId = crypto.randomUUID();
@@ -493,6 +507,7 @@ async function cloneEnvelopeDocumentsToTemplate(params: {
   return {
     documents: documents.sort((a, b) => a.order - b.order),
     documentIdMap,
+    changes,
   };
 }
 
@@ -531,14 +546,18 @@ async function buildTemplateSnapshotFromEnvelope(envelopeId: string): Promise<{
     ).draft_signers ?? [];
 
   const { recipients, recipientKeyToIndex } = normaliseTemplateRecipients(signers, draftSigners);
-  const { documents, documentIdMap } = await cloneEnvelopeDocumentsToTemplate({
+  const { documents, documentIdMap, changes } = await cloneEnvelopeDocumentsToTemplate({
     envelopeId,
     envelope,
     firmId: envelope.firm_id ?? 'standalone',
   });
   const primaryTemplateDocumentId = documents[0]?.documentId;
 
-  const fields = (await loadEnvelopeFields(envelopeId)).map((field) => ({
+  const placed = (await loadEnvelopeFields(envelopeId)).flatMap((field) => {
+    const changed = changes.get(field.document_id ?? envelope.document_id);
+    return changed ? moveFields([field], changed) : [field];
+  });
+  const fields = placed.map((field) => ({
     // Kept so conditional rules / formulas that name this field can be
     // re-pointed when the template is applied (they were left dangling).
     key: field.id,

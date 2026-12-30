@@ -99,6 +99,11 @@ A gate that gets re-baselined upward without justification is not a gate.
 npm run bundle:check -- --write-baseline
 ```
 
+The bundle check has one rule without a number. A page outside the admin loads
+none of the libraries that only staff's tools need: the editor, drag and drop, and
+spreadsheets. When it fails, it names the page and the library. Look for a shared
+file that brings the library along, and import the part you need by itself.
+
 For [source-lines.json](source-lines.json), lower a file's limit when it
 shrinks and remove it when the file reaches 600 counted lines or disappears.
 The pull request test rejects additions and increases. To find the counted

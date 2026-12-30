@@ -1,4 +1,4 @@
-> **ARCHIVED — the P0/Critical findings are remediated. Several follow-ups are NOT.**
+> **ARCHIVED — the P0/Critical findings are remediated. One follow-up is NOT.**
 > The audit below opens by saying its Critical findings are "live and exploitable in
 > production right now". That was true on 2026-06-09 and is no longer true of the P0
 > set: those were remediated through the 2026-08 migrations
@@ -6,15 +6,13 @@
 > `20260826073401_close_rls_bypasses_and_over_broad_grants.sql` and their siblings),
 > and the router-auth ratchet in `quality/baselines/route-auth-baseline` holds the line.
 >
-> **Still open**, as this document itself records under "Not yet addressed (follow-up)":
-> H-3/H-4 (rate-limiter fail-closed + atomic + OTP brute-force), H-5 rotation (owner
-> action — the KV fallback in `esign-pdf-protect.ts` still stores the platform signing
-> key and its passphrase in application-readable storage when no environment
-> certificate is provisioned), H-6/H-9 (e-sign download/attachment ownership), H-11
-> (upload limits), M-7 (XSS sink hardening), M-12 (idempotency body caching), and the
-> missing `POST /requests/:id/submit` endpoint. Do not read the archive banner as
-> "all clear" — see [`../STATUS.md`](../STATUS.md) for the current posture and
-> [`../ROADMAP.md`](../ROADMAP.md) for where these sit in the plan.
+> **Still open:** H-5's rotation, an owner action. The KV fallback in
+> `esign-pdf-protect.ts` still stores the platform signing key and its passphrase in
+> application-readable storage when no environment certificate is provisioned. The
+> other follow-ups under "Not yet addressed (follow-up)" were worked on after this
+> document was written. "Open security follow-ups" in
+> [`../STATUS.md`](../STATUS.md) lists what is open now. Do not read this banner as
+> "all clear".
 
 ---
 

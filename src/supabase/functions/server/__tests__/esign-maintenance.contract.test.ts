@@ -5,6 +5,7 @@ import { EsignKeys as keys } from '../esign-keys.ts';
 import ops from '../esign-ops-routes.ts';
 import admin from '../esign-firm-admin-routes.ts';
 import { toPublicBranding } from '../esign-branding-service.ts';
+import * as kv from '../kv_store.tsx';
 
 const io = vi.hoisted(() => ({
   audit: vi.fn(),
@@ -294,7 +295,8 @@ describe('recovery bin', () => {
     kvStore.set(keys.field('field'), { id: 'field' });
     kvStore.set(keys.envelopeAudit('old'), ['audit']);
     kvStore.set(keys.PREFIX_AUDIT + 'audit', { id: 'audit' });
-    kvStore.set(keys.envelopeManifest('old'), {});
+    kvStore.set(keys.envelopeDocuments('old'), [{ document_id: 'a' }, { document_id: 'b' }]);
+    for (const id of ['a', 'b']) kvStore.set(keys.envelopeDocumentManifest('old', id), {});
     kvStore.set(keys.envelopeAttachments('old'), []);
     expect((await purge('old')).status).toBe(200);
     expect(kvStore).toEqual(untouched.set(index, ['live']));
@@ -304,6 +306,53 @@ describe('recovery bin', () => {
       action: 'esign_envelope_purged',
       severity: 'critical',
     });
+  });
+
+  /** The store as it is, but these keys cannot be deleted for now. */
+  const cannotDelete = (...stuck: string[]) => {
+    const del = vi.mocked(kv.del).getMockImplementation()!;
+    vi.mocked(kv.del).mockImplementation(async (key) => {
+      if (stuck.includes(key)) throw new Error('Not just now');
+      return del(key);
+    });
+    return () => vi.mocked(kv.del).mockImplementation(del);
+  };
+
+  it.each([
+    ['a signer', keys.PREFIX_SIGNER + 'signer'],
+    ['a line of the audit trail', keys.PREFIX_AUDIT + 'audit'],
+    ['the document itself', keys.envelope('old')],
+  ])(
+    'says so when %s could not be deleted, and takes the rest when asked again',
+    async (_, key) => {
+      seed('old', { deleted_at: ago(5) });
+      kvStore.set(keys.envelopeSigners('old'), ['signer']);
+      kvStore.set(keys.PREFIX_SIGNER + 'signer', { access_token: 'token' });
+      kvStore.set(keys.signerToken('token'), 'signer');
+      kvStore.set(keys.envelopeAudit('old'), ['audit']);
+      kvStore.set(keys.PREFIX_AUDIT + 'audit', { id: 'audit' });
+      const itWorksAgain = cannotDelete(key);
+
+      const refused = await purge('old');
+      expect(refused.status).toBe(500);
+      expect(await refused.json()).toEqual({ error: 'Not just now' });
+      expect(io.record).not.toHaveBeenCalled();
+      const bin = await (await request(admin, '/recovery-bin')).json();
+      expect(bin.envelopes).toMatchObject([{ id: 'old' }]);
+
+      itWorksAgain();
+      expect((await purge('old')).status).toBe(200);
+      expect([...kvStore.keys()]).toEqual([]);
+    },
+  );
+
+  it('goes on with the others when one cannot be deleted, and counts it', async () => {
+    seed('stuck', { deleted_at: ago(100) });
+    seed('next', { deleted_at: ago(95) });
+    cannotDelete(keys.envelope('stuck'));
+    const res = await request(admin, '/maintenance/recovery-sweep', { method: 'POST' });
+    expect(await res.json()).toMatchObject({ purgedCount: 1, failedCount: 1 });
+    expect([...kvStore.keys()]).toEqual([keys.envelope('stuck')]);
   });
 
   it('purges at the 90-day boundary and leaves invalid or recent dates untouched', async () => {

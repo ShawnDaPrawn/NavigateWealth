@@ -12,6 +12,62 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-29 - "Manage Pages" Never Showed A Page
+
+- **What was wrong:** before a document is sent for signature, its pages can be moved,
+  turned and removed. The window for it loaded a copy of the PDF library of its own,
+  without the address of the library's worker, so every page stayed a spinner, and a
+  page that was dragged could not reach another row. Behind it, a field on a turned
+  page kept its old position and stood somewhere else for the signer, and a template
+  saved from such a document had its fields on the wrong pages. The changes were stored
+  for the envelope, so a document that replaced another got the changes meant for the
+  first, and after a sending that failed half way they were made twice. Nobody had
+  reported any of it.
+- **Why it was not caught:** the window had no test. The server's tests asked for the
+  order of the pages and the page number of a field, never where the field stands.
+- **Fix:** the window reads the document the way the studio does (`usePdfDocument`), and
+  every field moves with its page (`moveFields` in `esign-pdf-transform.ts`), at sending
+  and in a template. The changes belong to one document and go with it, and a draft
+  whose sending fails is put back as it was. `esign-page-changes.test.ts` turns the
+  pages of a real PDF and compares with what the PDF library reads.
+- **Lesson:** a position in percent belongs to the page as it is shown, so whatever
+  changes the page has to move the position too. Store a change with the thing it
+  changes. And a feature that nobody complains about may be one that nobody can use:
+  open every window once.
+
+### 2026-12-29 - A Deletion That Failed Said It Had Worked
+
+- **What was wrong:** "Delete permanently" in the recovery bin of e-signature passed over
+  every step that failed, the last one included, answered that it was done and wrote so
+  into the audit trail. What had failed stayed behind, sometimes with nothing left that
+  led to it. The retention settings promised that the stored files go too; nothing
+  removes them.
+- **Why it was not caught:** each step had its own `catch` with the words "ignore", and
+  the tests only deleted from a database that answered.
+- **Fix:** a deletion that fails says so, and the envelope, which leads to everything
+  else, goes last, so asking again takes the rest. The settings say that the files stay.
+- **Lesson:** to say that something is gone is a claim like any other. Delete what leads
+  to the rest last, and never pass over a failed deletion.
+
+### 2026-12-29 - A Failed Read Was Shown As "None"
+
+- **What was wrong:** of the 881 routes that reach the database, 35 answered a request
+  that had failed as if all were well, or with "not found", and 313 answers could carry
+  the database's own words. Without a database the dashboard showed a day without
+  applications, tasks and clients, and the website said "no openings". Worse where the
+  answer is written back: one failed read while a notification was added emptied that
+  person's whole list. Nobody had reported it. It came out when every route was asked
+  while every request to the database failed.
+- **Why it was not caught:** a `catch` that answers `[]` looks careful, and several
+  services had a test that asked for exactly that.
+- **Fix:** a failed read is a failure, the store and the file storage log the reason and
+  answer with a sentence, and `every-route-failed-database.contract.test.ts` keeps it so.
+  Ten routes may answer all the same, each named there with its reason.
+- **Lesson:** "none" is a claim; make it only when the database made it. And look at every
+  caller before a `catch` goes. The one around the counter of wrong passwords also ran
+  after a right one: without it, a correct sign-in would have been refused whenever that
+  counter could not be cleared.
+
 ### 2026-12-29 - The Installed App Lost Every Link To The Website
 
 - **What was wrong:** a phone hands the installed app each link to `www`. The app sent
@@ -30,7 +86,9 @@ that changes behaviour next time. An entry without a lesson is just a story.
   Tried in Chrome on a computer, with the app really installed; not on a phone.
 - **Lesson:** an app that takes over an address must also keep what the address
   promises. Begin a test at the link and look where it ends. An option in the manifest
-  that leaves work to the page belongs in one change with the code that does it.
+  that leaves work to the page belongs in one change with the code that does it. And
+  try what a browser does in a browser: in the tests it asked about unsaved work before
+  it followed the link, but Chrome asks only right after a click or a key.
 
 ### 2026-12-29 - Links In Emails Led To An Address Nobody Answered
 
@@ -51,6 +109,394 @@ that changes behaviour next time. An entry without a lesson is just a story.
   deploys, or look at the other one right before sending. And try an operator's
   instruction before handing it over.
 
+### 2026-12-29 - A Printed Schedule Ended After One Sheet
+
+- **What was wrong:** the calendar's "Export schedule to PDF" printed the first sheet
+  of a long month or year and left the rest out. A will printed from the wizard ran on
+  over several sheets, but without a margin, so most printers cut lines off.
+- **Why it was not caught:** both print with the style sheet for forms, which are cut
+  into pages before they are printed. It gives each page the fixed height of one sheet
+  and the paper no margin. The tests read the HTML, where nothing was missing.
+- **Fix:** `FLOWING_SHEETS_CSS` for whatever may need more than one sheet.
+- **Lesson:** print a document at the greatest length it can have, and read the last
+  sheet.
+
+### 2026-12-29 - A Letter Began "Dear {{profile_first_name}}"
+
+- **What was wrong:** "Insert Variable" in the form builder put a code into the text,
+  and nothing filled it in: not on the printed page, not in the Word file, not on the
+  page a client opens. The builder offered 173 details to link to, and 23 of them were
+  ever filled.
+- **Why it was not caught:** the picker listed every name the platform knows, and no
+  test compared that list with what a client's record can give.
+- **Fix:** `src/shared/forms/blockDetails.ts` fills in every text before it is drawn.
+  The picker offers what `clientRecord.ts` can fill, and a test holds the two together.
+- **Lesson:** offer only what the other end can do. A list to choose from and the code
+  that carries the choice out need one source, or a test between them.
+
+### 2026-12-29 - Names In A Chosen File Lost Their Accents
+
+- **What was wrong:** five screens and the server read every text file as UTF-8. Excel
+  on Windows saves a CSV in the Windows alphabet unless "CSV UTF-8" is chosen, so each
+  accented letter was replaced by a mark without a word: in the names of people who are
+  to sign, on a screening list, where a damaged name matches nobody, and in imported
+  passwords.
+- **Why it was not caught:** a test writes its file as text, which is UTF-8.
+- **Fix:** `fileText` in `src/shared/formatting/fileText.ts` is the one way to read a
+  chosen file, and a test finds a screen that uses another.
+- **Lesson:** test an import with the bytes the usual program writes, not with text
+  typed into the test.
+
+### 2026-12-29 - A Client's Own Number Could Land In Somebody Else's Box
+
+- **What was wrong:** the boxes of a provider's PDF form were linked to the client
+  record when their words merely held a known one. "Passport number" was given the ID
+  number, and "Spouse ID number" or "Beneficiary 1 first name" the client's own.
+- **Why it was not caught:** the test used the boxes for which the guess is right.
+- **Fix:** a box is linked by itself only when its words say one detail and nothing
+  more (`template-field-mapping.ts`). Every other box waits for a person.
+- **Lesson:** a guess that fills in somebody's details has to be tested with the words
+  that nearly fit. Where it is not certain, leave the box empty and say so.
+
+### 2026-12-29 - A Tool That Had Never Worked Had Passing Tests
+
+- **What was wrong:** the PDF Decryptor under Resources could not open a single locked
+  file: the library behind it cannot decrypt. In Corporate identity a first rule was
+  saved and never shown, and every upload took the pictures and links of all other
+  files off the page.
+- **Why it was not caught:** the tests replaced the library, and the server's answers,
+  with stand-ins that said what the screen hoped for.
+- **Fix:** `unlockPdf` in `src/utils/pdf/` with tests on files that other programs
+  locked. The stand-ins now answer what the server answers, an empty store included.
+- **Lesson:** a test with the library mocked proves the wiring. One test has to use the
+  real thing. And a stand-in may not say more than the server does.
+
+### 2026-12-29 - A Client's "No" To Marketing Was Stored And Read By Nobody
+
+- **What was wrong:** a client can refuse newsletters and offers on their profile, and
+  staff can record that for them. Nothing that sends emails read the answer. The same
+  consent was kept in four places and the consent audit looked at one of them, so it
+  said "No" for clients who had agreed when they applied.
+- **Why it was not caught:** the tests asked whether the answer was saved.
+- **Fix:** `clientConsents` in `src/shared/compliance/clientConsents.ts` is the one
+  reading of what a client agreed to. A changed answer reaches the newsletter's records
+  before the profile is stored, so a "no" that could not be passed on does not look
+  saved.
+- **Lesson:** an answer the app asks for has to reach whoever acts on it. Follow it in
+  the test as far as the sender, not only as far as the database.
+
+### 2026-12-29 - The Security Log Named Nobody, And Told The Client Too Much
+
+- **What was wrong:** the column "By" in a client's security log was empty for every
+  entry, because the screen looked for words that no code writes. The client's own
+  copy of the log came with the reason staff had typed for a suspension. And through an
+  address that no screen used, a signed-in client could write entries into it.
+- **Why it was not caught:** the test gave its entries the shape the screen hoped for,
+  and nobody had read what the client's browser is sent, only what the page shows.
+- **Fix:** the server says who did it, to staff only, and leaves the details out of the
+  person's own answer. The log is written only by the code that does the thing.
+- **Lesson:** a column that is always empty is a fault, not a style. And whatever an
+  answer holds is known to whoever asks for it, shown or not.
+
+### 2026-12-29 - An Address Typed On A Client's File Changed Nothing
+
+- **What was wrong:** staff could correct the email address on a client's file or on an
+  application. It was stored and shown, while every email went on to the address of the
+  sign-in account, the welcome with the link for a password included. When the address
+  was really changed, on the Security tab, the newsletter stayed behind at the old one,
+  and so did an unsubscribe.
+- **Why it was not caught:** each screen was tested with its own copy of the address.
+- **Fix:** the copy follows the account and no save changes it (`keepAddress`). The
+  field says where to change the address. What stands under an address moves with the
+  person (`followNewAddress`).
+- **Lesson:** do not offer a field that changes nothing. A field that decides where
+  mail goes belongs to the server, and what is said about a person moves with them.
+
+### 2026-12-29 - Three Reports Looked For People Where Nobody Stores Them
+
+- **What was wrong:** the applications, consent and lifecycle reports read names,
+  consents and dates from fields that no code writes. Most people were "Unknown", and
+  ordinary accounts were listed as a high risk because they have no security record,
+  which is the normal state.
+- **Why it was not caught:** the people in their tests had been made up in the shape
+  the reports expected.
+- **Fix:** `reporting-real-records.contract.test.ts` stores its people through the
+  app's own sign-up, application and approval.
+- **Lesson:** test an export with records the app wrote. Open the file and read every
+  row. Before a report calls a state an issue, count how many have it: what nearly
+  everybody has is not one.
+
+### 2026-12-29 - A Compliance Report Said "No Match" For A List Nobody Had Filled
+
+- **What was wrong:** a screening list without entries was reported as "No match". A
+  search done by hand was printed as "Nothing found", whatever had been typed. Several
+  places explained the rating, each in its own way, and contradicted each other.
+- **Why it was not caught:** the tests used lists with entries and searches that found
+  nothing, and no finished report had been read beside what was really done.
+- **Fix:** `listsInWords.ts`, `adverseMedia.ts`, `reportDecisions.ts` and
+  `ratingFloors` decide each of these once, for the wizard, the report, its PDF and the
+  person's record.
+- **Lesson:** a check that did not take place is not a clear result. What somebody
+  typed is never summed up by the system as its opposite.
+
+### 2026-12-29 - An Invited Colleague Stayed "Pending" For Good
+
+- **What was wrong:** nothing ended the state "pending" of an invitation. A colleague
+  who had accepted it could not be given tasks or be suspended, and "Cancel invitation"
+  deleted the account they sign in with. A role was kept in two places, Personnel
+  changed one, and the app read the other. An invitation that had run out led to a page
+  for clients.
+- **Why it was not caught:** the tests ended where the invitation was sent.
+- **Fix:** the staff list looks up whoever is pending, and `accountRole` reads the role
+  where Personnel changes it.
+- **Lesson:** walk an invitation as the person who gets it, also after it has run out.
+  A state that somebody else's step ends needs something that ends it.
+
+### 2026-12-29 - With The Emailed Code On, A Forgotten Password Could Not Be Replaced
+
+- **What was wrong:** the link for a new password signs the person in, and the app
+  ended that sign-in because no code had been entered. Three hours after the code an
+  open page failed piece by piece. A portal tab forgotten in the background counted its
+  own ten idle minutes and signed its owner out of the tab in use. "Application Under
+  Review" asked the server without a pause.
+- **Why it was not caught:** only the usual sign-in had been tried with the code
+  switched on, with one tab open, and nobody had counted the requests of a page that
+  waits.
+- **Fix:** `emailedLink.ts`, `accountRefused.ts` and `SecondStep.tsx`. A sign-out that
+  nobody asked for is `logout({ onlyHere: true })`.
+- **Lesson:** walk every way to sign in once with the second step on. The effect that
+  asks the server may not depend on something that is new after each answer.
+
+### 2026-12-29 - Work Was Lost Without A Question, And A Failed Load Looked Empty
+
+- **What was wrong:** analyses, wills, policies, messages and a dozen other pages were
+  left without a word about what had been typed. A will draft, or the footer of every
+  email, that could not be loaded was opened as an empty form, and "Save" stored the
+  empty form over it. Where two parts of one page could ask, the untouched one in front
+  kept the other from asking.
+- **Why it was not caught:** the question was tested with a stand-in for the router
+  that never put it to the guard.
+- **Fix:** `useUnfinishedWork` for every page whose work is stored at the end. All of
+  them answer for each other, tested with the real router.
+- **Lesson:** after a failed read show the failure, never an empty form that can be
+  saved. The router asks only the guard that was added last.
+
+### 2026-12-29 - An Older Copy Replaced What Had Just Been Typed Or Saved
+
+- **What was wrong:** an open form or letter started over from the list's copy when
+  somebody came back to its window after five minutes. Saving one automation text put the typed text of the other
+  one back. On the server, deleting a policy read the client's list, waited for storage
+  and wrote back the list it had read, without what was saved meanwhile.
+- **Why it was not caught:** the tests saved one thing at a time, and nothing happened
+  while they waited.
+- **Fix:** editors hold only what was changed, and the server reads a record again right
+  before it writes it whole.
+- **Lesson:** an editor takes over a record that was read again only while nothing in it
+  was changed. After a slow step, read again before you write.
+
+### 2026-12-29 - A Record Of Advice Could Not Be Finished
+
+- **What was wrong:** a rule of a module that names no field counted as broken, so a
+  module filled in to "100% complete" could not go on to the review. A contract that
+  does not say how its module is written was a conversation for the app and a form for
+  the server. Whether a module is complete was worked out in six places by four rules.
+  And the assistant that helps to write was told the client's identity, tax and contact
+  details, which it does not need.
+- **Why it was not caught:** the tests had contracts of their own, simpler than the ones
+  the server holds.
+- **Fix:** such a rule is a point for the adviser to check. The server completes a
+  contract where it is read, and `isModuleComplete` answers for all six places.
+- **Lesson:** test with the contracts the server holds. A missing value gets its meaning
+  in one place, where it is read. And read, word for word, what a model is told.
+
+### 2026-12-29 - One Character Could Stop A Document, And Markdown Was Printed As Signs
+
+- **What was wrong:** the fonts built into every PDF reader hold 218 characters. One
+  outside them, such as "≥", stopped a Record of Advice and garbled a whole line of a
+  client's schedule. What a model writes is Markdown, read in four places in four ways:
+  tables stood there as signs, and lines to sign on vanished from a will.
+- **Why it was not caught:** the tests wrote plain English of their own.
+- **Fix:** `pdfLetters.ts` for every PDF, and `readMarkdown` for everything a model
+  writes, on screen and on paper.
+- **Lesson:** give a document writer the text a model or a person really writes, with a
+  name from here and a number copied from a phone, and read the file to the end.
+
+### 2026-12-29 - A Needs Analysis Took Its Own Starting Values For Answers
+
+- **What was wrong:** a form begins with "No" or 0 in many fields. When it was filled in
+  from the client's record those counted as answers, and what was on file was left out
+  without a word. What the adviser had left out of a published analysis was shown to the
+  client.
+- **Why it was not caught:** the tests handed over the values themselves. The real form
+  draws only the field that is typed in, so it handed over old ones.
+- **Fix:** the form remembers which fields were ever changed (`useFormPrefill`), and one
+  function decides what a client is given of an analysis.
+- **Lesson:** whether somebody answered cannot be told from the value. Test with the real
+  form.
+
+### 2026-12-29 - A Shared Rule Went Live In The App But Not On The Server
+
+- **What was wrong:** the workflow that deploys the server named the shared folders one
+  by one, and many files the server is built from were not on its list. A merge that
+  changed only such a file was live in the app while the server kept the old rule until
+  its next deploy.
+- **Why it was not caught:** the list was right on the day it was written.
+- **Fix:** it names `src/shared/**`, and `src/__tests__/deploy-trigger.test.ts` compares
+  it with what the functions import.
+- **Lesson:** a list that has to follow the imports is checked against the imports.
+
+### 2026-12-29 - A File Was Sent That The Client Could Never See
+
+- **What was wrong:** a message can go to the portal alone, without an email. Its files
+  were stored and staff could open them, and the client's page did not mention them. A
+  newsletter with an unsaved correction was sent in the older wording, and whoever had
+  subscribed without a name was greeted by the first part of their address.
+- **Why it was not caught:** the tests ended at the sender's screen.
+- **Fix:** the client's page lists the files, and the buttons that send wait until the
+  changes are saved.
+- **Lesson:** open a message as the person who gets it.
+
+### 2026-12-29 - Tests That Failed By Chance
+
+- **What was wrong:** a test gave each message of a list its own time from the running
+  clock. When the clock ticked between two of them, the page put them in another order.
+  Another test took its stand-in for scrolling away before the page was closed. Rule
+  tests that read every screen ran into the general time limit on a busy machine.
+- **Why it was not caught:** each passed alone.
+- **Fix:** fixed times, a stand-in that stays, and a limit of their own for the rule
+  tests.
+- **Lesson:** a test's own `afterEach` runs before the page is closed. Nothing in a test
+  may depend on how fast it runs.
+
+### 2026-12-28 - The Database Could Not Be Rebuilt From Its Migrations (Near Miss)
+
+- **What was wrong:** six files in `supabase/migrations` did not apply to an empty
+  database. One used the type `citext` before it enabled the extension. The others
+  needed the schema `private`, which production has and no file made, so a rebuild
+  would have stopped at the push notifications.
+- **Why it was not caught:** every file had been tried on top of production, or on a
+  copy that already had what the file forgot. Nobody had started from nothing.
+- **Fix:** both are in the folder now, and `quality/migrations-from-empty.test.mjs`
+  builds the whole database in memory on every change.
+- **Lesson:** a rebuild that nobody has done is a hope. The same holds for the
+  backups, which have never run ([`STATUS.md`](STATUS.md#open-operator-items)).
+
+### 2026-12-28 - Relatives Who Share A Mailbox Were Taken For One Person
+
+- **What was wrong:** a child or a spouse enrolled on somebody else's address signs
+  in with one that was made up for them. The client list gave that address to every
+  staff screen, so signature requests, single messages and birthday greetings were
+  written to it. A client's documents were looked up by the mailbox, so a parent
+  could see a child's. A signature saved for next time was kept under the mailbox,
+  so the second person was offered the first one's.
+- **Why it was not caught:** in every test each person had an address of their own.
+- **Fix:** `client.email` is the address to write to and `signInEmail` the login, in
+  every list. Documents are found by the person, and a saved signature is kept for
+  the address and the name.
+- **Lesson:** an email address says where to write, not who somebody is. Whatever
+  belongs to a person is found by their id. Put two people on one address into the
+  test data.
+
+### 2026-12-28 - Nearly Every Client Was Missing From The Signer Search
+
+- **What was wrong:** "Select from System" on a signature document offered only
+  clients whose application is approved. Clients whom the practice imports wait for
+  that approval, so the search found hardly anybody and said "No matching clients
+  found".
+- **Why it was not caught:** the search kept a list of five statuses to let through,
+  and nothing in the app ever stores three of them. Its test used a sixth.
+- **Fix:** it leaves out who is closed, suspended, deleted or declined, and offers
+  everybody else.
+- **Lesson:** take a list of values from the code that writes them, in the test too.
+  And name who is left out, not who is let in, when a new value should not make
+  people disappear.
+
+### 2026-12-28 - Recalling A Document Recorded That Its Signers Had Declined
+
+- **What was wrong:** when the practice took a document back, every signer who had
+  not signed yet was stored as having declined it, with the sender's reason beside
+  their name, and the audit trail said so too. People who only get a copy were
+  counted as signers and told that their signature was recorded.
+- **Why it was not caught:** the tests asked whether the document was closed, not
+  what was said about the people on it. The records were read line by line only when
+  the whole path was walked with made-up people.
+- **Fix:** a recall is an event of its own and changes no signer.
+  `whoSigns` in `esign-signer-guards.ts` is the one count of signatures.
+- **Lesson:** an audit trail may only say what somebody did. When a state is reused
+  for something that resembles it, the record starts to lie.
+
+### 2026-12-28 - A Client's File Held Answers That Nobody Had Given
+
+- **What was wrong:** both profile pages opened with an answer to questions nobody
+  had been asked: Single, Employed, South African, contact by email, never smoked.
+  Staff read them as facts, and the first save of anything else stored them for
+  needs analyses, wills and the FICA risk report to read. "Add" stored an empty bank
+  account or family member. The overview called an ID or a proof of address "on
+  file" when only the number or the address had been typed. In a published medical
+  analysis the client read a template's answers: 35 years old, no dependants.
+- **Why it was not caught:** a form with a starting value looks finished, and the
+  clients in the tests had answered everything.
+- **Fix:** a question stays open until somebody answers it, an entry with nothing in
+  it is not stored, and a paper is on file when its file is (`unanswered.ts`,
+  `profileEntries.ts` and `storedFile.ts` in `src/shared/client-profile/`). Records
+  from before can still hold the old starting values, and `isAnswer` knows them.
+- **Lesson:** a default in a form is a claim about a person. Start empty, and test
+  with somebody who has said nothing.
+
+### 2026-12-28 - What The Practice Imported Was Not In The Client's File
+
+- **What was wrong:** an import wrote the ID number, the address and the work to the
+  client's application, and the file got them at the approval, which can be months
+  later. Until then the client list, the nightly screening, the prefilled forms and
+  the records of advice all took the client for one without an ID number. Documents
+  emailed to such a client were locked with the words "Not provided", while the email
+  told them to use their ID number.
+- **Why it was not caught:** the tests of the import looked at what it wrote, and the
+  tests of the readers started from a complete file. Nothing went from one to the
+  other.
+- **Fix:** `client-file-repository.ts` gives the file as an approval would complete
+  it, and stores nothing by reading. Without a number on file, the documents are not
+  sent.
+- **Lesson:** when a fact stands in two places, there is one function that reads it.
+  And a word for "nothing here" belongs on the screen only: it must never become a
+  value.
+
+### 2026-12-28 - New Clients Were Never Asked For Half Of Their Application
+
+- **What was wrong:** signing up creates the application with a name, an address and
+  a telephone number. The form took these for two finished pages, greeted every new
+  client with "resuming from Step 3 of 5", and never asked for the date of birth, the
+  identity number, the marital status or the address. The server accepted that.
+- **Why it was not caught:** the tests stored a page number without the answers of the
+  pages before it, so they never met somebody who had just signed up.
+- **Fix:** what each page needs stands in `src/shared/client-application/steps.ts`,
+  which the form and the server both ask.
+- **Lesson:** a page is done when its own answers are there, whatever a stored page
+  number says. Walk a flow once as somebody who arrives for the first time.
+
+### 2026-12-28 - The App Promised How Long An Emailed Link Lasts
+
+- **What was wrong:** the welcome email and the invitation of a colleague said 24
+  hours, the page for a forgotten password 15 minutes. One setting of the sign-in
+  service decides it for all of them, by default an hour, and the app cannot read it.
+- **Why it was not caught:** each text agreed with itself, and nobody opened a link in
+  the evening.
+- **Fix:** the texts say that the link works once and for a limited time, and how to
+  get a new one. `link-lifetimes.test.ts` fails when a number is promised again.
+- **Lesson:** do not state in words what another system decides.
+
+### 2026-12-28 - Email Addresses Stood In The Server's Request Log
+
+- **What was wrong:** every sign-in, most portal pages and every opened client file
+  asked for a record with the person's email address in the request's own address,
+  which Supabase logs for each request. For the profile the server did not even use
+  it.
+- **Why it was not caught:** the server's own log lines hide such details
+  (2026-12-27), but the platform writes this line by itself.
+- **Fix:** requests name a record by its key, and the server looks an address up.
+- **Lesson:** an address is logged wherever it passes. Nothing about a person belongs
+  in one, except an id.
+
 ### 2026-12-28 - The Unsaved Changes Question Did Not Open Again After A Refused Save
 
 - **What was wrong:** `useUnsavedChangesGuard` opened its question when the
@@ -70,6 +516,136 @@ that changes behaviour next time. An entry without a lesson is just a story.
   same state, so watch what is new about the event. And a test that fails now and
   then on code nobody changed can be right: find the cause before running it
   again.
+
+### 2026-12-27 - A Failed Request Was Shown As "Nothing Here"
+
+- **What was wrong:** in many places a list that could not be loaded was drawn as an
+  empty one: no messages, no templates, no wills, "not reviewed". Staff could take a
+  signed will for missing.
+- **Why it was not caught:** the readers returned `[]` in their `catch`, so the
+  messages that the screens had for a failure could never appear. Several of their
+  tests asked for exactly that: "returns empty array on failure".
+- **Fix:** readers pass the failure on, and the screens say so and offer to try again.
+  What is already on the screen stays when only a refresh fails.
+- **Lesson:** an error is not an empty list. A `catch` that returns something the
+  caller cannot tell from an answer hides the fault from the one person who could act
+  on it.
+
+### 2026-12-27 - One Press Could Send The Same Email Four Times
+
+- **What was wrong:** the app's request client tried every request again, up to three
+  times, when no answer came. For a write the first try may have done its work with
+  only the answer lost, and each repeat did it again: an email, an invitation, an
+  upload.
+- **Why it was not caught:** the retry was written and tested for reads, and lives in
+  the one place that every request passes through.
+- **Fix:** only reads are repeated, unless the caller says that a repeat is safe. When
+  no answer comes for a write, the message says that it may have gone through.
+  On the server, `idempotency.ts` does the work once for two requests with one key.
+- **Lesson:** a repeat is part of what a request does. Say for each write whether it
+  can stand one.
+
+### 2026-12-27 - Emails Were Reported As Sent When They Had Been Refused
+
+- **What was wrong:** `sendEmail({...})` answers `false` when the email service
+  refuses, and most callers did not look. Invitations to apply, reset passwords,
+  decisions on an application and signed copies were all shown as sent.
+- **Why it was not caught:** no test let the email service refuse.
+- **Fix:** each sender says who could not be emailed, on the screen where somebody can
+  act on it.
+- **Lesson:** a function that can fail without throwing needs a test for the failure at
+  every caller. But `throwOnError` inside a wider `try` is worse than either: it also
+  stops everything after it.
+
+### 2026-12-27 - A Needs Analysis Was Exported With Its First Page Only
+
+- **What was wrong:** "Export PDF" of all six needs analyses held only the first page.
+  The staff's PDF of a client's overview printed "Score undefined/100", and a saved
+  risk portrait had texts almost the colour of the paper.
+- **Why it was not caught:** the tests asked whether a PDF was made, not what was in it.
+  The screen beside the button looked right.
+- **Fix:** `src/test/pdfText.ts` reads a produced PDF in a test.
+- **Lesson:** the file is the product. Open it, read it to the end, and test its words.
+
+### 2026-12-27 - A Client's E-Signatures Page Had Always Been Empty
+
+- **What was wrong:** the list was limited to the caller's firm. A client has no firm,
+  so an ordinary client's page was empty, and Home never said that a document was
+  waiting for them, although the push message led there.
+- **Why it was not caught:** the route's test had replaced the check of the firm with
+  one that always says yes, so it proved the list and not who gets it.
+- **Fix:** `esign-client-envelope-view.ts` decides what a client sees, and the test uses
+  the real check.
+- **Lesson:** a test must not stand in for the rule it is there to test. Ask as each
+  kind of person who opens the page.
+
+### 2026-12-27 - Buttons And Requests That Led Nowhere
+
+- **What was wrong:** "View in Portal" in every email about a completed document opened
+  `/portal`, which has never been a page. Six groups of requests in the admin's code
+  went to addresses that no server route answers.
+- **Why it was not caught:** the server writes addresses that the app's router holds,
+  and the app calls addresses that the server holds. Each side's tests stood in for the
+  other.
+- **Fix:** `server-links.test.ts` compares every address the server writes with the
+  router, and `app-calls.contract.test.ts` every address the app calls with the routes.
+- **Lesson:** when two sides have to agree on a string, compare the two lists. A
+  stand-in agrees with everything.
+
+### 2026-12-27 - One Answer Was Stored Under Several Names
+
+- **What was wrong:** a client's gender, marital status and province were stored as
+  "male", "Male" or "M", depending on whether the client, staff or an import had
+  written them. The boxes on the page knew one spelling and stayed empty for the
+  others, and the will wizard started every married client as one in community of
+  property. The monthly income stood under two names, one for each page.
+- **Why it was not caught:** each page read back what it had written itself.
+- **Fix:** `profileAnswers.ts` holds the answers and recognises every spelling on file,
+  and `income.ts` keeps both names the same (`src/shared/client-profile/`).
+- **Lesson:** for every stored answer, test the reader with what each writer stores.
+
+### 2026-12-27 - The AI Provider Kept What We Sent It, And Had Closed Two Things We Used
+
+- **What was wrong:** summaries of clients' documents, advice conversations and the will
+  chat were sent to OpenAI without the setting that tells it to keep nothing. Apart from
+  that, it had retired the picture model and closed stored prompts and agent workflows:
+  every picture failed, and each article waited for a request that could only fail.
+- **Why it was not caught:** the tests answer for the provider, and a second request hid
+  the failure of the first.
+- **Fix:** every request says `store: false` (`ai-requests-not-stored.test.ts`), and the
+  requests to what is closed are gone.
+- **Lesson:** a fallback that works hides that the first way is dead, so log it as an
+  error. Read the provider's list of retired models whenever a model is chosen.
+
+### 2026-12-27 - The Weekly Cleanup Could Close Clients It Had Failed To Look Up
+
+- **What was wrong:** the cleanup closes a client whose sign-in account was deleted. The
+  sign-in library returns a failed lookup instead of throwing it, and the code read
+  every answer without a user as "deleted", so an outage on a Sunday night would have
+  closed live clients.
+- **Why it was not caught:** nothing tested the rule itself. The route's test stood in
+  for the whole cleanup.
+- **Fix:** only a 404 means that the account is gone.
+- **Lesson:** before anything is closed or deleted, "could not find out" and "is not
+  there" have to be two different answers. Look up how a library reports a failure.
+
+### 2026-12-27 - The Client Portal Was Sent An Adviser's Unfinished Analysis
+
+- **What was wrong:** the portal's home page and its service pages ask how far the
+  client's six needs analyses are. For one that was not published yet, the answer
+  held the adviser's whole draft, figures and notes included. The page only says that the adviser is
+  reviewing it, so nobody saw it there, but the draft was in the browser. The same
+  access rule let a client who sent the requests by hand publish, change or delete
+  their own analyses. It never reached another client's file.
+- **Why it was not caught:** the rule for a client's records means "may this person
+  see this client", and a client may see themselves. Every test asked as somebody
+  else. The screen was right, so looking at it showed nothing.
+- **Fix:** what the practice writes asks for the practice, and
+  `needs-analysis-client-view.ts` decides what a client is sent.
+  `practice-records-staff-only.contract.test.ts` asks as the client themselves, and
+  `every-route.contract.test.ts` asks every route as everybody else.
+- **Lesson:** test an access rule as the person it lets in, not only as those it
+  keeps out. Read the answer, not the page: whatever is sent has been shown.
 
 ### 2026-12-27 - Ask Vasco Stopped In The Middle Of An Answer And The Log Called It A Success
 

@@ -17,10 +17,15 @@ npm run build
 
 Build sequence:
 
-1. `scripts/seo/generate-seo-files.mjs` generates `sitemap.xml`, `robots.txt`, `llms.txt`, and SEO route data.
-2. `vite build` compiles the SPA into `dist/`.
-3. `scripts/seo/apply-static-seo.mjs` prerenders route-level `<head>` metadata and crawler-friendly static `<noscript>` body content.
-4. `scripts/seo/verify-seo-build.mjs` validates the generated output.
+1. `scripts/build/copy-pdfjs-assets.mjs` copies the PDF viewer's worker, fonts and character maps into `public/`.
+2. `scripts/build/generate-figma-webp.mjs` makes the smaller WebP copies of imported pictures.
+3. `scripts/seo/generate-seo-files.mjs` generates `sitemap.xml`, `robots.txt`, `llms.txt`, and SEO route data.
+4. `vite build` compiles the SPA into `dist/`.
+5. `scripts/seo/apply-static-seo.mjs` prerenders route-level `<head>` metadata and crawler-friendly static `<noscript>` body content.
+6. `scripts/seo/verify-seo-build.mjs` validates the generated output.
+
+Vercel runs `npm run build:deploy`: the same build, then the component library
+that `/design-system` shows (`npm run design-system:build`).
 
 SEO-related environment variables:
 
@@ -54,11 +59,17 @@ To verify Google Search Console:
 
 ## Feature flags
 
-Frontend Vite rollout flags for FNA intake and form prefill have been removed after production launch; those product paths are always on.
+Two build-time variables switch behaviour. Set them on the Vercel environment and
+redeploy:
 
-Edge-side FNA intake storage flags also exist:
+| Variable                  | Purpose                                                                                                                                                                                                                    |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_SITE_DESIGN`        | Only `legacy` does anything: it brings back the public website as it was before the redesign (`src/site/design.ts`).                                                                                                       |
+| `VITE_NW_FUNCTION_REGION` | The region the main Edge Function runs in for the browser's calls. Unset means `us-east-1`; `auto` or an empty value stops sending it. See [`../runbooks/edge-function-latency.md`](../runbooks/edge-function-latency.md). |
 
-| Secret                  | Purpose                                                          |
-| ----------------------- | ---------------------------------------------------------------- |
-| `FNA_INTAKE_DUAL_WRITE` | Mirrors writes during KV to Postgres migration/cutover windows.  |
-| `FNA_INTAKE_READ_FROM`  | Selects canonical read source, usually `postgres` after cutover. |
+Two Edge Function secrets steer where FNA intake is stored:
+
+| Secret                  | Purpose                                                                  |
+| ----------------------- | ------------------------------------------------------------------------ |
+| `FNA_INTAKE_DUAL_WRITE` | `true` also writes to Postgres. The default, `false`, writes to KV only. |
+| `FNA_INTAKE_READ_FROM`  | `postgres` reads from Postgres first. The default, `kv`, reads from KV.  |

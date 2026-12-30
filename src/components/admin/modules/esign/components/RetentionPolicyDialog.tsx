@@ -5,7 +5,8 @@
  * and drafted envelopes are kept before the daily sweep purges them.
  * Empty (or zero) fields mean "never purge" — the default. The
  * `delete_artifacts` toggle switches between soft-delete (recoverable
- * from the bin) and hard-delete (Storage objects and KV rows removed).
+ * from the bin) and hard-delete (the records go at once, the stored
+ * files stay).
  *
  * The dialog is deliberately terse — retention is a compliance tool,
  * not a growth tool. Each field carries a plain-English description
@@ -189,7 +190,7 @@ export function RetentionPolicyDialog({ open, onOpenChange, inline = false }: Pr
             <div className="flex-1">
               <div className="flex items-center justify-between gap-3">
                 <Label htmlFor="retention-purge" className="text-sm">
-                  Permanently delete artifacts
+                  Delete without the recovery bin
                 </Label>
                 <Switch
                   id="retention-purge"
@@ -198,9 +199,10 @@ export function RetentionPolicyDialog({ open, onOpenChange, inline = false }: Pr
                 />
               </div>
               <p className="text-[11px] text-amber-900 mt-1">
-                When on, the sweep removes the signed PDF, certificate, and attachments from
-                Storage. When off, envelopes are moved to the recovery bin where they remain
-                restorable for 90 days.
+                When on, the sweep deletes the envelope, its signers and its audit trail at once,
+                and nobody can restore them. The stored files (signed PDF, certificate and
+                attachments) are not removed. When off, envelopes are moved to the recovery bin
+                where they remain restorable for 90 days.
               </p>
             </div>
           </div>

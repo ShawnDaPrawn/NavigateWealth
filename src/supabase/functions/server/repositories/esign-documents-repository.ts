@@ -124,21 +124,15 @@ export const documents = {
   documentManifest(id: string, documentId: string): Promise<PageManifest | null> {
     return kv.get(EsignKeys.envelopeDocumentManifest(id, documentId));
   },
+  saveDocumentManifest(id: string, documentId: string, manifest: PageManifest) {
+    return kv.set(EsignKeys.envelopeDocumentManifest(id, documentId), manifest);
+  },
   removeDocumentManifest(id: string, documentId: string) {
     return kv.del(EsignKeys.envelopeDocumentManifest(id, documentId));
   },
   async removeFields(id: string, remaining: string[], removed: EsignField[]) {
     await kv.set(EsignKeys.envelopeFields(id), remaining);
     for (const f of removed) await kv.del(EsignKeys.field(f.id));
-  },
-  manifest(id: string): Promise<PageManifest | null> {
-    return kv.get(EsignKeys.envelopeManifest(id));
-  },
-  saveManifest(id: string, manifest: PageManifest) {
-    return kv.set(EsignKeys.envelopeManifest(id), manifest);
-  },
-  removeManifest(id: string) {
-    return kv.del(EsignKeys.envelopeManifest(id));
   },
   async recordMaterialisation(id: string, path: string, pageCount: number, hash: string) {
     const original = await documents.document(id);
@@ -167,6 +161,15 @@ export const documents = {
       page_count,
       hash,
     });
+  },
+  /** The record and the fields of a draft as they were read before its sending. */
+  async restoreDraft(envelopeId: string, document: EsignDocument | null, fields: EsignField[]) {
+    if (document) await kv.set(EsignKeys.PREFIX_DOCUMENT + document.id, document);
+    for (const field of fields) await documents.saveField(field);
+    await kv.set(
+      EsignKeys.envelopeFields(envelopeId),
+      fields.map((field) => field.id),
+    );
   },
   clearDraftFields(envelopeId: string, fields: EsignField[]) {
     const keys = fields

@@ -14,11 +14,10 @@
  *     `declined` | `voided` | `expired`
  *   • draft_retention_days         — inactive drafts (never sent)
  *
- * When `delete_artifacts` is true the sweep also removes the
- * generated Storage objects (signed PDF, certificate, attachments).
- * Otherwise it only soft-deletes the envelope record and lets the
- * Storage lifecycle rules (if configured externally) handle the
- * files.
+ * When `delete_artifacts` is true the envelope's records are deleted
+ * at once. Otherwise it goes to the recovery bin first. The stored
+ * files (signed PDF, certificate, attachments) stay either way:
+ * nothing here removes them.
  *
  * The sweep is firm-scoped: it loads every known policy, then scans
  * envelopes per firm. Absent a policy for a firm, that firm's rows
@@ -39,8 +38,8 @@ export interface RetentionPolicy {
   completed_retention_days: number | null;
   terminated_retention_days: number | null;
   draft_retention_days: number | null;
-  /** If true, permanently purge artifacts from Storage instead of just
-   *  marking the envelope soft-deleted. */
+  /** If true, delete the envelope's records at once instead of moving it to
+   *  the recovery bin. Its stored files stay either way. */
   delete_artifacts: boolean;
   updated_at: string;
 }

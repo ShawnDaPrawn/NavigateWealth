@@ -21,9 +21,9 @@ synthetic account demonstrates the same finding without widening the exposure.
 
 ## Scope
 
-In scope: the SPA, the `make-server-91ed8379` Supabase Edge Function, database
-migrations and row-level security policies, the provider portal worker, and the
-GitHub Actions workflows.
+In scope: the SPA, the eight Supabase Edge Functions in `supabase/functions/`,
+database migrations and row-level security policies, the provider portal worker,
+and the GitHub Actions workflows.
 
 Out of scope: findings that require an already-compromised administrator
 account, denial of service by volume, and reports against Supabase or Vercel
@@ -42,11 +42,12 @@ is wrong — but it is not news.
 Both are deliberate, documented, and load-bearing. `docs/STATUS.md` records the
 conditions under which each is removed.
 
-- **The Edge Function reflects any browser origin when `NW_ALLOWED_ORIGINS` is
-  unset**, and logs a warning. A stricter fallback locked production out once.
+- **The Edge Functions reflect any browser origin when `NW_ALLOWED_ORIGINS` is
+  unset**, and log a warning. A stricter fallback locked production out once.
   CORS is not the authorization boundary here; per-router authentication is.
-- **`verify_jwt = false` on the function**, because it exposes anonymous health
-  probes. Every sub-router applies its own authentication at mount time.
+- **`verify_jwt = false` on every function**, because each one exposes an
+  anonymous health probe. Every sub-router applies its own authentication at
+  mount time.
 
 A demonstration that per-router authentication is _missing_ somewhere is a real
 finding, and a serious one. The two settings above, on their own, are not.

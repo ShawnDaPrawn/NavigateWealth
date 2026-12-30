@@ -76,7 +76,22 @@ when the first full submission fails.
 [Document signing](isolated/signer.pw.ts) uses a generated PDF and a disposable
 invitation. It checks that signing requires consent, the final request carries
 the adopted signature even if profile storage fails, and expired invitations
-keep the document closed.
+keep the document closed. A photo of a signature is stored the right way up,
+measured with the library that prints the signed document. A tab that is loaded
+again opens the document again, and says so once it is signed.
+
+[Signing steps](isolated/signing-steps.pw.ts) follows "Start" and "Next field"
+through the required fields in reading order: text opens in place, a date or a
+tick is asked for, and the signature and the initials get a fresh pad each. A
+field left empty comes round again. On a phone each field is asked in a sheet.
+
+[Long lists](isolated/long-lists.pw.ts) opens the template picker and a batch
+from a CSV file on a small screen, and checks that every row can be reached
+and the batch can be sent.
+
+[PDF export](isolated/export.pw.ts) prints a long document of the app the way
+"Export PDF" does and counts the pages of the result, because a document that is
+printed from a layer over the screen loses everything after its first page.
 
 ## Tests using a running app
 

@@ -43,7 +43,7 @@ Primary advice domains represented in the UI and backend include risk planning, 
 - Node.js 22 (the version in `.nvmrc`) is recommended, because GitHub Actions uses it.
 - npm is used for dependency management.
 - No local Supabase backend is required for normal frontend development.
-- Deno is required only when running the Edge Function typecheck.
+- Deno is required only for the Edge Function typecheck and the Edge sign-in test.
 - Playwright browser binaries are required for E2E tests and provider automation.
 
 ### Install
@@ -97,7 +97,8 @@ The main scripts in the current `package.json` are:
 | Start Vite dev server                      | `npm run dev`                                                                |
 | Production build with SEO generation       | `npm run build`                                                              |
 | Verify SEO output only                     | `npm run seo:verify`                                                         |
-| Run Vitest once                            | `npm test`                                                                   |
+| Run every gate CI enforces                 | `npm run verify`                                                             |
+| Run Vitest once, backend suites included   | `npm test`                                                                   |
 | Run Vitest in watch mode                   | `npm run test:watch`                                                         |
 | Run Playwright E2E tests                   | `npm run test:e2e`                                                           |
 | Run Playwright headed                      | `npm run test:e2e:headed`                                                    |
@@ -128,7 +129,8 @@ The main scripts in the current `package.json` are:
 |-- src/
 |   |-- app/                            # The app shell: App.tsx (bootstrapping, global handlers),
 |   |                                   # AppProviders.tsx, AppRoutes.tsx (lazy routes), router/
-|   |-- assets/                         # Imported Figma/exported image assets
+|   |-- site/                           # The public website in the Navigator design
+|   |-- assets/                         # Images the app imports
 |   |-- components/
 |   |   |-- admin/modules/              # Admin/adviser operational modules
 |   |   |-- features/                   # Client-facing feature modules (onboarding, wills, …)
@@ -136,34 +138,42 @@ The main scripts in the current `package.json` are:
 |   |   |-- client/                     # Client-facing FNA, communication, e-sign areas
 |   |   |-- layout/                     # Public/dashboard layout
 |   |   |-- pages/                      # Route-level public and portal pages
-|   |   |-- providers/                  # AdminDataPrefetch (the app's providers are in src/app/)
+|   |   |-- providers/                  # Prefetch and cache helpers that src/app/ mounts
 |   |   |-- shared/                     # Shared UI/application helpers
 |   |   `-- ui/                         # Reusable UI primitives
-|   |-- config/                         # Frontend environment helpers
-|   |-- middleware/                     # Route policy helpers and tests
-|   |-- router/                         # Data-router wrapper
+|   |-- config/                         # Environment helpers and company facts
+|   |-- hooks/                          # Hooks used across the app
+|   |-- middleware/                     # What middleware.ts uses: route policy, share data, source map gate
 |   |-- services/                       # Browser-side domain services
-|   |-- shared/                         # Shared domain libraries and pure logic
-|   |-- supabase/functions/server/      # Hono Edge Function implementation
+|   |-- shared/                         # Logic the browser and the Edge Functions share
+|   |-- supabase/functions/             # The Edge Functions' code: server/ is the main one, seven small ones sit beside it
 |   |-- styles/                         # Styling support
+|   |-- test/                           # Test setup, mocks and the inventories the ratchets count
 |   |-- types/                          # Shared TypeScript types
 |   `-- utils/                          # API, auth, Supabase, formatting, quality utilities
 |-- supabase/
-|   |-- functions/make-server-91ed8379/ # Supabase deploy entrypoint
+|   |-- functions/                      # A deploy entrypoint for each of the eight Edge Functions
 |   |-- migrations/                     # Postgres migrations
 |   `-- cron/                           # Cron SQL and the publications smoke test
-|-- scripts/                            # SEO, provider worker, UAT, migration, smoke scripts
+|-- android/, ios/                      # The store apps: a Capacitor shell around the same web build
+|-- quality/                            # Ratchet baselines, database and sign-in tests, dependency rules
+|-- design-system/                      # The Untitled UI kit and its showcase
+|-- brand-source/                       # The brand pack as delivered
+|-- templates/                          # The monthly newsletter template
+|-- scripts/                            # Build, SEO, provider worker, UAT, operations and checks
 |-- docs/                               # Status, roadmap, guidelines, architecture, runbooks, archive
 |-- e2e/                                # Playwright specs
 |-- public/                             # Public assets, robots, service worker, generated SEO output
 |-- .github/
-|   |-- workflows/                      # Quality, e2e, deploy, worker, backup
+|   |-- workflows/                      # Quality, e2e, deploy, workers, app builds, backup, housekeeping
 |   |-- ISSUE_TEMPLATE/                 # Bug and operations-task forms
 |   |-- CODEOWNERS                      # Review routing for high-risk paths
 |   |-- dependabot.yml                  # Grouped weekly dependency updates
 |   `-- pull_request_template.md        # What a PR loads: the verify summary, ratchets, docs, risk
 |-- AGENTS.md                           # Working agreement for coding agents
 |-- SECURITY.md                         # Vulnerability reporting policy
+|-- middleware.ts                       # Vercel routing middleware
+|-- capacitor.config.ts                 # Store app settings
 |-- vite.config.ts
 |-- vitest.config.ts
 |-- playwright.config.ts
@@ -185,7 +195,7 @@ Use the narrowest reliable verification for the change:
 - Browser flows: `npm run test:e2e`
 - Optional rendered UI screenshot inspection: `npm run ui:inspect -- --path /route --output tmp/ui-inspect/check.png`
 
-GitHub's `Quality Check` workflow runs build, Vitest with coverage, SPA typecheck, ESLint, Prettier check, middleware typecheck, Deno edge-code typecheck with a ratchet baseline, focused FNA/form-prefill tests, npm audit capture, and quality issue publishing.
+GitHub's `Quality Check` workflow enforces the same gates as `npm run verify`: build and bundle size, Vitest with coverage floors for the app and the backend, typecheck of the app, the middleware and the Edge Functions, ESLint, Prettier, dependency rules, npm audit, and the database policy and Edge sign-in tests. A run that is not for a pull request also publishes a snapshot to the Issue Manager.
 
 ## Security And Operational Notes
 
@@ -203,18 +213,18 @@ GitHub's `Quality Check` workflow runs build, Vitest with coverage, SPA typechec
 
 Everything is indexed in [`docs/README.md`](docs/README.md). The entry points:
 
-| Document                                                         | Purpose                                                                                                |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [`docs/STATUS.md`](docs/STATUS.md)                               | What is true today: system shape, deliberate fallbacks, open operator items, open security follow-ups. |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md)                             | The live plan — what to build or fix next.                                                             |
-| [`docs/GUIDELINES.md`](docs/GUIDELINES.md)                       | How code must be structured.                                                                           |
-| [`docs/INCIDENTS.md`](docs/INCIDENTS.md)                         | What has gone wrong before, and the lesson from each.                                                  |
-| [`docs/architecture/overview.md`](docs/architecture/overview.md) | How a request travels from browser to Edge Function to storage.                                        |
-| [`docs/architecture/`](docs/architecture/)                       | Per-subsystem write-ups: provider worker, golden flows, OpenClaw gateway, build and SEO pipeline.      |
-| [`docs/runbooks/`](docs/runbooks/)                               | Operating, verifying and repairing things in production — including deployment and troubleshooting.    |
-| [`docs/decisions/`](docs/decisions/)                             | Why past choices were made.                                                                            |
-| [`AGENTS.md`](AGENTS.md)                                         | Working agreement for coding agents: before starting, shipping, deployment and credentials.            |
-| [`SECURITY.md`](SECURITY.md)                                     | Reporting a vulnerability, and the two design choices that look like findings and are not.             |
+| Document                                                         | Purpose                                                                                                        |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [`docs/STATUS.md`](docs/STATUS.md)                               | What is true today: system shape, deliberate fallbacks, open operator items, open security follow-ups.         |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md)                             | The live plan — what to build or fix next.                                                                     |
+| [`docs/GUIDELINES.md`](docs/GUIDELINES.md)                       | How code must be structured.                                                                                   |
+| [`docs/INCIDENTS.md`](docs/INCIDENTS.md)                         | What has gone wrong before, and the lesson from each.                                                          |
+| [`docs/architecture/overview.md`](docs/architecture/overview.md) | How a request travels from browser to Edge Function to storage.                                                |
+| [`docs/architecture/`](docs/architecture/)                       | One write-up per subsystem: store app, push, fund library, Ask Vasco, FNA wizards, provider automation, build. |
+| [`docs/runbooks/`](docs/runbooks/)                               | Operating, verifying and repairing things in production — including deployment and troubleshooting.            |
+| [`docs/decisions/`](docs/decisions/)                             | Why past choices were made.                                                                                    |
+| [`AGENTS.md`](AGENTS.md)                                         | Working agreement for coding agents: before starting, shipping, deployment and credentials.                    |
+| [`SECURITY.md`](SECURITY.md)                                     | Reporting a vulnerability, and the two design choices that look like findings and are not.                     |
 
 ## Contributing Guidelines
 

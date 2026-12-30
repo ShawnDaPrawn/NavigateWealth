@@ -126,6 +126,12 @@ Legend: ✅ has it · 🟡 partial/caveat · ❌ not offered.
 | Document hash verification endpoint | ✅ public `POST /verify-hash`                                                                                                                     | ❌                                                                                                             |
 | Audit trail                         | ✅ ~65 action verbs, append-only KV + Postgres shadow-write; CSV export; firm-wide audit search — **no hash chaining**                            | ✅ audit log per document                                                                                      |
 
+> **Update, 27 December 2026.** Sealing no longer fails open. When the seal
+> cannot be added, that is an error: nothing is stored, sent or recorded as
+> sealed, the sender is told, and the document is tried again
+> (`esign-pdf-protect.ts`, `esign-completion-queue.ts`,
+> `esign-expiry-service.ts`). The decision is unchanged.
+
 ### 2.5 Compliance posture (South Africa)
 
 | Aspect                                             | In-house                                                                                                                                                                                                                             | Documenso                                                                                                 |

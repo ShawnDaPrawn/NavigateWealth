@@ -18,54 +18,67 @@ not linked from this page, it should either be linked or be deleted.
 
 ## What each folder is for
 
-**`architecture/`** — how a subsystem is built and why. Durable explanations
-that change only when the design changes.
+**`architecture/`** — how a subsystem is built and why. Open one before you
+change that subsystem.
 
-- [`overview.md`](architecture/overview.md) — how a request travels from browser to Edge Function to storage, and the invariants on each leg
-- [`build-and-seo.md`](architecture/build-and-seo.md) — what `npm run build` does, the environment variable model, feature flags
-- [`provider-portal-worker.md`](architecture/provider-portal-worker.md) — the Playwright worker, its secrets, and debugging
-- [`provider-automation-golden-flows.md`](architecture/provider-automation-golden-flows.md) — protected regression flows for provider automation
-- [`provider-integration-reassessment.md`](architecture/provider-integration-reassessment.md) — why portal automation works only for Allan Gray, and the proposed rebuild (a proposal, with its open questions listed; not a decision record)
-- [`openclaw-gateway.md`](architecture/openclaw-gateway.md) — the OpenClaw gateway contract and capability model
-- [`fna-wizards.md`](architecture/fna-wizards.md) — the shared shell, four-step flow and client-key rules every FNA and INA wizard follows
-- [`mobile-app.md`](architecture/mobile-app.md) — the store app for Android and iOS: the Capacitor shell around the same web build, what the web app does differently inside it, and what a browser does that a WebView does not
-- [`push-notifications.md`](architecture/push-notifications.md) — push to the PWA and the store app through Firebase: the `notifications` function, the device table, the rules on what a notification may say, and the operator steps that switch it on
-- [`fund-library.md`](architecture/fund-library.md) — the fund library in Product management: the `funds` table and function, who may read and change it, and how policies will use it for their look-through asset mix and cost
-- [`ask-vasco.md`](architecture/ask-vasco.md) — the one engine behind Ask Vasco on the website, in the client portal and for the team: what each place may read, how the model is chosen, the three knowledge libraries, and the book figures it shares with Reporting
+- [`overview.md`](architecture/overview.md) — Start here: how a request travels from browser to Edge Function to storage, and what each of the eight functions is for
+- [`admin-modules.md`](architecture/admin-modules.md) — Every admin module, with the one constraint to know before changing it
+- [`build-and-seo.md`](architecture/build-and-seo.md) — Before changing the build, an environment variable, a switch or SEO output
+- [`fna-wizards.md`](architecture/fna-wizards.md) — Before changing an FNA or INA wizard: the shared shell, the four steps and the client-key rules
+- [`mobile-app.md`](architecture/mobile-app.md) — Before touching `android/`, `ios/` or a device feature: the store app, and what a WebView does differently
+- [`push-notifications.md`](architecture/push-notifications.md) — Before sending a notification from a new place, and the operator steps that switch push on
+- [`fund-library.md`](architecture/fund-library.md) — Before changing the fund library, its monthly refresh or the public Our Funds page
+- [`ask-vasco.md`](architecture/ask-vasco.md) — Before changing what Ask Vasco reads, says or runs on, in any of its three places
+- [`provider-portal-worker.md`](architecture/provider-portal-worker.md) — Before changing the browser worker for provider portals, or when a provider run fails
+- [`provider-automation-golden-flows.md`](architecture/provider-automation-golden-flows.md) — The provider flows that must keep working, each with the test that protects it
+- [`provider-integration-reassessment.md`](architecture/provider-integration-reassessment.md) — Why portal automation works only for Allan Gray, and the proposed rebuild. A proposal with open questions, not a decision
+- [`openclaw-gateway.md`](architecture/openclaw-gateway.md) — Before changing what the OpenClaw gateway may do
 
 **`runbooks/`** — how to operate, verify or repair something that is running.
 Written for someone acting under time pressure.
 
-- [`shipping.md`](runbooks/shipping.md) — what `npm run verify` runs, how each gate is read, the traps that have cost a CI cycle, and what blocks a merge after the checks are green
+Shipping and running the platform:
+
+- [`shipping.md`](runbooks/shipping.md) — Before a push, or when a gate fails or cannot run, or a merge is stuck
   - Claude skill that runs the shipping steps on request: [`ship`](../.claude/skills/ship/SKILL.md)
-- [`deployment.md`](runbooks/deployment.md) — how each part reaches production, and the manual paths that exist for recovery
-- [`backup-and-restore.md`](runbooks/backup-and-restore.md) — what is backed up (database, Storage objects, the locked off-site copy), how to finish configuring each leg, and how to get the platform back
-- [`troubleshooting.md`](runbooks/troubleshooting.md) — first things to check for symptoms that have come up before
-- [`scheduled-jobs.md`](runbooks/scheduled-jobs.md) — every `pg_cron` job, the green-when-broken trap, and repair procedure
-- [`edge-function-latency.md`](runbooks/edge-function-latency.md) — diagnosing slow Edge Function responses
-- [`edge-function-metrics.md`](runbooks/edge-function-metrics.md) — reading the function's metrics
-- [`email-provider-cutover.md`](runbooks/email-provider-cutover.md) — switching email providers
-- [`goaml-morning-digest.md`](runbooks/goaml-morning-digest.md) — the 08:00 SAST GoAML digest automation
-- [`shared-household-mailboxes.md`](runbooks/shared-household-mailboxes.md) — households sharing one contact inbox
-- [`form-prefill.md`](runbooks/form-prefill.md) — form prefill operations
-- [`fna-intake.md`](runbooks/fna-intake.md) — adviser and support operations for client-led FNA intake
-- [`seo.md`](runbooks/seo.md) — the SEO build pipeline and its recurring operational steps
-- [Staff two-factor sign-in](runbooks/staff-two-factor.md) — session checks, role rollout and verification
-- [`vercel-deployment-storage.md`](runbooks/vercel-deployment-storage.md) — why the Vercel storage allowance fills, and how to reclaim it
-- [`social-automation.md`](runbooks/social-automation.md) — the routine-driven weekly social pipeline: the database contract a Claude/ChatGPT routine works through, Buffer as the publishing rail, setup, monitoring and failure modes
-- [`social-channel-assets.md`](runbooks/social-channel-assets.md) — the Assets tab's media per channel: the `/social-library` endpoint an outside agent (ChatGPT) fills it through, the token in Vault, what is accepted, and the SQL a publishing routine uses
-- [`portfolio-table.md`](runbooks/portfolio-table.md) — the provider/product policy book in the Integrations Portfolio tab: the spreadsheet download/upload round trip, the `/integrations/portfolio-table` endpoint an external agent updates it through, the match rules (client name + policy number), the token in Vault, and failure modes
-- [`client-totals-refresh.md`](runbooks/client-totals-refresh.md) — how a policy written straight into the database (an agent through the Supabase connector) still updates the client's profile totals: the trigger, the worker, checking it, and what it does not cover
-- [`agent-tasks.md`](runbooks/agent-tasks.md) — a To-Do card worked by an agent: giving and taking it back, what the agent reads and may write, how it reaches Review, and the check for the database rules
-- [`policy-document-intake.md`](runbooks/policy-document-intake.md) — how an agent with no login (the update bot, through the Supabase connector) attaches a policy PDF: the SQL hand-over, parts for large files, status, retries, the worker and failure modes
-- [`newsletter-intake.md`](runbooks/newsletter-intake.md) — how the monthly routine hands over the newsletter PDF (HTTPS endpoint or the Supabase-connector SQL function), what the admin then sees, limits and failure modes
-  - Claude skill for the monthly hand-over, for a session with the repository checked out: [`newsletter-monthly-intake`](../.claude/skills/newsletter-monthly-intake/SKILL.md)
-  - Claude skill the monthly routine follows to research, write, render and hand over The Wealth Compass: [`newsletter-monthly-generate`](../.claude/skills/newsletter-monthly-generate/SKILL.md)
-  - Claude skills for the two halves of that pipeline, for a session with the repository checked out: [`social-weekly-generate`](../.claude/skills/social-weekly-generate/SKILL.md) and [`social-weekly-schedule`](../.claude/skills/social-weekly-schedule/SKILL.md)
+- [`deployment.md`](runbooks/deployment.md) — When a deploy fails or must be rolled back, or a domain or redirect is wrong
+- [`troubleshooting.md`](runbooks/troubleshooting.md) — First things to check for a symptom that has come up before
+- [`backup-and-restore.md`](runbooks/backup-and-restore.md) — What is backed up, how to finish switching each leg on, and how to get the platform back
+- [`scheduled-jobs.md`](runbooks/scheduled-jobs.md) — When a timed job did not run, or before adding one: every `pg_cron` job, and why "succeeded" can still mean broken
+- [`edge-function-latency.md`](runbooks/edge-function-latency.md) — When the app is slow: where the time goes, and what makes it shorter
+- [`edge-function-metrics.md`](runbooks/edge-function-metrics.md) — To measure error rate and latency per route family
+- [`email-provider-cutover.md`](runbooks/email-provider-cutover.md) — To move platform email from SendGrid to Amazon SES, or back
+- [`seo.md`](runbooks/seo.md) — The SEO build in production: one-time setup and recurring checks
+- [`vercel-deployment-storage.md`](runbooks/vercel-deployment-storage.md) — When the Vercel storage allowance fills
+
+Staff access and outside agents:
+
+- [`staff-two-factor.md`](runbooks/staff-two-factor.md) — Staff two-factor sign-in: session checks, switching it on for a role, and verification
+- [`password-manager.md`](runbooks/password-manager.md) — The Agent Hub: connecting Claude, ChatGPT or another agent, what each may do, and the logins and skills it reads
+- [`agent-tasks.md`](runbooks/agent-tasks.md) — A To-Do card worked by an agent: giving it, what the agent reads and may write, and how it reaches Review
+
+Clients, policies and forms:
+
+- [`portfolio-table.md`](runbooks/portfolio-table.md) — The policy book as a spreadsheet: the download and upload round trip, and the endpoint an outside agent updates it through
+- [`policy-document-intake.md`](runbooks/policy-document-intake.md) — How an agent with no login attaches a policy PDF through the Supabase connector
+- [`client-totals-refresh.md`](runbooks/client-totals-refresh.md) — How a policy written straight into the database still updates the client's totals
+- [`shared-household-mailboxes.md`](runbooks/shared-household-mailboxes.md) — Before changing a client's email when a household shares one inbox
+- [`fna-intake.md`](runbooks/fna-intake.md) — Supporting client-led FNA intake
+- [`form-prefill.md`](runbooks/form-prefill.md) — Operating form prefill
+- [`goaml-morning-digest.md`](runbooks/goaml-morning-digest.md) — The 08:00 GoAML digest: how it runs and what to do when it does not arrive
+
+Newsletter and social media:
+
+- [`newsletter-intake.md`](runbooks/newsletter-intake.md) — How the monthly routine hands over the newsletter PDF, what the admin then sees, and failure modes
+  - Claude skills: hand a finished PDF over ([`newsletter-monthly-intake`](../.claude/skills/newsletter-monthly-intake/SKILL.md)), or research, write and hand over an issue of The Wealth Compass ([`newsletter-monthly-generate`](../.claude/skills/newsletter-monthly-generate/SKILL.md))
+- [`social-automation.md`](runbooks/social-automation.md) — The weekly social pipeline a Claude or ChatGPT routine runs, with Buffer publishing: setup, monitoring and failure modes
+  - Claude skills for its two halves: [`social-weekly-generate`](../.claude/skills/social-weekly-generate/SKILL.md) and [`social-weekly-schedule`](../.claude/skills/social-weekly-schedule/SKILL.md)
+- [`social-channel-assets.md`](runbooks/social-channel-assets.md) — The Assets tab's media library: how an outside agent fills it, and what is accepted
 
 **`decisions/`** — one file per decision that closed an open question, named
 `YYYY-MM-DD-<decision>.md`. A decision record states what was chosen, what was
-rejected, and why. It is not updated afterwards; a later reversal is a new file.
+rejected, and why. It is not rewritten afterwards: a fact that changes gets a dated
+note beside it, and a later reversal is a new file.
 
 - [`2026-08-30-keep-in-house-esign.md`](decisions/2026-08-30-keep-in-house-esign.md) — keep the in-house e-sign platform rather than adopting Documenso
 
@@ -79,6 +92,8 @@ are kept because they explain how the present was arrived at, and because live
 documents cite their finding IDs and section numbers.
 
 - [`production-readiness-ledger-2026.md`](archive/production-readiness-ledger-2026.md) — the former status ledger, verbatim, covering 2026-04 to 2026-09. Superseded by `STATUS.md`, `ROADMAP.md` and `INCIDENTS.md`, but still the source for the numbered operator walkthroughs (§ 3.2 CORS, § 3.6 password policy, § 3.8 backup) that other files cite by section.
+- [`2026-12-status-history.md`](archive/2026-12-status-history.md) — what `STATUS.md` and `ROADMAP.md` said about finished work until December 2026: how things came to be the way they are.
+- [`2026-12-merged-branches.md`](archive/2026-12-merged-branches.md) — the merged branches on GitHub that can be removed, and where the last commit of each stays.
 - [`2026-08-architecture-remediation-plan.md`](archive/2026-08-architecture-remediation-plan.md) — the sequenced security and correctness fix list. `ROADMAP.md` uses its finding IDs (S4, A5, …).
 - [`2026-08-architecture-enhancement-plan.md`](archive/2026-08-architecture-enhancement-plan.md) — the target-state blueprint. `ROADMAP.md` uses its fitness-function IDs (F1–F10) and stage letters.
 - [`2026-06-security-audit.md`](archive/2026-06-security-audit.md) — the June audit. **Its findings were remediated**; read it as history, not as an open incident.
@@ -95,7 +110,6 @@ Short READMEs live next to the thing they describe, which is where they belong.
 | [`../README.md`](../README.md)                                                                                                   | Project front page: what the app is, quick start, commands                                              |
 | [`../SECURITY.md`](../SECURITY.md)                                                                                               | Vulnerability reporting, scope, and the design choices that look like findings                          |
 | [`../.github/pull_request_template.md`](../.github/pull_request_template.md)                                                     | What a PR loads: the `npm run verify` summary, ratchets, documentation and risk                         |
-| [Admin module guide](architecture/admin-modules.md)                                                                              | Module folders, shared constraints and links to local guides                                            |
 | [Signing sessions](../src/components/esign-signer/README.md)                                                                     | Session boundaries, document rendering and retry checks                                                 |
 | [`../src/components/features/README.md`](../src/components/features/README.md)                                                   | What a client-facing feature module is, and why the directory is not called `modules/`                  |
 | [`../design-system/README.md`](../design-system/README.md)                                                                       | The central design system: the Untitled UI kit, its theme, and the /design-system page                  |
@@ -119,7 +133,8 @@ Short READMEs live next to the thing they describe, which is where they belong.
 
 ## Conventions
 
-Three rules keep this from growing back into an unreadable pile.
+Three rules keep this from growing back into an unreadable pile. A test holds the
+third; the first two are habits.
 
 1. **Status is rewritten, never appended.** `STATUS.md` describes today. When
    something changes, edit the sentence that is now wrong. An "Addendum as of
@@ -133,14 +148,9 @@ Three rules keep this from growing back into an unreadable pile.
    from this page. A document nobody can find is a document nobody maintains;
    three runbooks here had no inbound link at all before this index existed.
 
-These are enforced, not merely asked for. `src/__tests__/docs-links.test.ts`
-fails the build when a relative link in any Markdown file does not resolve, and
-when a Markdown file is not reachable from this page. It runs in `npm test`, so
-a move that misses a reference is caught before the push rather than months
-later by whoever was following the link.
-
-Rule 1 is the one no test can enforce — it is a habit. The other two now have
-teeth.
+`src/__tests__/docs-links.test.ts` fails when a relative link in any Markdown file
+does not resolve, and when a Markdown file is not reachable from this page. It runs
+in `npm test`, so a move that misses a reference is caught before the push.
 
 ## The sweep
 
