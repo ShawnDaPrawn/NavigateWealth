@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Push in the store app: nothing happens outside it, permission comes first,
  * the token is registered with the right platform, and a tap opens only a

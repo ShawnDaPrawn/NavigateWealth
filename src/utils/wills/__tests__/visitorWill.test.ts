@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * A visitor's answers kept on their device: kept, read back, too old, and
  * storage that holds something else or refuses.

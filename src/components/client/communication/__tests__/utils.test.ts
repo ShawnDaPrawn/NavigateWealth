@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * client/communication/utils — unit tests (Phase 4 coverage push).
  *

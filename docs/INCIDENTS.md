@@ -815,6 +815,10 @@ that changes behaviour next time. An entry without a lesson is just a story.
 - **Still open:** six attempts and a re-run get most changes out, so a merge can
   sit undeployed until someone looks. The way out to try next is to bundle on
   the runner instead of at Supabase.
+- **Since then:** of the 85 real deploys from 25 December to 1 January, 10 were
+  refused six times in a row, still two in three attempts. From January 2027 the
+  step tries twelve times over about 13 minutes. That should leave one deploy in
+  a hundred to run again by hand.
 - **Why we got it wrong:** the "revision before #904 deployed first time" was a
   redeploy of what was already live. Supabase answers that in about a second
   without building anything. The real deploy of that revision had been refused

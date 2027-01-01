@@ -52,8 +52,9 @@ Every PR is gated by `.github/workflows/quality-check.yml`: format, ESLint,
 three typechecks (SPA, middleware, Deno), dependency-cruiser boundaries,
 `npm audit`, the database and auth tests, unit tests, coverage floors, the
 production build and its bundle size. `e2e-smoke` is a required check as well.
-The gates run as three parallel jobs (`static-checks`, `vitest`,
-`backend-coverage`) and the required `quality-check` job collects their results
+The gates run as parallel jobs (`static-checks`, `backend-coverage`, and the whole
+suite in four parts, `tests`, which `vitest` puts together and holds against the
+coverage floors) and the required `quality-check` job collects their results
 and decides; a superseded PR run is cancelled. Both required checks take their
 Node version from `.nvmrc` (22). Vercel builds production on its own project
 setting (24.x), which `.nvmrc` does not change.

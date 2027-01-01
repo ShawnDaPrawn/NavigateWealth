@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Turning push on and off in the browser, and keeping the token fresh.
  * Firebase and the server are stood in for; the browser's permission,

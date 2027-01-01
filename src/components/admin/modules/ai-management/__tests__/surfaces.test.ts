@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The Overview reads where Vasco works from the server, so it describes the
  * access each place really has rather than a copy kept in the browser.

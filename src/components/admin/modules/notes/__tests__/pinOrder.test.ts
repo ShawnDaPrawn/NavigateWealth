@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Pins the notes board's pin-order rules.
  *

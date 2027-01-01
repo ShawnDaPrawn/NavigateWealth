@@ -269,6 +269,32 @@ describe('verify: covers every gate CI enforces', () => {
     }
   });
 
+  it('runs every part of the suite, and puts every part together', () => {
+    const listed = /^ {8}part: \[(.+)\]$/m.exec(workflow)![1];
+    const parts = listed.split(', ');
+    expect(parts).toEqual(parts.map((_, index) => String(index + 1)));
+    for (const [written, times] of [
+      [`--shard=\${{ matrix.part }}/${parts.length} `, 1],
+      [`for part in ${parts.join(' ')}; do`, 1],
+      [`blob-{${parts.join(',')}}-${parts.length}.json &&`, 1],
+      ['--shard', 1],
+      ['--merge-reports', 1],
+    ] as const) {
+      expect(workflow.split(written).length - 1, written).toBe(times);
+    }
+  });
+
+  it('decides only after every job, and on how each one ended', () => {
+    const jobs = [...workflow.matchAll(/^ {2}([\w-]+):$/gm)].map((match) => match[1]);
+    const others = jobs
+      .slice(jobs.indexOf('static-checks'))
+      .filter((job) => job !== 'quality-check');
+    expect(others.length).toBeGreaterThan(3);
+    const decides = workflow.slice(workflow.indexOf('\n  quality-check:\n'));
+    expect(decides).toContain(`\n    needs: [${others.join(', ')}]\n`);
+    for (const job of others) expect(decides).toContain(`\${{ needs.${job}.result }}`);
+  });
+
   it('reads its floors from baseline files that exist', () => {
     for (const candidate of GATES) {
       if (!candidate.baseline) continue;

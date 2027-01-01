@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Printing a preview: the page markup and the print rules go to a new window.
  * Form pages always get their print rules, so a letter and a form can print

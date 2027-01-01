@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { createEvent, fireEvent } from '@testing-library/react';
 import { ignoreStrayFileDrops } from '../strayFileDrops';

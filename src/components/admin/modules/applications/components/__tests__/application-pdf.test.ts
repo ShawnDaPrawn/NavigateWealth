@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** The application PDF holds every section of the review page. */
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { readPdfPages } from '@/test/pdfText';
