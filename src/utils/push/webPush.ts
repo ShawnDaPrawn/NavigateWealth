@@ -57,12 +57,20 @@ function isAppleMobile(): boolean {
   );
 }
 
+/** Some browsers have nothing behind the name, and some refuse it. */
+function serviceWorkers(): ServiceWorkerContainer | null {
+  try {
+    return navigator.serviceWorker ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function webPushSupport(): WebPushSupport {
   if (isNativeApp()) return 'native';
   if (typeof window === 'undefined') return 'unsupported';
   if (isAppleMobile() && !isStandaloneDisplay()) return 'needs-install';
-  const capable =
-    'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const capable = serviceWorkers() && 'PushManager' in window && 'Notification' in window;
   return capable ? 'supported' : 'unsupported';
 }
 
@@ -101,12 +109,13 @@ export function webPushState(ownerId?: string): WebPushState {
 }
 
 async function serviceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
-  if (!('serviceWorker' in navigator)) return null;
-  const existing = await navigator.serviceWorker.getRegistration();
+  const workers = serviceWorkers();
+  if (!workers) return null;
+  const existing = await workers.getRegistration();
   if (existing) return existing;
   // The worker registers on page load (App.tsx); wait a little for it.
   return Promise.race([
-    navigator.serviceWorker.ready,
+    workers.ready,
     new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
   ]);
 }
