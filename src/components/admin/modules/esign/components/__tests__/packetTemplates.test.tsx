@@ -326,6 +326,16 @@ describe('template library', () => {
     expect(screen.getByText(/used 4×/)).toBeTruthy();
   });
 
+  it('opens a template without waiting for its use to be counted', async () => {
+    esignApi.useTemplate.mockReturnValueOnce(new Promise(() => {}));
+    const onUseTemplate = vi.fn();
+    render(<TemplateLibrary onUseTemplate={onUseTemplate} />);
+    await screen.findByText('Mandate');
+    change(screen.getByLabelText('Search templates'), 'INVESTMENT');
+    click('Use');
+    expect(onUseTemplate).toHaveBeenCalledWith(mandate);
+  });
+
   it('passes a trimmed seed to the template builder and clears the form only after success', async () => {
     const start = vi.fn().mockImplementationOnce(() => {
       throw new Error('Builder unavailable');

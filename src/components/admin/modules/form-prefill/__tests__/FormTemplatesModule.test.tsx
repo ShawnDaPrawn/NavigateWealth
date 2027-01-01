@@ -115,6 +115,38 @@ it('requires a name and PDF, preserves the upload on failure, then opens the new
   expect(forms.updateTemplateMappings).not.toHaveBeenCalled();
 });
 
+it('keeps a field mapped a moment ago when the next one is mapped, and shows what is stored after a failure', async () => {
+  const fields = ['First', 'Last'].map((label) => ({
+    id: label,
+    label,
+    name: label,
+    type: 'text',
+  }));
+  forms.listFormTemplates.mockResolvedValue([{ ...template, fields }]);
+  open();
+  const field = (label: string) =>
+    screen.findByRole('combobox', { name: `Client data for ${label}` });
+  const map = async (label: string, to: string) => {
+    fireEvent.keyDown(await field(label), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('option', { name: to }));
+  };
+  let fail = (_reason: Error) => {};
+  forms.updateTemplateMappings.mockReturnValueOnce(new Promise((_done, no) => (fail = no)));
+  await map('First', 'First name');
+  forms.updateTemplateMappings.mockResolvedValueOnce({ status: 'ready', updatedAt: 'now' });
+  await map('Last', 'Last name');
+  expect(forms.updateTemplateMappings).toHaveBeenLastCalledWith('t1', [
+    { ...fields[0], canonicalKey: 'profile_first_name' },
+    { ...fields[1], canonicalKey: 'profile_last_name' },
+  ]);
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Field mapping saved'));
+  expect((await field('First')).textContent).toBe('First name');
+
+  fail(new Error('Offline'));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to save mapping'));
+  expect((await field('First')).textContent).toBe('Not mapped');
+});
+
 it('retries a linked client preview without filling, downloading or applying changes', async () => {
   forms.previewTemplatePrefill
     .mockRejectedValueOnce(new Error('Offline'))

@@ -157,6 +157,25 @@ export function FormTemplatesModule({
     }
   };
 
+  /**
+   * Saves every field of a template. They stand on the screen at once: a field that is
+   * mapped while the one before is still being saved adds to it, and does not undo it.
+   */
+  const saveFields = async (id: string, fields: FormTemplateRecord['fields']) => {
+    const show = (change: Partial<FormTemplateRecord>) =>
+      setTemplates((prev) => prev.map((one) => (one.id === id ? { ...one, ...change } : one)));
+    show({ fields });
+    try {
+      const { status, updatedAt } = await updateTemplateMappings(id, fields);
+      show({ status, updatedAt });
+      forgetFormsPageCopy();
+      return true;
+    } catch {
+      await loadTemplates();
+      return false;
+    }
+  };
+
   const handleAutoMap = async () => {
     if (!selectedTemplate) return;
 
@@ -171,14 +190,9 @@ export function FormTemplatesModule({
       return;
     }
 
-    try {
-      const updated = await updateTemplateMappings(selectedTemplate.id, fields);
-      setTemplates((prev) =>
-        prev.map((template) => (template.id === updated.id ? updated : template)),
-      );
-      forgetFormsPageCopy();
+    if (await saveFields(selectedTemplate.id, fields)) {
       toast.success(`Auto-assigned ${assignedCount} ${assignedCount === 1 ? 'field' : 'fields'}`);
-    } catch {
+    } else {
       toast.error('Failed to auto-assign fields');
     }
   };
@@ -190,16 +204,8 @@ export function FormTemplatesModule({
       field.id === fieldId ? { ...field, canonicalKey } : field,
     );
 
-    try {
-      const updated = await updateTemplateMappings(selectedTemplate.id, fields);
-      setTemplates((prev) =>
-        prev.map((template) => (template.id === updated.id ? updated : template)),
-      );
-      forgetFormsPageCopy();
-      toast.success('Field mapping saved');
-    } catch {
-      toast.error('Failed to save mapping');
-    }
+    if (await saveFields(selectedTemplate.id, fields)) toast.success('Field mapping saved');
+    else toast.error('Failed to save mapping');
   };
 
   const handleFillPreview = async () => {

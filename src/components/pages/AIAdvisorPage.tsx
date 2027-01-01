@@ -218,6 +218,11 @@ export function AIAdvisorPage() {
     },
   });
 
+  // Several quick presses make one chat.
+  const startChat = () => {
+    if (!createSessionMutation.isPending) createSessionMutation.mutate();
+  };
+
   const clearChatMutation = useMutation({
     mutationFn: async (sessionId: string) =>
       api.delete<{ success: boolean }>(
@@ -402,7 +407,7 @@ export function AIAdvisorPage() {
               onSendMessage={() => void handleSendMessage()}
               onExpand={() => setIsExpanded(true)}
               onClear={() => void handleClearChat()}
-              onNewChat={() => createSessionMutation.mutate()}
+              onNewChat={startChat}
               disableActions={isStreaming}
               disableClear={!activeSession}
               isWelcomeMessage={isWelcomeMessage}
@@ -521,7 +526,7 @@ export function AIAdvisorPage() {
             onInputChange={setInput}
             onSendMessage={() => void handleSendMessage()}
             onSelectSession={setActiveSessionId}
-            onCreateSession={() => createSessionMutation.mutate()}
+            onCreateSession={startChat}
             onClearSession={() => void handleClearChat()}
             onDeleteSession={() => void handleDeleteChat()}
             onClose={() => setIsExpanded(false)}
