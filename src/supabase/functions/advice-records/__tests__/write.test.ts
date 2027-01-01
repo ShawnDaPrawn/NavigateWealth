@@ -185,6 +185,39 @@ describe('the assistant writes a record', () => {
 });
 
 describe('what the assistant is told', () => {
+  it('leaves them out of what the adviser typed anywhere in the record too', async () => {
+    const typed = 'Cedar Example, ID 8001015009087, 082 123 4567, cedar@example.invalid';
+    const line = { label: typed, value: typed };
+    const base = record();
+    const content = record({
+      people: base.people.map((one) => ({
+        ...one,
+        facts: [line],
+        products: [
+          { type: typed, product: typed, number: 'OL-112233', value: typed, premium: typed },
+        ],
+      })),
+      overview: {
+        ...{ request: typed, summary: '', circumstances: typed, objectives: [typed] },
+        ...{ riskProfile: typed, limits: typed, nextSteps: [typed] },
+      },
+      topics: base.topics.map((topic) => ({
+        ...{ ...topic, need: typed, recommendation: typed, reasons: [typed], risks: [typed] },
+        answers: { [topic.contract.questions[0].id]: typed },
+        terms: [line],
+        options: [{ name: typed, detail: typed, cost: typed, outcome: typed }],
+        comparison: topic.comparison.map((row) => ({ ...row, current: typed })),
+        costs: topic.costs.map((row) => ({ ...row, amount: typed })),
+      })),
+    });
+    const { asked } = await write(content);
+    expect(asked).toHaveLength(3);
+    for (const { user } of asked) {
+      expect(user).not.toMatch(/8001015009087|082 ?\d{3}|@|cedar\s+example|OL-112233/i);
+      expect(user).toContain('Cedar, ID');
+    }
+  });
+
   it('leaves out surnames, identity and policy numbers and contact details', async () => {
     const { asked } = await write(
       record({ notes: 'Cedar Example, ID 8001015009087, call 082 123 4567' }),

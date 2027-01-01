@@ -106,27 +106,46 @@ function cleaner(content: AdviceRecordContent) {
     );
 }
 
-function sourcesOf(content: AdviceRecordContent, files: readonly SourceText[]) {
+/** One request. Everything in it is cleaned, because anything can be typed anywhere. */
+function requestOf(
+  content: AdviceRecordContent,
+  files: readonly SourceText[],
+  rest: Record<string, unknown>,
+): string {
   const clean = cleaner(content);
-  let left = ALL_FILES_CHARS;
-  return {
-    clients: content.people.map(({ firstName, facts, products }) => ({
-      name: firstName || 'The client',
-      facts: Object.fromEntries(
-        facts.filter(({ value }) => !blank(value)).map(({ label, value }) => [label, clean(value)]),
-      ),
-      has_now: products.map(({ type, product, value, premium }) => ({
-        ...{ type, product, cover_or_value: value, premium },
-      })),
-    })),
-    notes: clean(content.notes),
-    documents: files.map(({ name, text }) => {
-      const sent = clean(text).slice(0, Math.min(FILE_CHARS, left));
-      left -= sent.length;
-      return { name: clean(name), text: sent };
-    }),
+  const all = (value: unknown): unknown => {
+    if (typeof value === 'string') return clean(value);
+    if (Array.isArray(value)) return value.map(all);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.entries(value).map(([key, one]) => [clean(key), all(one)]));
   };
+  return JSON.stringify({
+    ...(all({ ...whoAndWhat(content), ...rest }) as Record<string, unknown>),
+    documents: documentsOf(files, clean),
+  });
 }
+
+function documentsOf(files: readonly SourceText[], clean: (text: string) => string) {
+  let left = ALL_FILES_CHARS;
+  return files.map(({ name, text }) => {
+    const sent = clean(text).slice(0, Math.min(FILE_CHARS, left));
+    left -= sent.length;
+    return { name: clean(name), text: sent };
+  });
+}
+
+const whoAndWhat = ({ people, notes }: AdviceRecordContent) => ({
+  clients: people.map(({ firstName, facts, products }) => ({
+    name: firstName || 'The client',
+    facts: Object.fromEntries(
+      facts.filter(({ value }) => !blank(value)).map(({ label, value }) => [label, value]),
+    ),
+    has_now: products.map(({ type, product, value, premium }) => ({
+      ...{ type, product, cover_or_value: value, premium },
+    })),
+  })),
+  notes,
+});
 
 /** Only what has words in it. */
 const written = (fields: Record<string, unknown>) =>
@@ -148,13 +167,12 @@ export function topicQuestion(
 ) {
   const { contract } = topic;
   const open = openQuestions(topic);
-  const { notes, clients, documents } = sourcesOf(content, files);
   const text = { need: topic.need, recommendation: topic.recommendation };
   return {
     purpose: contract.id,
     system: TOPIC + together(content),
-    user: JSON.stringify({
-      ...{ topic: contract.title, clients, notes },
+    user: requestOf(content, files, {
+      topic: contract.title,
       answers_given: Object.fromEntries(
         contract.questions
           .filter(({ id }) => !blank(topic.answers[id]))
@@ -172,7 +190,6 @@ export function topicQuestion(
       questions: Object.fromEntries(open.map(({ ask }, at) => [`q${at}`, ask])),
       features: Object.fromEntries(topic.comparison.map(({ feature }, at) => [`f${at}`, feature])),
       cost_items: Object.fromEntries(topic.costs.map(({ item }, at) => [`c${at}`, item])),
-      documents,
     }),
     schema: object({
       answers: numbered('q', open.length, S),
@@ -199,13 +216,11 @@ export function overviewQuestion(
   again: boolean,
 ) {
   const open = openFacts(content);
-  const { notes, clients, documents } = sourcesOf(content, files);
   const { riskProfile, nextSteps, ...rest } = content.overview;
   return {
     purpose: 'overview',
     system: OVERVIEW + together(content),
-    user: JSON.stringify({
-      ...{ clients, notes },
+    user: requestOf(content, files, {
       advice: content.topics.map(({ contract, need, recommendation, terms, reasons }) => ({
         ...{ topic: contract.title, need, recommendation, terms, reasons },
       })),
@@ -218,7 +233,6 @@ export function overviewQuestion(
           `${content.people[person].firstName || 'The client'}: ${content.people[person].facts[fact].label}`,
         ]),
       ),
-      documents,
     }),
     schema: object({
       ...{ request: S, summary: S, circumstances: S, objectives: list(S) },
