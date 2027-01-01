@@ -1,215 +1,194 @@
 /**
- * AI Image Generator
+ * Branded image: describe a picture, have it drawn, set words over it, use it.
  *
- * Generates branded social media images with Navigate Wealth's brand identity
- * baked into every prompt. Supports platform-specific dimensions
- * and multiple visual styles.
- *
- * @module social-media/components/AIImageGenerator
+ * What is asked for stands on the left and the picture on the right. The words
+ * are not drawn by the model: they are set over the picture here, so they can
+ * be changed without drawing it again (`picture/pictureLayout.ts`).
  */
-
-import React, { useState, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '../../../../ui/card';
-import { Button } from '../../../../ui/button';
-import { Input } from '../../../../ui/input';
-import { Label } from '../../../../ui/label';
-import { Textarea } from '../../../../ui/textarea';
-import { Badge } from '../../../../ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../../../../ui/select';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { copyAndSay } from '@/components/shared/copyAndSay';
 import {
-  Image as ImageIcon,
-  Loader2,
-  Download,
-  Copy,
-  Check,
-  Linkedin,
-  Instagram,
-  Facebook,
-  Twitter,
-  Sparkles,
-  Camera,
-  Paintbrush,
-  Lightbulb,
-  Users,
-  BarChart3,
-  Maximize2,
-  Shield,
-} from 'lucide-react';
-import { useSocialMediaAI } from '../hooks/useSocialMediaAI';
-import type { ImageStyle, GeneratedImage, GenerateImageInput } from '../types';
-import { BRAND } from '../constants';
-import { fetchPicture, pictureFilename, saveFile } from '../pictureFile';
-import {
   SOCIAL_IMAGE_FORMATS,
-  type SocialImageFormat,
+  socialImageFormat,
   type SocialImageFormatId,
 } from '@/shared/social/imageFormats';
-import { ErrorState } from '../../../layout/page';
+import { Input } from '../../../../ui/input';
+import { Label } from '../../../../ui/label';
 import { Skeleton } from '../../../../ui/skeleton';
+import { Textarea } from '../../../../ui/textarea';
+import { cn } from '../../../../ui/utils';
+import {
+  DsButton,
+  DsCard,
+  DsCardBody,
+  DsCardHead,
+  DsMeta,
+  DsSegmented,
+  DsState,
+  ErrorState,
+  Notice,
+} from '../../../layout/page';
+import { useSaveToShelf } from '../hooks/useChannelAssets';
+import { useFinishedImage } from '../hooks/useFinishedImage';
+import { useSocialMediaAI } from '../hooks/useSocialMediaAI';
+import { PictureFrame, PictureView } from '../picture/PictureFrame';
+import { WordsFields } from '../picture/WordsFields';
+import { PICTURE_IDEAS } from '../picture/pictureIdeas';
+import { NO_WORDS, hasWords } from '../picture/pictureLayout';
+import { useFinishedPicture } from '../picture/useFinishedPicture';
+import { pictureFilename, saveFile } from '../pictureFile';
+import type {
+  AIImageRecord,
+  ChannelAssetChannel,
+  GeneratedImage,
+  GenerateImageInput,
+  ImageStyle,
+} from '../types';
 
-// ============================================================================
-// Constants
-// ============================================================================
-
-type ImagePlatform = SocialImageFormatId;
-
-const PLATFORM_ICON: Record<ImagePlatform, React.ReactNode> = {
-  linkedin: <Linkedin className="h-4 w-4" />,
-  instagram: <Instagram className="h-4 w-4" />,
-  instagram_story: <Instagram className="h-4 w-4" />,
-  facebook: <Facebook className="h-4 w-4" />,
-  x: <Twitter className="h-4 w-4" />,
-};
-
-const STYLE_OPTIONS: {
-  value: ImageStyle;
-  label: string;
-  description: string;
-  icon: React.ReactNode;
-}[] = [
-  {
-    value: 'editorial',
-    label: 'Editorial',
-    description: 'Magazine-quality, dramatic lighting',
-    icon: <Camera className="h-4 w-4" />,
-  },
-  {
-    value: 'photorealistic',
-    label: 'Photorealistic',
-    description: 'High-res photograph, natural look',
-    icon: <ImageIcon className="h-4 w-4" />,
-  },
-  {
-    value: 'abstract',
-    label: 'Abstract',
-    description: 'Geometric shapes, bold colour blocking',
-    icon: <Paintbrush className="h-4 w-4" />,
-  },
-  {
-    value: 'conceptual',
-    label: 'Conceptual',
-    description: 'Metaphorical, symbolic storytelling',
-    icon: <Lightbulb className="h-4 w-4" />,
-  },
-  {
-    value: 'lifestyle',
-    label: 'Lifestyle',
-    description: 'Candid, warm, authentic moments',
-    icon: <Users className="h-4 w-4" />,
-  },
+const STYLES: ReadonlyArray<{ value: ImageStyle; label: string; description: string }> = [
+  { value: 'editorial', label: 'Editorial', description: 'Like a photograph in a good magazine.' },
+  { value: 'photorealistic', label: 'Photo', description: 'A natural, true-to-life photograph.' },
+  { value: 'lifestyle', label: 'Lifestyle', description: 'People in a candid, warm moment.' },
+  { value: 'conceptual', label: 'Conceptual', description: 'An idea shown through a symbol.' },
+  { value: 'abstract', label: 'Abstract', description: 'Shapes and colour, no people.' },
   {
     value: 'data_visualisation',
-    label: 'Data Visualisation',
-    description: 'Charts, graphs, growth patterns',
-    icon: <BarChart3 className="h-4 w-4" />,
+    label: 'Data',
+    description: 'The feel of a chart, without figures.',
   },
 ];
 
-// ============================================================================
-// Props
-// ============================================================================
+/** The shelf each format belongs on. Facebook has none. */
+const SHELF: Partial<Record<SocialImageFormatId, ChannelAssetChannel>> = {
+  linkedin: 'linkedin',
+  instagram: 'instagram',
+  instagram_story: 'instagram',
+  x: 'x',
+};
 
 interface AIImageGeneratorProps {
-  /** Callback when user wants to attach the generated image to a post */
+  /** Attach the picture to a new post. */
   onUseImage?: (signedUrl: string, storagePath: string, platform: string) => void;
 }
 
-// ============================================================================
-// Component
-// ============================================================================
-
 export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
-  // Form state
-  const [platform, setPlatform] = useState<ImagePlatform>('linkedin');
+  const [platform, setPlatform] = useState<SocialImageFormatId>('linkedin');
   const [subject, setSubject] = useState('');
   const [style, setStyle] = useState<ImageStyle>('editorial');
   const [topic, setTopic] = useState('');
-  const [additionalInstructions, setAdditionalInstructions] = useState('');
+  const [instructions, setInstructions] = useState('');
   const [quality, setQuality] = useState<'standard' | 'hd'>('standard');
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [words, setWords] = useState(NO_WORDS);
+  const [change, setChange] = useState('');
+  const [shown, setShown] = useState<{ image: GeneratedImage; subject: string } | null>(null);
 
-  // Generated result
-  const [generatedImage, setGeneratedImage] = useState<GeneratedImage | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState(false);
+  const pictureRef = useRef<HTMLDivElement>(null);
+  const ai = useSocialMediaAI();
+  const shelf = useSaveToShelf();
+  const finishedImage = useFinishedImage();
 
-  // Hook
-  const {
-    generateImage,
-    isGeneratingImage,
-    isConfigured,
-    statusLoading,
-    statusError,
-    refetchStatus,
-  } = useSocialMediaAI();
+  const drawing = ai.isGeneratingImage;
+  // While a new one is drawn the frame already has the new one's shape.
+  const shownFormat = (drawing || !shown ? platform : shown.image.platform) as SocialImageFormatId;
+  const size = socialImageFormat(shownFormat);
+  const finished = useFinishedPicture(shown?.image.signedUrl ?? null, size, words);
 
-  // ============================================================================
-  // Handlers
-  // ============================================================================
-
-  const handleGenerate = useCallback(async () => {
-    if (!subject.trim()) {
-      toast.error('Please describe the image you want to generate');
-      return;
-    }
-
-    const input: GenerateImageInput = {
-      platform,
-      subject: subject.trim(),
-      style,
-      topic: topic.trim() || undefined,
-      additionalInstructions: additionalInstructions.trim() || undefined,
-      quality,
-    };
-
+  const draw = async (request: GenerateImageInput) => {
+    // On a phone the picture is below the form, out of sight.
+    pictureRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     try {
-      const response = await generateImage(input);
-      if (response.success && response.data?.images?.[0]) {
-        setGeneratedImage(response.data.images[0]);
+      const response = await ai.generateImage(request);
+      const image = response.success ? response.data?.images?.[0] : undefined;
+      if (image) {
+        setShown({ image, subject: request.subject });
+        setChange('');
       }
     } catch {
-      // Handled by hook
+      // The hook has told the person.
     }
-  }, [platform, subject, style, topic, additionalInstructions, quality, generateImage]);
+  };
 
-  const handleCopyUrl = useCallback(async () => {
-    if (!generatedImage?.signedUrl) return;
-    if (!(await copyAndSay(generatedImage.signedUrl, 'Image URL copied to clipboard'))) return;
-    setCopiedUrl(true);
-    setTimeout(() => setCopiedUrl(false), 2000);
-  }, [generatedImage]);
+  const asked = (): GenerateImageInput => ({
+    platform,
+    subject: subject.trim(),
+    style,
+    topic: topic.trim() || undefined,
+    additionalInstructions: instructions.trim() || undefined,
+    quality,
+    spaceForHeadline: words.at === 'bottom' && hasWords(words) ? true : undefined,
+  });
 
-  const handleDownload = useCallback(async () => {
-    if (!generatedImage?.signedUrl) return;
+  const drawNew = () => void draw(asked());
+  const drawChange = () => {
+    if (!shown) return;
+    void draw({
+      ...asked(),
+      platform: shownFormat,
+      subject: shown.subject,
+      changeOf: { storagePath: shown.image.storagePath, instruction: change.trim() },
+    });
+  };
+
+  const openEarlier = (record: AIImageRecord, image: GeneratedImage) => {
+    setShown({ image, subject: record.input.subject });
+    setPlatform(record.input.platform);
+    setSubject(record.input.subject);
+    setStyle(record.input.style);
+  };
+
+  const filename = () =>
+    pictureFilename(
+      `${shownFormat}-${Date.now()}`,
+      hasWords(words) ? '' : (shown?.image.storagePath ?? ''),
+    );
+
+  const download = async () => {
     try {
-      saveFile(
-        await fetchPicture(generatedImage.signedUrl),
-        pictureFilename(`${platform}-${Date.now()}`, generatedImage.storagePath),
-      );
-      toast.success('Image downloaded');
+      saveFile(await finished.toBlob(), filename());
     } catch {
-      toast.error('Failed to download image');
+      toast.error('The picture could not be downloaded. Please try again.');
     }
-  }, [generatedImage, platform]);
+  };
 
-  const handleUse = useCallback(() => {
-    if (generatedImage && onUseImage) {
-      onUseImage(generatedImage.signedUrl, generatedImage.storagePath, generatedImage.platform);
+  const attachToPost = async () => {
+    if (!shown || !onUseImage) return;
+    if (!hasWords(words)) {
+      onUseImage(shown.image.signedUrl, shown.image.storagePath, shownFormat);
+      return;
     }
-  }, [generatedImage, onUseImage]);
+    try {
+      const kept = await finishedImage.mutateAsync({
+        picture: await finished.toBlob(),
+        platform: shownFormat,
+      });
+      onUseImage(kept.signedUrl, kept.storagePath, shownFormat);
+    } catch {
+      // The hook has told the person.
+    }
+  };
 
-  // ============================================================================
-  // Render — Loading / Not Configured
-  // ============================================================================
+  const shelfChannel = SHELF[shownFormat];
+  const saveToShelf = async () => {
+    if (!shown || !shelfChannel) return;
+    try {
+      const blob = await finished.toBlob();
+      await shelf.mutateAsync({
+        channel: shelfChannel,
+        file: new File([blob], filename(), { type: blob.type || 'image/jpeg' }),
+        details: {
+          altText: shown.subject,
+          width: size.width,
+          height: size.height,
+          source: 'branded-image',
+        },
+      });
+    } catch {
+      // The hook has told the person.
+    }
+  };
 
-  if (statusLoading) {
+  if (ai.statusLoading) {
     return (
       <div
         aria-busy="true"
@@ -221,18 +200,16 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
       </div>
     );
   }
-
-  if (statusError) {
+  if (ai.statusError) {
     return (
       <ErrorState
         title="Unable to check the AI service"
-        onRetry={() => void refetchStatus()}
-        details={statusError}
+        onRetry={() => void ai.refetchStatus()}
+        details={ai.statusError}
       />
     );
   }
-
-  if (!isConfigured) {
+  if (!ai.isConfigured) {
     return (
       <ErrorState
         title="AI content generation is not set up"
@@ -241,320 +218,327 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
     );
   }
 
-  const selectedPlatformConfig = SOCIAL_IMAGE_FORMATS[platform];
-
-  // ============================================================================
-  // Render
-  // ============================================================================
+  const busy = drawing || finishedImage.isPending || shelf.isPending;
+  const earlier = (ai.imageHistory ?? []).flatMap((record) =>
+    (record.result?.images ?? []).map((image) => ({ record, image })),
+  );
 
   return (
-    <div className="space-y-6">
-      {/* Input Form */}
-      <Card>
-        <CardHeader className="pb-4">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <div
-              className="flex items-center justify-center h-8 w-8 rounded-lg"
-              style={{ backgroundColor: BRAND.navyLight }}
-            >
-              <ImageIcon className="h-4 w-4" style={{ color: BRAND.navy }} />
-            </div>
-            AI Image Generator
-          </CardTitle>
-          <p className="text-sm text-muted-foreground mt-1">
-            Generate branded social media images with Navigate Wealth visual identity
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {/* Brand Notice */}
-          <div
-            className="flex items-start gap-3 p-3 rounded-lg border"
-            style={{ backgroundColor: BRAND.navyLight, borderColor: BRAND.navy + '20' }}
-          >
-            <Shield className="h-5 w-5 mt-0.5 flex-shrink-0" style={{ color: BRAND.navy }} />
-            <div className="text-sm">
-              <p className="font-medium" style={{ color: BRAND.navy }}>
-                Navigate Wealth Branding Applied
-              </p>
-              <p className="mt-0.5 text-gray-600">
-                Every picture is drawn in the website&apos;s look: natural light, warm neutral
-                colours with navy, and South African people and places. A colour palette saved under
-                Corporate identity is used in its place.
-              </p>
-            </div>
-          </div>
-
-          {/* Platform Selection */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium">Platform &amp; Dimensions</Label>
-            <div
-              role="group"
-              className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1"
-            >
-              {(Object.entries(SOCIAL_IMAGE_FORMATS) as [ImagePlatform, SocialImageFormat][]).map(
-                ([key, config]) => {
-                  const isSelected = platform === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => setPlatform(key)}
-                      className={`
-                        flex flex-col items-center gap-1 px-3 py-3 rounded-lg border text-xs font-medium
-                        transition-all duration-150
-                        ${
-                          isSelected
-                            ? 'bg-white text-gray-900 border-gray-400 shadow-sm ring-1 ring-gray-300'
-                            : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300'
-                        }
-                      `}
-                    >
-                      <span className="flex items-center gap-1.5">
-                        {PLATFORM_ICON[key]}
-                        {config.label}
-                      </span>
-                      <span className="text-[10px] opacity-70">
-                        {config.width}×{config.height}
-                      </span>
-                    </button>
-                  );
-                },
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground flex items-center gap-1">
-              <Maximize2 className="h-3 w-3" />
-              {selectedPlatformConfig.shape}, {selectedPlatformConfig.width}×
-              {selectedPlatformConfig.height}px
-            </p>
-          </div>
-
-          {/* Image Subject */}
-          <div className="space-y-2">
-            <Label htmlFor="ai-image-subject" className="text-sm font-medium">
-              Image Description <span className="text-red-500">*</span>
-            </Label>
-            <Textarea
-              id="ai-image-subject"
-              placeholder="e.g., A couple in their fifties having coffee on a farmhouse veranda, going through a plan for their retirement"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              rows={3}
-              maxLength={500}
-            />
-            <p className="text-xs text-muted-foreground">{subject.length}/500 characters</p>
-          </div>
-
-          {/* Visual Style */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium">Visual Style</Label>
-            <div
-              role="group"
-              className="grid grid-cols-2 sm:grid-cols-3 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1"
-            >
-              {STYLE_OPTIONS.map((opt) => {
-                const isSelected = style === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => setStyle(opt.value)}
-                    className={`
-                      flex items-start gap-2 px-3 py-2.5 rounded-lg border text-left text-sm
-                      transition-all duration-150
-                      ${
-                        isSelected
-                          ? 'bg-white text-gray-900 border-gray-400 shadow-sm ring-1 ring-gray-300'
-                          : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300'
-                      }
-                    `}
-                  >
-                    <span className={`mt-0.5 ${isSelected ? 'text-gray-900' : 'text-gray-400'}`}>
-                      {opt.icon}
-                    </span>
-                    <span>
-                      <span className="font-medium block">{opt.label}</span>
-                      <span className="text-xs opacity-70">{opt.description}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Topic Context (optional but visible) */}
-          <div className="space-y-2">
-            <Label htmlFor="ai-image-topic" className="text-sm font-medium">
-              Topic Context <span className="text-muted-foreground font-normal">(optional)</span>
-            </Label>
-            <Input
-              id="ai-image-topic"
-              placeholder="e.g., Retirement planning for young professionals"
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-              maxLength={300}
-            />
-            <p className="text-xs text-muted-foreground">
-              Helps the AI tailor the image to your post&apos;s subject matter
-            </p>
-          </div>
-
-          {/* Advanced Options */}
-          <button
-            type="button"
-            onClick={() => setShowAdvanced(!showAdvanced)}
-            className="text-sm text-blue-600 hover:text-blue-700 font-medium"
-          >
-            {showAdvanced ? 'Hide' : 'Show'} advanced options
-          </button>
-
-          {showAdvanced && (
-            <div className="space-y-4 border-t pt-4">
-              {/* Quality */}
-              <div className="space-y-2">
-                <Label className="text-sm font-medium">Image Quality</Label>
-                <Select value={quality} onValueChange={(v) => setQuality(v as 'standard' | 'hd')}>
-                  <SelectTrigger className="w-48">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="standard">Standard</SelectItem>
-                    <SelectItem value="hd">HD (Higher detail, slower)</SelectItem>
-                  </SelectContent>
-                </Select>
+    <div className="space-y-5">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <DsCard>
+          <DsCardHead title="What to draw" />
+          <DsCardBody className="space-y-5">
+            <div className="space-y-1.5">
+              <Label id="picture-format">Where it goes</Label>
+              <div role="group" aria-labelledby="picture-format" className="grid grid-cols-2 gap-2">
+                {(Object.keys(SOCIAL_IMAGE_FORMATS) as SocialImageFormatId[]).map((id) => (
+                  <FormatButton
+                    key={id}
+                    id={id}
+                    chosen={platform === id}
+                    onPress={() => setPlatform(id)}
+                  />
+                ))}
               </div>
+            </div>
 
-              {/* Additional Instructions */}
-              <div className="space-y-2">
-                <Label className="text-sm font-medium">Additional Style Instructions</Label>
-                <Textarea
-                  placeholder="e.g., Include warm golden-hour lighting, use navy as the dominant background colour..."
-                  value={additionalInstructions}
-                  onChange={(e) => setAdditionalInstructions(e.target.value)}
-                  rows={2}
-                  maxLength={500}
+            <div className="space-y-1.5">
+              <Label htmlFor="ai-image-subject">What the picture shows</Label>
+              <Textarea
+                id="ai-image-subject"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="A couple having coffee on a farmhouse veranda early in the morning"
+                rows={3}
+                maxLength={500}
+              />
+              <div role="group" aria-label="Ideas" className="flex flex-wrap gap-1.5">
+                {PICTURE_IDEAS.map((idea) => (
+                  <button
+                    key={idea.label}
+                    type="button"
+                    className="ds-chip"
+                    onClick={() => setSubject(idea.subject)}
+                  >
+                    {idea.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label id="picture-style">Style</Label>
+              <div
+                role="group"
+                aria-labelledby="picture-style"
+                aria-describedby="picture-style-note"
+                className="flex flex-wrap gap-1.5"
+              >
+                {STYLES.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={style === option.value}
+                    onClick={() => setStyle(option.value)}
+                    className={cn('ds-chip', style === option.value && 'on')}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <p id="picture-style-note" className="ds-meta">
+                {STYLES.find((option) => option.value === style)?.description}
+              </p>
+            </div>
+
+            <fieldset className="space-y-3 border-t border-nw-line pt-4">
+              <legend className="sr-only">Words on the picture</legend>
+              <WordsFields id="picture" words={words} onChange={setWords} />
+            </fieldset>
+
+            <details className="border-t border-nw-line pt-4">
+              <summary className="cursor-pointer text-sm font-medium text-nw-text-2 hover:text-nw-ink">
+                More options
+              </summary>
+              <div className="mt-3 space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="ai-image-topic">What the post is about</Label>
+                  <Input
+                    id="ai-image-topic"
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
+                    placeholder="Tax-free savings accounts"
+                    maxLength={300}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ai-image-instructions">Anything else</Label>
+                  <Textarea
+                    id="ai-image-instructions"
+                    value={instructions}
+                    onChange={(e) => setInstructions(e.target.value)}
+                    placeholder="Late afternoon light, seen from behind"
+                    rows={2}
+                    maxLength={500}
+                  />
+                </div>
+                <DsSegmented
+                  label="Detail"
+                  value={quality}
+                  onChange={setQuality}
+                  options={[
+                    { value: 'standard', label: 'Standard' },
+                    { value: 'hd', label: 'Fine detail, slower' },
+                  ]}
                 />
               </div>
-            </div>
-          )}
-
-          {/* Generate Button */}
-          <div className="flex items-center justify-between pt-2">
-            <p className="text-xs text-muted-foreground">
-              Images are generated by AI and stored privately
-            </p>
-            <Button
-              onClick={handleGenerate}
-              disabled={isGeneratingImage || !subject.trim()}
-              className="flex items-center gap-2"
-            >
-              {isGeneratingImage ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Generating ({quality === 'hd' ? 'about a minute' : 'about half a minute'})
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4" />
-                  Generate Image
-                </>
-              )}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Generated Result */}
-      {generatedImage && (
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <Check className="h-5 w-5 text-green-600" />
-                Generated Image
-              </CardTitle>
-              <div className="flex items-center gap-2">
-                <Badge variant="secondary" className="text-xs">
-                  {generatedImage.dimensions}
-                </Badge>
-                <Badge variant="secondary" className="text-xs">
-                  {PLATFORM_ICON[platform]}
-                  <span className="ml-1">{selectedPlatformConfig.label}</span>
-                </Badge>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {/* Image Preview */}
-            <div className="relative rounded-lg overflow-hidden border bg-gray-50">
-              <img
-                src={generatedImage.signedUrl}
-                alt={`AI-generated ${platform} image`}
-                className="w-full h-auto"
-                loading="lazy"
-              />
-            </div>
-
-            {/* Prompt (collapsible) */}
-            <details className="text-sm">
-              <summary className="cursor-pointer text-muted-foreground hover:text-foreground font-medium">
-                View the prompt it was drawn from
-              </summary>
-              <p className="mt-2 p-3 bg-gray-50 rounded-lg text-xs text-gray-600 leading-relaxed">
-                {generatedImage.revisedPrompt}
-              </p>
             </details>
 
-            {/* Actions */}
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleDownload}
-                className="flex items-center gap-1.5 text-xs"
-              >
-                <Download className="h-3 w-3" />
-                Download
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleCopyUrl}
-                className="flex items-center gap-1.5 text-xs"
-              >
-                {copiedUrl ? (
-                  <>
-                    <Check className="h-3 w-3 text-green-600" />
-                    Copied
-                  </>
+            <DsButton
+              variant={shown ? 'default' : 'primary'}
+              className="w-full justify-center"
+              onClick={drawNew}
+              disabled={busy || subject.trim().length < 3}
+            >
+              {drawing ? 'Drawing' : shown ? 'Draw another' : 'Draw the picture'}
+            </DsButton>
+          </DsCardBody>
+        </DsCard>
+
+        <DsCard className="lg:sticky lg:top-4">
+          <DsCardHead
+            title="Picture"
+            actions={
+              <DsMeta>
+                {size.label}, {size.width} × {size.height}
+              </DsMeta>
+            }
+          />
+          <DsCardBody className="space-y-4">
+            {ai.imageError && !drawing && (
+              <Notice kind="error" title="No picture was drawn.">
+                {ai.imageError}
+              </Notice>
+            )}
+            <div ref={pictureRef}>
+              <PictureFrame size={size}>
+                {drawing ? (
+                  <div role="status" className="flex h-full w-full items-center justify-center">
+                    <Skeleton className="absolute inset-0 rounded-none" />
+                    <p className="relative px-4 text-center text-sm font-medium text-nw-text-2">
+                      Drawing. This takes about {quality === 'hd' ? '40' : '20'} seconds.
+                    </p>
+                  </div>
+                ) : shown ? (
+                  <PictureView
+                    url={shown.image.signedUrl}
+                    alt={shown.subject}
+                    canvasRef={finished.canvasRef}
+                    showCanvas={finished.showCanvas}
+                  />
                 ) : (
-                  <>
-                    <Copy className="h-3 w-3" />
-                    Copy URL
-                  </>
+                  <DsState title="No picture yet" />
                 )}
-              </Button>
-              {onUseImage && (
-                <Button size="sm" onClick={handleUse} className="flex items-center gap-1.5 text-xs">
-                  <ImageIcon className="h-3 w-3" />
-                  Use in Post
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleGenerate}
-                disabled={isGeneratingImage}
-                className="flex items-center gap-1.5 text-xs ml-auto"
-              >
-                <Sparkles className={`h-3 w-3 ${isGeneratingImage ? 'animate-spin' : ''}`} />
-                Regenerate
-              </Button>
+              </PictureFrame>
             </div>
-          </CardContent>
-        </Card>
+
+            {finished.failed && (
+              <Notice kind="error" title="The words could not be set on this picture.">
+                Open it again under Earlier pictures.
+              </Notice>
+            )}
+
+            {shown && !drawing && (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  {onUseImage && (
+                    <DsButton
+                      variant="primary"
+                      onClick={() => void attachToPost()}
+                      disabled={busy || !finished.usable}
+                    >
+                      Use in a post
+                    </DsButton>
+                  )}
+                  {shelfChannel && (
+                    <DsButton
+                      onClick={() => void saveToShelf()}
+                      disabled={busy || !finished.usable}
+                    >
+                      {shelf.isPending ? 'Saving' : 'Save to Assets'}
+                    </DsButton>
+                  )}
+                  <DsButton onClick={() => void download()} disabled={busy || !finished.usable}>
+                    Download
+                  </DsButton>
+                  <DsButton
+                    variant="ghost"
+                    onClick={() =>
+                      void copyAndSay(
+                        shown.image.signedUrl,
+                        'Link to the picture without its words copied. It works for an hour.',
+                      )
+                    }
+                  >
+                    Copy link
+                  </DsButton>
+                </div>
+
+                <form
+                  className="space-y-1.5"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!busy && change.trim().length >= 3) drawChange();
+                  }}
+                >
+                  <Label htmlFor="picture-change">Ask for a change</Label>
+                  <div className="flex flex-wrap gap-2">
+                    <Input
+                      id="picture-change"
+                      value={change}
+                      onChange={(e) => setChange(e.target.value)}
+                      placeholder="Make it early evening"
+                      maxLength={500}
+                      className="min-w-0 flex-1 basis-48"
+                    />
+                    <DsButton type="submit" disabled={busy || change.trim().length < 3}>
+                      Change it
+                    </DsButton>
+                  </div>
+                </form>
+
+                <details className="text-sm">
+                  <summary className="cursor-pointer text-nw-muted hover:text-nw-ink">
+                    What the model was asked
+                  </summary>
+                  <p className="mt-2 whitespace-pre-wrap rounded-[4px] bg-nw-paper-3 p-3 text-xs leading-relaxed text-nw-text-2">
+                    {shown.image.revisedPrompt}
+                  </p>
+                </details>
+              </>
+            )}
+          </DsCardBody>
+        </DsCard>
+      </div>
+
+      {ai.imageHistoryError ? (
+        <ErrorState
+          title="Unable to load earlier pictures"
+          onRetry={() => void ai.refetchImageHistory()}
+          details={ai.imageHistoryError}
+        />
+      ) : (
+        earlier.length > 0 && (
+          <DsCard>
+            <DsCardHead title="Earlier pictures" />
+            <DsCardBody>
+              <ul className="flex gap-3 overflow-x-auto pb-1">
+                {earlier.map(({ record, image }) => (
+                  <li key={image.storagePath} className="shrink-0">
+                    <button
+                      type="button"
+                      aria-pressed={shown?.image.storagePath === image.storagePath}
+                      aria-label={`Open: ${record.input.subject}`}
+                      onClick={() => openEarlier(record, image)}
+                      disabled={drawing}
+                      className="block overflow-hidden rounded-[4px] border border-nw-line transition-colors hover:border-nw-ink aria-pressed:border-nw-ink aria-pressed:ring-1 aria-pressed:ring-nw-ink"
+                    >
+                      <img
+                        src={image.signedUrl}
+                        alt=""
+                        loading="lazy"
+                        className="h-28 w-auto max-w-56 object-cover"
+                      />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </DsCardBody>
+          </DsCard>
+        )
       )}
     </div>
+  );
+}
+
+/** One format: its name, its shape in words and its outline. */
+function FormatButton({
+  id,
+  chosen,
+  onPress,
+}: {
+  id: SocialImageFormatId;
+  chosen: boolean;
+  onPress: () => void;
+}) {
+  const { label, shape, width, height } = SOCIAL_IMAGE_FORMATS[id];
+  return (
+    <button
+      type="button"
+      aria-pressed={chosen}
+      onClick={onPress}
+      className={cn(
+        'flex min-h-11 items-center gap-2.5 rounded-[4px] border bg-white px-3 py-2 text-left transition-colors',
+        chosen
+          ? 'border-nw-ink text-nw-ink ring-1 ring-nw-ink'
+          : 'border-nw-line text-nw-text-2 hover:border-nw-ink hover:text-nw-ink',
+      )}
+    >
+      <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center">
+        <span
+          className={cn('block border', chosen ? 'border-nw-ink bg-nw-ink' : 'border-nw-muted')}
+          style={
+            width > height
+              ? { width: 28, height: Math.round((28 * height) / width) }
+              : { height: 28, width: Math.round((28 * width) / height) }
+          }
+        />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[13px] font-semibold leading-tight">{label}</span>
+        <span className="ds-meta block leading-tight">{shape.split(' ').at(-1)}</span>
+      </span>
+    </button>
   );
 }

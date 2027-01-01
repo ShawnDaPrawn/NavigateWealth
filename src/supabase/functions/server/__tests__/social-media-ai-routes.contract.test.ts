@@ -421,6 +421,33 @@ describe('Private social images', () => {
     io.download.mockResolvedValueOnce({ data: null, error: { message: 'gone' } });
     await post('/generate-image', { ...image, changeOf }, 404);
   });
+  it('keeps a picture with words beside the drawn ones, and only a JPEG', async () => {
+    const send = async (
+      bytes: number[],
+      platform = 'instagram',
+      user: string | null = 'author',
+    ) => {
+      const body = new FormData();
+      body.append('file', new Blob([new Uint8Array(bytes)]), 'picture.jpg');
+      body.append('platform', platform);
+      return app.request('/finished-image', {
+        method: 'POST',
+        headers: user ? { Authorization: 'Bearer t', 'x-test-user': user } : {},
+        body,
+      });
+    };
+    const kept = await send([0xff, 0xd8, 0xff, 0xe0]);
+    expect(kept.status).toBe(200);
+    const { data } = await kept.json();
+    expect(data).toMatchObject({ signedUrl });
+    expect(data.storagePath).toMatch(/^author\/.+_instagram_finished\.jpg$/);
+    expect(kvStore.size).toBe(0);
+
+    expect((await send([...png])).status).toBe(400);
+    expect((await send([0xff, 0xd8, 0xff], 'myspace')).status).toBe(400);
+    expect((await send([0xff, 0xd8, 0xff], 'x', null)).status).toBe(401);
+    expect(io.upload).toHaveBeenCalledTimes(1);
+  });
   it('never records an image when drawing, storage or signing fails', async () => {
     const run = () => generateImage(image, 'author');
     answerOnce('/images/', Response.json({ data: [] }));

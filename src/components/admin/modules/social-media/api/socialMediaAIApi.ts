@@ -2,6 +2,8 @@
  * AI content generation. One slice of the social-media API client —
  * api.ts re-exports the whole surface.
  */
+import type { SocialImageFormatId } from '@/shared/social/imageFormats';
+import { api } from '../../../../../utils/api';
 import { logger } from '../../../../../utils/logger';
 import { getErrorMessage } from '../../../../../utils/errorUtils';
 import type {
@@ -126,6 +128,25 @@ export const socialMediaAIApi = {
         error: getErrorMessage(error) || 'Failed to generate image',
       };
     }
+  },
+
+  /**
+   * Keep a picture that carries its words, beside the ones the model drew.
+   * Throws, in the server's own words.
+   */
+  async keepFinishedImage(
+    picture: Blob,
+    platform: SocialImageFormatId,
+  ): Promise<{ signedUrl: string; storagePath: string }> {
+    const form = new FormData();
+    form.append('file', picture, 'picture.jpg');
+    form.append('platform', platform);
+    const res = await api.post<{ data: { signedUrl: string; storagePath: string } }>(
+      '/social-media-ai/finished-image',
+      form,
+      { retryTransientFailures: false },
+    );
+    return res.data;
   },
 
   /**

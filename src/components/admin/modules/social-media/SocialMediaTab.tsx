@@ -465,7 +465,7 @@ export function SocialMediaTab() {
         </TabsContent>
 
         <TabsContent value="ai-generator" className="mt-0">
-          <div className="max-w-5xl">
+          <div className={aiSubTab === 'image' ? 'max-w-7xl' : 'max-w-5xl'}>
             <Tabs
               value={aiSubTab}
               onValueChange={(v) => setAiSubTab(v as AiView)}

@@ -14,6 +14,16 @@ import type {
   ChannelAssetSummary,
 } from '../types';
 
+/** What is already known about a picture made here. */
+export interface ChannelAssetDetails {
+  caption?: string;
+  altText?: string;
+  notes?: string;
+  width?: number;
+  height?: number;
+  source?: string;
+}
+
 const BASE = '/social-library';
 
 export const channelAssetsApi = {
@@ -44,11 +54,18 @@ export const channelAssetsApi = {
    * a 5xx, and every attempt mints a fresh storage path, so a lost response
    * would register the same media twice.
    */
-  async upload(channel: ChannelAssetChannel, file: File): Promise<ChannelAsset> {
+  async upload(
+    channel: ChannelAssetChannel,
+    file: File,
+    details: ChannelAssetDetails = {},
+  ): Promise<ChannelAsset> {
     const form = new FormData();
     form.append('file', file);
     form.append('channel', channel);
     form.append('fileName', file.name);
+    for (const [name, value] of Object.entries(details)) {
+      if (value !== undefined && value !== '') form.append(name, String(value));
+    }
     const res = await api.post<{ success: boolean; data: ChannelAsset }>(`${BASE}/assets`, form, {
       retryTransientFailures: false,
     });
