@@ -51,12 +51,14 @@ vi.mock('../personnel-permissions-service.ts', () => ({
 vi.mock('../ai-usage-limit.ts', () => ({ chargeAiUsage: async () => null }));
 vi.mock('../compliance-adverse-media.ts', () => ({ runAdverseMedia: vi.fn() }));
 
-import { kvStore, multipart } from './helpers/contract-harness.ts';
-import app from '../compliance-routes.ts';
+import { byItself, kvStore, multipart } from './helpers/contract-harness.ts';
+import compliance from '../compliance-routes.ts';
 import entities from '../compliance-entities-routes.ts';
 import records from '../compliance-records-routes.ts';
 import { loadScreeningSubjects } from '../compliance-screening-subjects.ts';
 import { AdminAuditService } from '../admin-audit-service.ts';
+
+const app = byItself(compliance);
 
 const ALL = ['view', 'create', 'edit', 'approve', 'export'];
 const asUser = (id: string, role = 'admin', caps = ALL) => {
@@ -81,8 +83,7 @@ const call = async (
     auth?: string;
   } = {},
 ) => {
-  const headers = new Headers();
-  headers.set('Authorization', init.auth ?? asUser('ki'));
+  const headers = new Headers({ Authorization: init.auth ?? asUser('ki') });
   if (init.body !== undefined) headers.set('Content-Type', 'application/json');
   if (init.form) headers.set('Content-Type', init.form.contentType);
   const res = await target.request(path, {

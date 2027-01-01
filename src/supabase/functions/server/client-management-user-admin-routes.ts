@@ -10,6 +10,7 @@ import {
 import { listAllAuthUsers } from './auth-admin-list-users.ts';
 import { createServiceClient } from './client-management-utils.ts';
 import { requireAdmin, requireSuperAdmin } from './auth-mw.ts';
+import { directoryEntryFor } from './client-directory-fields.ts';
 import { normalizeEmail, resolveContactEmail } from './client-email-identity.ts';
 import { readClientDirectory } from './repositories/client-file-repository.ts';
 import type { ClientDirectoryRow } from './repositories/client-file-repository.ts';
@@ -77,12 +78,14 @@ function toClientDirectoryEntry(user: AuthUserBrief, { profile, security }: Clie
  * GET /all-users
  * Get all users with their profiles (for admin use)
  * Includes deleted, suspended, and accountStatus fields for admin filtering.
+ * How much it says of each depends on the caller's modules (`directoryEntryFor`).
  */
 app.get('/all-users', requireAdmin, async (c) => {
   try {
     log.info('Fetching all users');
 
     const supabase = createServiceClient();
+    const shown = await directoryEntryFor(c.get('userId'), c.get('userRole'));
 
     // Pagination query params (optional — omit for full list)
     const pageParam = c.req.query('page');
@@ -126,7 +129,7 @@ app.get('/all-users', requireAdmin, async (c) => {
           applicationStatus: response.application_status,
         }),
       )
-      .map(({ response }) => response);
+      .map(({ response }) => shown(response));
 
     log.success('Clients retrieved (personnel excluded)', {
       totalAuthUsers: users.length,

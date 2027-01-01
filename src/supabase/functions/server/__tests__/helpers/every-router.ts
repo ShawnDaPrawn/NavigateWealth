@@ -69,17 +69,30 @@ export const routeName = (server: string, method: string, address: string) =>
     address.replace(PREFIX, '').replace(/\/$/, '') || '/',
   ].join(' ');
 
-/** Every route of all eight functions, ready to be asked (`askRoute`). */
-export async function everyRoute(mounted: Mount[]): Promise<Route[]> {
+/**
+ * Every route of all eight functions, ready to be asked (`askRoute`). Asked at its own
+ * router, or `throughTheDoor`: at the function, by its whole address, as the app does. That
+ * needs a `lazy` that mounts too.
+ */
+export async function everyRoute(
+  mounted: Mount[],
+  { throughTheDoor = false } = {},
+): Promise<Route[]> {
   const routes: Route[] = [];
-  for (const { server, mount, router } of await everyRouter(mounted)) {
+  const routers = await everyRouter(mounted);
+  const door = routers[0].router;
+  for (const { server, mount, router } of routers) {
+    const atTheDoor = throughTheDoor && mount !== '';
     const seen = new Set<string>();
     for (const { method, path } of router.routes) {
       const name = routeName(server, method, mount + path);
       // `ALL` is how Hono keeps middleware, and a route with middleware is listed twice.
       if (method === 'ALL' || seen.has(name)) continue;
       seen.add(name);
-      routes.push({ name, method, router, path: filledIn(path) });
+      routes.push({
+        ...{ name, method, router: atTheDoor ? door : router },
+        path: (atTheDoor ? PREFIX + mount : '') + filledIn(path),
+      });
     }
   }
   return routes;

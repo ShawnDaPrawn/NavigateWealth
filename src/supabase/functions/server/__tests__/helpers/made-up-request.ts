@@ -77,6 +77,18 @@ function fileForm() {
   return form;
 }
 
+/** The same request about the caller's own record: every mention of the other client is them. */
+export const aboutThemself = (route: Route): Route => ({
+  ...route,
+  router: {
+    request: (address, init) => {
+      const own = (text: string) => text.replaceAll(OTHER, CALLER);
+      const body = typeof init?.body === 'string' ? own(init.body) : init?.body;
+      return route.router.request(own(address), { ...init, body });
+    },
+  },
+});
+
 /**
  * Ask a route as somebody: `as` is the token the stand-in for the sign-in knows
  * them by. `question` goes into the address beside the ids.

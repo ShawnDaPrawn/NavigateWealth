@@ -106,7 +106,7 @@
   "src/supabase/functions/server/__tests__/policy-document-intake-routes.contract.test.ts": 918,
   "src/supabase/functions/server/__tests__/publications-site-routes.contract.test.ts": 781,
   "src/supabase/functions/server/__tests__/requests-service.contract.test.ts": 636,
-  "src/supabase/functions/server/__tests__/security-routes.contract.test.ts": 855,
+  "src/supabase/functions/server/__tests__/security-routes.contract.test.ts": 793,
   "src/supabase/functions/server/__tests__/tax-planning-fna-routes.contract.test.ts": 601,
   "src/supabase/functions/server/__tests__/vasco-rag-service.contract.test.ts": 611,
   "src/supabase/functions/server/admin-client-onboarding-service.ts": 646,

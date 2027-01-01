@@ -553,9 +553,12 @@ Code:
 - **Give the newsletter's unsubscribe link a token per person.** Links already sent
   carry only an address, so a request without a token needs a confirm-by-email step,
   not a refusal: a POPIA opt-out must keep working.
-- **Check admin permissions for each module on the server.** Personnel, the
-  newsletter studio and Compliance do. The other modules, the Locked module's code
-  and the terms and approval gates still need it.
+- **Finish the admin permissions on the server.** The server asks for the colleague's
+  module on every route for staff (GUIDELINES §12.4), except the needs analyses, the form
+  library and the two assistants that use them (`BY_ROLE_ALONE` in
+  `every-route-module.contract.test.ts`). What somebody may do inside a module is checked
+  only in Personnel, To-Do, the newsletter studio and Compliance. The Locked module's
+  code and the terms and approval gates still need it.
 
 Owner or operator, because each is a production change:
 

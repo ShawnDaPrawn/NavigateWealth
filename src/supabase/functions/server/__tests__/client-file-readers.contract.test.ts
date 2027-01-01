@@ -92,7 +92,7 @@ beforeEach(() => {
 
 describe('a client whose application waits', () => {
   it('has the ID number in the client list and in their own record, with few reads', async () => {
-    const list = await (await request(clientList, '/all-users', { as: 'admin' })).json();
+    const list = await (await request(clientList, '/all-users', { as: 'super_admin' })).json();
     const [sam, ash] = [clientId, otherId].map((id) =>
       list.users.find((user: { id: string }) => user.id === id),
     );

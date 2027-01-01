@@ -67,7 +67,7 @@ vi.mock('../auth-admin-list-users.ts', () => ({
   listAllAuthUsers: vi.fn(async () => [...auth.users.values()]),
 }));
 
-const { kvStore } = await import('./helpers/contract-harness.ts');
+const { DEFAULT_TEST_USER, kvStore } = await import('./helpers/contract-harness.ts');
 const app = (await import('../client-management-user-admin-routes.ts')).default;
 
 const AUTH = { Authorization: 'Bearer t' };
@@ -87,11 +87,19 @@ const AARON: AuthUser = {
   user_metadata: { firstName: 'Aaron', surname: 'Teng' },
 };
 
+/** What the colleague who asks was given in Personnel. */
+function giveModules(...modules: string[]) {
+  kvStore.set(`permissions:${DEFAULT_TEST_USER}`, {
+    modules: Object.fromEntries(modules.map((module) => [module, { access: true }])),
+  });
+}
+
 beforeEach(() => {
   kvStore.clear();
   auth.users.clear();
   auth.outage = false;
   auth.lookupError = undefined;
+  giveModules('clients');
 });
 
 describe('GET /client-record/:userId', () => {
@@ -277,4 +285,48 @@ describe('GET /client-record/:userId', () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'Failed to fetch client' });
   });
+});
+
+describe('GET /all-users', () => {
+  const file = {
+    ...{ firstName: 'Aaron', lastName: 'Teng', dateOfBirth: '1980-05-06' },
+    ...{ idNumber: '8005065009087', monthlyIncome: 45000, chronicConditions: 'Asthma' },
+  };
+  const entry = async () => {
+    const answer = await app.request('/all-users', { headers: AUTH });
+    return ((await answer.json()) as { users: Record<string, unknown>[] }).users[0];
+  };
+  beforeEach(() => {
+    addClient(
+      { ...AARON, user_metadata: { ...AARON.user_metadata, dateOfBirth: '1980-05-06' } },
+      { ...file, accountStatus: 'approved' },
+    );
+  });
+
+  it.each(['clients', 'compliance', 'resources'])(
+    'gives the file to a colleague with %s, whose screens work with it',
+    async (module) => {
+      giveModules(module);
+      expect((await entry()).profile).toMatchObject(file);
+    },
+  );
+
+  const { firstName, lastName, dateOfBirth, idNumber } = file;
+  it.each([
+    { given: [], user_metadata: {}, profile: {} },
+    { given: ['calendar'], user_metadata: { dateOfBirth }, profile: { dateOfBirth } },
+    { given: ['esign', 'tasks'], user_metadata: {}, profile: { idNumber } },
+  ])(
+    'gives a colleague with $given the name, and what their list shows beside it',
+    async ({ given, user_metadata, profile }) => {
+      giveModules(...given);
+      expect(await entry()).toEqual({
+        ...{ id: AARON.id, email: AARON.email, created_at: AARON.created_at, name: 'Aaron Teng' },
+        ...{ application_status: 'approved', account_status: 'approved' },
+        ...{ deleted: false, suspended: false },
+        user_metadata: { firstName, surname: lastName, ...user_metadata },
+        profile: { firstName, lastName, ...profile },
+      });
+    },
+  );
 });

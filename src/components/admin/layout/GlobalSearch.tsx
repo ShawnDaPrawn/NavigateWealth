@@ -19,6 +19,7 @@ import { findPeople } from '../../ui/findPeople';
 import { useGlobalSearchData } from './useGlobalSearchData';
 import { useAdminNavigation } from './AdminNavigationContext';
 import type { SearchableAccount } from './useGlobalSearchData';
+import { useCurrentUserPermissions } from '../modules/personnel/shell';
 import { useSearchInputAutofillGuard } from '@/shared/forms/useSearchInputAutofillGuard';
 
 const STATUS_BADGE_CONFIG: Record<string, { label: string; className: string }> = {
@@ -39,7 +40,13 @@ function getStatusBadge(status: string | undefined | null) {
   );
 }
 
+/** There is nobody to find for a colleague who may open neither clients nor staff. */
 export function GlobalSearch() {
+  const { can } = useCurrentUserPermissions();
+  return can('clients') || can('personnel') ? <AccountSearch /> : null;
+}
+
+function AccountSearch() {
   const [open, setOpen] = React.useState(false);
   const [searchValue, setSearchValue] = React.useState('');
   const searchInputGuard = useSearchInputAutofillGuard({ id: 'admin-global-search' });
