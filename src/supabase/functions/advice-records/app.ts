@@ -339,12 +339,13 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
       const at = now();
       const final: StoredRecord = { ...(await upToDate(draft)), status: 'final' };
       const { bytes, places } = renderRecordPdf(adviceDocument(final, at));
-      const path = ownPath(draft.id, draft.revision);
+      const fingerprint = await sha256(bytes);
+      const path = ownPath(draft.id, fingerprint);
       await files.put(path, bytes);
       try {
         record = await store.finish(draft.id, draft.revision, {
           content: final.content,
-          pdf: { path, sha256: await sha256(bytes), bytes: bytes.byteLength, places },
+          pdf: { path, sha256: fingerprint, bytes: bytes.byteLength, places },
           by: userOf(c),
           at: at.toISOString(),
         });

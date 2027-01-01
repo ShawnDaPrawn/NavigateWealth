@@ -38,7 +38,9 @@ export function createSupabaseRecordFiles(client: () => SupabaseClient): RecordF
   };
 }
 
-export const ownPath = (id: string, revision: number) => `advice-records/${id}/${revision}.pdf`;
+/** Named by its own fingerprint, so two people who finish at once never write over each other. */
+export const ownPath = (id: string, fingerprint: string) =>
+  `advice-records/${id}/${fingerprint}.pdf`;
 
 export async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', bytes);

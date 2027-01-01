@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Context } from 'npm:hono';
 
@@ -288,6 +290,23 @@ describe('finishing a record', () => {
     expect((await call('POST', `/${id}/finish`, { revision: 0 })).status).toBe(200);
     expect(files.put).toHaveBeenCalledTimes(puts);
     expect(h.documents.size).toBe(1);
+  });
+
+  it('keeps the very document it fingerprinted when two colleagues finish at once', async () => {
+    const { start, call, store, rows, stored } = setup();
+    const { id } = await start();
+    const finish = vi.spyOn(store, 'finish');
+    const answers = await Promise.all([
+      call('POST', `/${id}/finish`, { revision: 0 }),
+      call('POST', `/${id}/finish`, { revision: 0 }),
+    ]);
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const { pdfPath } = rows.get(id)!;
+    const issued = finish.mock.calls
+      .map(([, , { pdf }]) => pdf)
+      .find(({ path }) => path === pdfPath)!;
+    const kept = createHash('sha256').update(stored.get(pdfPath!)!).digest('hex');
+    expect(kept).toBe(issued.sha256);
   });
 
   it('stays finished when the client’s documents fail, and files it when asked again', async () => {
