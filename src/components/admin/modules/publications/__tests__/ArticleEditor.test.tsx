@@ -118,4 +118,12 @@ describe('ArticleEditor', () => {
     expect(screen.getByRole('button', { name: /more article actions/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /save draft/i })).toBeTruthy();
   });
+
+  it('leaves a colleague who may not publish with saving', () => {
+    render(<ArticleEditor onBack={noop} onSaved={noop} canPublish={false} />);
+
+    expect(screen.queryByRole('button', { name: /^publish$/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /more article actions/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /save draft/i })).toBeTruthy();
+  });
 });

@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { kvStore } from './helpers/contract-harness.ts';
 
-const { notifications, effects } = vi.hoisted(() => {
+const { notifications, effects, may } = vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = { env: { get: () => 'test' } };
   return {
     notifications: {
@@ -17,6 +17,7 @@ const { notifications, effects } = vi.hoisted(() => {
       processArticleNotificationJobs: vi.fn(),
     },
     effects: { rebuild: vi.fn(), sync: vi.fn(), remove: vi.fn() },
+    may: { publish: true },
   };
 });
 
@@ -28,7 +29,12 @@ vi.mock('../stderr-logger.ts', async () =>
 );
 vi.mock('../auth-mw.ts', async () => {
   const { makeRoleGate } = await import('./helpers/contract-harness.ts');
-  return { requireAdmin: makeRoleGate(['admin'], 'FORBIDDEN'), requireAuth: makeRoleGate([], '') };
+  return {
+    callerMay: (_c: unknown, action: 'publish') => may[action],
+    NOT_GIVEN: { error: 'Not given', code: 'FORBIDDEN_ACTION' },
+    requireAdmin: makeRoleGate(['admin'], 'FORBIDDEN'),
+    requireAuth: makeRoleGate([], ''),
+  };
 });
 vi.mock('../error.middleware.ts', () => ({ asyncHandler: (fn: unknown) => fn }));
 vi.mock('../publications-notification-service.ts', () => notifications);
@@ -77,6 +83,7 @@ async function call(group: keyof typeof app, method: string, path: string, body?
 beforeEach(() => {
   kvStore.clear();
   vi.clearAllMocks();
+  may.publish = true;
   notify.mockResolvedValue({ blast: { recipientCount: 1 }, retryJob: null });
   notifications.processArticleNotificationJobs.mockResolvedValue({ jobs: [] });
 });
@@ -233,5 +240,50 @@ describe('restoring an earlier version', () => {
     await call('site', 'POST', `/versions/a1/${version.id}/restore`);
     expect(stored('a1')).toMatchObject({ status: 'draft', title: 'Two-pot withdrawals' });
     expect(effects.rebuild).not.toHaveBeenCalled();
+  });
+});
+
+describe('somebody who may edit articles, but not publish them', () => {
+  const article = { title: 'New', excerpt: 'e', body: 'b', category_id: 'c', type_id: 't' };
+  beforeEach(() => {
+    may.publish = false;
+  });
+
+  it.each([
+    ['draft', 'published'],
+    ['draft', 'scheduled'],
+    ['published', 'draft'],
+    ['scheduled', 'archived'],
+  ])('does not take one from %s to %s by saving it', async (before, after) => {
+    const row = seed('a', { status: before });
+    const change = { status: after, scheduled_for: '2030-01-01T08:00:00.000Z' };
+    const refused = await call('articles', 'PUT', '/articles/a', change);
+    expect(refused).toMatchObject({ status: 403, code: 'FORBIDDEN_ACTION' });
+    expect(stored('a')).toEqual(row);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('archives a draft, but not what is on the website', async () => {
+    seed('a', { status: 'scheduled' });
+    seed('b', { status: 'draft' });
+    const archive = (id: string) => call('lifecycle', 'POST', `/articles/${id}/archive`, {});
+    expect(await archive('a')).toMatchObject({ status: 403, code: 'FORBIDDEN_ACTION' });
+    expect(stored('a')).toMatchObject({ status: 'scheduled' });
+    expect(await archive('b')).toMatchObject({ status: 200 });
+    expect(stored('b')).toMatchObject({ status: 'archived' });
+  });
+
+  it('does not write a new one straight onto the website', async () => {
+    const live = { ...article, status: 'published' };
+    expect(await call('articles', 'POST', '/articles', live)).toMatchObject({ status: 403 });
+    expect(kvStore.size).toBe(0);
+  });
+
+  it('writes drafts and corrects what is on the website', async () => {
+    seed('a');
+    const correction = { title: 'Corrected', status: 'published' };
+    expect(await call('articles', 'PUT', '/articles/a', correction)).toMatchObject({ status: 200 });
+    expect(stored('a')).toMatchObject({ title: 'Corrected', status: 'published' });
+    expect(await call('articles', 'POST', '/articles', article)).toMatchObject({ status: 201 });
   });
 });

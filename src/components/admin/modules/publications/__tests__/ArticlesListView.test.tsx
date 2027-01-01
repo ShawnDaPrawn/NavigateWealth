@@ -105,6 +105,16 @@ describe('ArticlesListView', () => {
     expect(screen.getByPlaceholderText(/search/i)).toBeTruthy();
   });
 
+  it.each([true, false])('offers to email a live article again: %s', async (canPublish) => {
+    mocks.articles = [article('p1', 'published')];
+    render(<ArticlesListView onCreateNew={noop} onEditArticle={noop} canPublish={canPublish} />);
+    const menu = screen.getByRole('button', { name: 'More actions for Article p1' });
+    fireEvent.keyDown(menu, { key: 'Enter' });
+    expect(await screen.findByRole('menuitem', { name: 'Duplicate' })).toBeTruthy();
+    const again = screen.queryByRole('menuitem', { name: 'Resend by email' });
+    expect(again !== null).toBe(canPublish);
+  });
+
   describe('bulk delete', () => {
     it('deletes the selected drafts and leaves published articles out', async () => {
       mocks.articles = [article('d1', 'draft'), article('p1', 'published'), article('d2', 'draft')];

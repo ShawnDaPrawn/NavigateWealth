@@ -14,7 +14,12 @@
  * WHAT IS NOT HERE is answered to a super admin only, so a new router is closed until it
  * is entered. `every-route-module.contract.test.ts` says so, and names it.
  */
-import type { AssignableModule } from '../../../shared/personnel-permissions.ts';
+import {
+  enabledActions,
+  moduleActions,
+  type AssignableModule,
+  type StaffAction,
+} from '../../../shared/personnel-permissions.ts';
 
 /** The dashboard and the notes, which every admin has, and the frame around the modules. */
 export const EVERY_ADMIN = 'every admin';
@@ -126,6 +131,70 @@ const SMALL_FUNCTIONS: Record<string, Needs> = {
   '/wills': ['ai-management'],
 };
 
+/**
+ * What a colleague must be allowed to do in the module, beyond opening it.
+ *
+ * `open`: nothing more. `change`: anything but export, so that somebody with view-only
+ * access changes nothing.
+ */
+export type Needed = StaffAction | 'open' | 'change';
+
+/**
+ * Where the method does not say it. Without an entry a GET needs `open`, a DELETE `delete`
+ * and every other method `change`. A module that has no such action goes by `change`.
+ */
+const ACTIONS: Record<string, Needed> = {
+  // They read, or work something out. What they are asked with does not fit in an address.
+  'POST /brand/guidelines/pdf': 'open',
+  'POST /communication/groups/preview': 'open',
+  'POST /quality-issues/events/search': 'open',
+  'POST /reporting/client-overview-pdf': 'open',
+  'POST /reports/policy-summary/:clientId': 'open',
+  'POST /tax-planning-fna/client/:clientId/auto-populate': 'open',
+
+  // They take a part out of something, or put a setting back: a change like any other.
+  'DELETE /esign/branding': 'change',
+  'DELETE /esign/envelopes/:envelopeId/documents/:documentId': 'change',
+  'DELETE /esign/envelopes/:envelopeId/fields/:fieldId': 'change',
+  'DELETE /esign/envelopes/:envelopeId/manifest': 'change',
+  'DELETE /profile/avatar/:userId': 'change',
+  'DELETE /publications/articles/:articleId/tags/:tagId': 'change',
+  'DELETE /todo/attachments/:taskId/:fileId': 'change',
+
+  'POST /admin/applications/:applicationId/approve': 'approve',
+  'POST /admin/applications/:applicationId/decline': 'approve',
+  'POST /clients/:id/close': 'delete',
+  'POST /clients/retention/purge': 'delete',
+  'POST /communication/campaigns': 'send',
+  'POST /communication/campaigns/:id/cancel': 'send',
+  'POST /communication/campaigns/:id/send': 'send',
+  'POST /communication/send': 'send',
+  'POST /communication/upload': 'send',
+  'POST /esign/campaigns': 'send',
+  'POST /esign/envelopes/:envelopeId/invites': 'send',
+  'POST /esign/envelopes/:envelopeId/recall': 'send',
+  'POST /esign/envelopes/:envelopeId/remind': 'send',
+  'POST /esign/maintenance/bulk-remind': 'send',
+  'POST /esign/maintenance/bulk-void': 'send',
+  'POST /esign/maintenance/recovery-sweep': 'delete',
+  'POST /esign/maintenance/retention-sweep': 'delete',
+  'POST /esign/packet-runs': 'send',
+  'POST /esign/packets': 'send',
+  'DELETE /esign/packets/:id': 'send',
+  // How long envelopes are kept: a short time deletes them.
+  'PUT /esign/retention': 'delete',
+  // They tell another system what happens to every envelope.
+  '/esign/webhooks': 'send',
+  '/linkedin/share': 'publish',
+  'DELETE /newsletter-studio/campaigns/:id/publish': 'send',
+  'POST /publications/articles/:id/publish': 'publish',
+  'POST /publications/articles/:id/reshare': 'publish',
+  'POST /publications/articles/:id/retry-undelivered': 'publish',
+  'POST /publications/articles/:id/schedule': 'publish',
+  'POST /publications/articles/:id/unpublish': 'publish',
+  'POST /publications/articles/bulk-delete': 'delete',
+};
+
 const MAIN = '/make-server-91ed8379';
 
 const parts = (address: string) => address.split('/').filter(Boolean);
@@ -138,26 +207,61 @@ const FUNCTIONS = [
 /** Every request names its function first. Only a test asks a router by itself. */
 export const namesAFunction = (address: string) => FUNCTIONS.includes(parts(address)[0]);
 
-const entries = [
-  ...Object.entries(ROUTES).map(([entry, needs]) => {
-    const [address, method] = entry.split(' ').reverse();
-    return { method, address: parts(MAIN + address), needs };
-  }),
-  ...Object.entries(SMALL_FUNCTIONS).map(([address, needs]) => ({
-    ...{ method: undefined, address: parts(address), needs },
-  })),
-  // The longest first, and one route before everything under the same address.
-].sort((a, b) => b.address.length - a.address.length || (b.method ? 1 : 0) - (a.method ? 1 : 0));
+/** Reads a table by the whole address of a route: the longest entry that fits, and one
+ * route before everything under the same address. */
+function lookUp<T>(table: Record<string, T>) {
+  const entries = Object.entries(table)
+    .map(([entry, value]) => {
+      const [address, method] = entry.split(' ').reverse();
+      const small = `/${parts(address)[0]}` in SMALL_FUNCTIONS;
+      return { method, address: parts(small ? address : MAIN + address), value };
+    })
+    .sort((a, b) => b.address.length - a.address.length || (b.method ? 1 : 0) - (a.method ? 1 : 0));
+  return (method: string, address: string): T | undefined => {
+    const asked = parts(address);
+    const verb = method === 'HEAD' ? 'GET' : method;
+    return entries.find(
+      (entry) =>
+        (entry.method
+          ? entry.method === verb && entry.address.length === asked.length
+          : entry.address.length <= asked.length) &&
+        entry.address.every((part, at) => part.startsWith(':') || part === asked[at]),
+    )?.value;
+  };
+}
 
 /** What a colleague needs for this route, by its whole address. Nothing: a super admin. */
-export function modulesFor(method: string, address: string): Needs | undefined {
-  const asked = parts(address);
-  const verb = method === 'HEAD' ? 'GET' : method;
-  return entries.find(
-    (entry) =>
-      (entry.method
-        ? entry.method === verb && entry.address.length === asked.length
-        : entry.address.length <= asked.length) &&
-      entry.address.every((part, at) => part.startsWith(':') || part === asked[at]),
-  )?.needs;
+export const modulesFor = lookUp<Needs>({ ...ROUTES, ...SMALL_FUNCTIONS });
+
+const named = lookUp(ACTIONS);
+
+/** What they must be allowed to do in the module for this request. */
+export function actionFor(method: string, address: string): Needed {
+  const byMethod = { GET: 'open', HEAD: 'open', DELETE: 'delete' } as const;
+  return named(method, address) ?? byMethod[method as keyof typeof byMethod] ?? 'change';
+}
+
+/** What reaches a client or the public. */
+const OUTWARD: readonly Needed[] = ['send', 'publish', 'approve'];
+
+/**
+ * Whether a colleague may do it, going by the modules of the route that they have.
+ *
+ * Any of them will do, by its own list of actions. One that does not know the action goes by
+ * `change`: who works in Clients sends an envelope from a client's page without E-Sign. But
+ * who has E-Sign and was not given `send` there does not send from that page either.
+ */
+export function allows(
+  modules: readonly AssignableModule[],
+  granted: Record<string, { access: boolean; capabilities?: string[] }>,
+  needed: Needed,
+): boolean {
+  if (needed === 'open') return true;
+  const knows = (module: AssignableModule) =>
+    (moduleActions[module] as readonly string[]).includes(needed);
+  const deciding = OUTWARD.includes(needed) ? modules.filter(knows) : [];
+  return (deciding.length > 0 ? deciding : modules).some((module) => {
+    const given: readonly string[] = enabledActions(module, granted[module]);
+    return knows(module) ? given.includes(needed) : given.some((action) => action !== 'export');
+  });
 }
