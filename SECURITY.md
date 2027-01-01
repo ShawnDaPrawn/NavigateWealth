@@ -21,7 +21,7 @@ synthetic account demonstrates the same finding without widening the exposure.
 
 ## Scope
 
-In scope: the SPA, the eight Supabase Edge Functions in `supabase/functions/`,
+In scope: the SPA, the nine Supabase Edge Functions in `supabase/functions/`,
 database migrations and row-level security policies, the provider portal worker,
 and the GitHub Actions workflows.
 

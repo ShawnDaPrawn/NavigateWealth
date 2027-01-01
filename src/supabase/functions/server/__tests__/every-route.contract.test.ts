@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Every route of all eight functions, asked for real.
+ * Every route of all nine functions, asked for real.
  *
  * WHY THIS EXISTS. `route-auth-granular.test.ts` reads the source and finds a route
  * whose guard it cannot see. It cannot tell what a guard lets through: a check of
@@ -248,6 +248,7 @@ vi.mock('../supabase-sdk.ts', () => {
  */
 const OPEN_FOR_ANOTHER_REASON = {
   'says that the service runs, or its name': [
+    'advice-records GET /advice-records/health',
     'agent-hub GET /agent-hub/health',
     'calculators GET /calculators/health',
     'funds GET /funds/health',
@@ -360,11 +361,11 @@ async function ask(route: Route, as?: string) {
   return await askRoute(route, as);
 }
 
-describe('every route of all eight functions', () => {
+describe('every route of all nine functions', () => {
   it('is asked (so a broken scan cannot pass)', () => {
     expect(h.mounted.length).toBeGreaterThan(80);
     expect(routes.length).toBeGreaterThan(1000);
-    expect(new Set(routes.map(({ name }) => name.split(' ')[0])).size).toBe(8);
+    expect(new Set(routes.map(({ name }) => name.split(' ')[0])).size).toBe(9);
     expect(open.size).toBeGreaterThan(80);
   });
 

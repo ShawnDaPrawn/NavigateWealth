@@ -1,5 +1,5 @@
 /**
- * One made-up request that every route of all eight functions can be asked with,
+ * One made-up request that every route of all nine functions can be asked with,
  * so that none stops at a missing answer. Wherever a request can name somebody it
  * names "the other client".
  *

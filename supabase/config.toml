@@ -69,3 +69,12 @@ verify_jwt = false
 # tool (`src/supabase/functions/server/password-vault-mcp.ts`), and a file is
 # taken only at a one-time address (`server/vault-task-files.ts`).
 verify_jwt = false
+
+[functions.advice-records]
+# Records of Advice (src/supabase/functions/advice-records). The gateway's JWT
+# check is off for the same reason as above: `/advice-records/health` answers
+# without a session, so the deploy can check the function is up. Every other
+# route sits behind the main function's own sign-in check and a check of the
+# caller's role, installed in `src/supabase/functions/advice-records/app.ts`
+# before any route.
+verify_jwt = false

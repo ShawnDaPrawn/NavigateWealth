@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Every route of all eight functions, asked by somebody whose sign-in is good and whose
+ * Every route of all nine functions, asked by somebody whose sign-in is good and whose
  * account may not be used just now.
  *
  * WHY THIS EXISTS. Suspending an account does not take back a token that was already

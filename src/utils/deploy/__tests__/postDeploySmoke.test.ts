@@ -360,6 +360,38 @@ describe('the reports function probes', () => {
   });
 });
 
+describe('the advice-records function probes', () => {
+  const probes = callSmoke('smoke.ADVICE_RECORDS_PROBES') as Probe[];
+
+  it('asks whether it booted and whether the records refuse a caller with no session', () => {
+    expect(probes.filter((probe) => probe.surface === 'public').map((probe) => probe.path)).toEqual(
+      ['/health'],
+    );
+    const gated = probes.filter((probe) => probe.surface === 'gated');
+    for (const probe of gated) expect(probe.expectedStatus, probe.name).toBe(401);
+    expect(gated.map((probe) => probe.json?.code).sort()).toEqual([
+      'AUTH_INVALID',
+      'AUTH_REQUIRED',
+    ]);
+  });
+
+  it('expects what the function answers, read from its source', () => {
+    const app = readFileSync(
+      resolve(repoRoot, 'src/supabase/functions/advice-records/app.ts'),
+      'utf8',
+    );
+    expect(app).toContain("ADVICE_RECORDS_PREFIX = '/advice-records'");
+    expect(app).toContain("service: 'advice-records'");
+    expect(app).toContain('app.get(ADVICE_RECORDS_PREFIX,');
+    expect(app).toContain('`${ADVICE_RECORDS_PREFIX}/:id/pdf`');
+    expect(callSmoke('smoke.ADVICE_RECORDS_BASE')).toMatch(/\/functions\/v1\/advice-records$/);
+    expect(callSmoke("smoke.functionFromArgs(['--function', 'advice-records'])")).toBe(
+      'advice-records',
+    );
+    expect(callSmoke("smoke.FUNCTIONS['advice-records'].probes.length")).toBe(probes.length);
+  });
+});
+
 describe('evaluateProbe', () => {
   it('accepts a matching 401 envelope', () => {
     expect(

@@ -499,6 +499,45 @@ export const AGENT_HUB_PROBES = [
 ];
 
 /**
+ * Records of Advice, deployed and checked after `agent-hub`
+ * (`node scripts/ops/post-deploy-smoke.mjs --function advice-records`).
+ */
+export const ADVICE_RECORDS_BASE = `https://${PROJECT_REF}.supabase.co/functions/v1/advice-records`;
+
+/**
+ * Did it boot, and do the records refuse a caller without a session (or with
+ * only the anon key) before reading anything.
+ *
+ * @type {Probe[]}
+ */
+export const ADVICE_RECORDS_PROBES = [
+  {
+    name: 'advice records liveness',
+    path: '/health',
+    expectedStatus: 200,
+    json: { status: 'healthy', service: 'advice-records' },
+    auth: 'none',
+    surface: 'public',
+  },
+  {
+    name: 'advice records list unauthenticated',
+    surface: 'gated',
+    path: '',
+    expectedStatus: 401,
+    json: { code: 'AUTH_REQUIRED' },
+    auth: 'none',
+  },
+  {
+    name: 'advice records document anon-key-as-bearer',
+    surface: 'gated',
+    path: '/smoke-probe/pdf',
+    expectedStatus: 401,
+    json: { code: 'AUTH_INVALID' },
+    auth: 'anon',
+  },
+];
+
+/**
  * What `--function <name>` selects. With no flag the main function is checked,
  * as it always was.
  */
@@ -527,6 +566,10 @@ export const FUNCTIONS = {
   'agent-hub': {
     probes: AGENT_HUB_PROBES,
     baseUrl: process.env.NW_AGENT_HUB_FUNCTION_URL ?? AGENT_HUB_BASE,
+  },
+  'advice-records': {
+    probes: ADVICE_RECORDS_PROBES,
+    baseUrl: process.env.NW_ADVICE_RECORDS_FUNCTION_URL ?? ADVICE_RECORDS_BASE,
   },
 };
 

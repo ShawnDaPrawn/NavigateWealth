@@ -38,7 +38,7 @@ Paste that summary into the pull request. Full output for each gate is in
 | `typecheck:middleware` | `npm run typecheck:middleware` | Exit code.                                                                                                                    |
 | `test:edge-auth`       | `npm run test:edge-auth`       | Run the Edge SDK with a frozen lock and local transport before type checking.                                                 |
 | `test:database`        | `npm run test:database`        | Apply every migration to an empty in-memory PostgreSQL, and verify access for each role.                                      |
-| `typecheck:deno`       | `npm run typecheck:deno`       | Error count against `deno-check-baseline`. The only type check of the eight Edge Functions.                                   |
+| `typecheck:deno`       | `npm run typecheck:deno`       | Error count against `deno-check-baseline`. The only type check of the nine Edge Functions.                                    |
 | `depcruise`            | `npm run depcruise`            | Exit code, and the violation count against `depcruise-baseline`.                                                              |
 | `audit`                | `npm audit --json`             | High plus critical count against `npm-audit-baseline`. The exit code is ignored.                                              |
 | `build`                | `npm run build`                | Exit code, with `SEO_REQUIRE_ARTICLES=false` as in CI.                                                                        |

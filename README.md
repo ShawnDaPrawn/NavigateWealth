@@ -146,13 +146,13 @@ The main scripts in the current `package.json` are:
 |   |-- middleware/                     # What middleware.ts uses: route policy, share data, source map gate
 |   |-- services/                       # Browser-side domain services
 |   |-- shared/                         # Logic the browser and the Edge Functions share
-|   |-- supabase/functions/             # The Edge Functions' code: server/ is the main one, seven small ones sit beside it
+|   |-- supabase/functions/             # The Edge Functions' code: server/ is the main one, eight small ones sit beside it
 |   |-- styles/                         # Styling support
 |   |-- test/                           # Test setup, mocks and the inventories the ratchets count
 |   |-- types/                          # Shared TypeScript types
 |   `-- utils/                          # API, auth, Supabase, formatting, quality utilities
 |-- supabase/
-|   |-- functions/                      # A deploy entrypoint for each of the eight Edge Functions
+|   |-- functions/                      # A deploy entrypoint for each of the nine Edge Functions
 |   |-- migrations/                     # Postgres migrations
 |   `-- cron/                           # Cron SQL and the publications smoke test
 |-- android/, ios/                      # The store apps: a Capacitor shell around the same web build

@@ -17,8 +17,8 @@
  * Guide 2026 and the SARS rate pages (sars.gov.za/tax-rates), which agree with
  * the Rates and Monetary Amounts Bill [B34-2026]. Each block names its page.
  *
- * Pure data: no imports, no clock. Nothing under `src/supabase/functions`
- * imports this module.
+ * Pure data: no imports, no clock. Of the Edge Functions only `advice-records`
+ * uses it, for the limits that a Record of Advice names.
  */
 
 export interface TaxBracket {

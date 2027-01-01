@@ -9,6 +9,8 @@ interface PdfText {
   /** Where it starts and ends, in points from the left edge of the page. */
   from: number;
   to: number;
+  /** The line it stands on, in points from the bottom edge. */
+  base: number;
 }
 
 /** Every text of the final PDF as it was drawn, page by page. */
@@ -27,7 +29,12 @@ export async function readPdfTexts(data: ArrayBuffer): Promise<PdfText[][]> {
       pages.push(
         items.flatMap((item) =>
           'str' in item
-            ? [{ text: item.str, from: item.transform[4], to: item.transform[4] + item.width }]
+            ? [
+                {
+                  ...{ text: item.str, base: item.transform[5] },
+                  ...{ from: item.transform[4], to: item.transform[4] + item.width },
+                },
+              ]
             : [],
         ),
       );
