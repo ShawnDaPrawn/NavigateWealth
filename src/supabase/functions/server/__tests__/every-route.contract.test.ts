@@ -129,6 +129,7 @@ vi.mock('../kv_store.tsx', () => {
     setIfFieldEquals: write('setIfFieldEquals'),
     delIfFieldEquals: write('delIfFieldEquals'),
     mdelUnlessFieldEquals: write('mdelUnlessFieldEquals', []),
+    mdelUnchanged: write('mdelUnchanged', []),
     takeFromLimits: async (limits: { key: string }[]) => {
       for (const limit of limits) h.wrote('takeFromLimits', limit.key, limit);
       return { full: null, used: limits.map(() => 0) };

@@ -57,7 +57,6 @@ import {
   acquireCampaignLease,
   CAMPAIGN_LOCK_TTL_MS,
   persistProgress,
-  releaseCampaignLease,
   releaseCampaignSafely,
   withLeaseHeartbeat,
 } from './newsletter-studio-lease.ts';
@@ -401,7 +400,7 @@ async function processOneCampaign(
     // Respect a cancel written by the admin between batches.
     const fresh = await newsletterCampaigns.get(campaign.id);
     if (!fresh || !ACTIVE_CAMPAIGN_STATUSES.includes(fresh.status)) {
-      if (fresh) await releaseCampaignLease(fresh);
+      await releaseCampaignSafely(campaign, 'queued');
       return tally;
     }
     campaign = fresh;
@@ -530,9 +529,7 @@ async function finalizeCampaign(
   const timestamp = nowIso();
   // A cancel that landed during the final batch stands; everything else
   // that reached this point is genuinely finished.
-  const latest = (await newsletterCampaigns.get(campaign.id)) ?? campaign;
-  await releaseCampaignLease(latest, {
-    status: latest.status === 'cancelled' ? 'cancelled' : 'finished',
+  const finished = await releaseCampaignSafely(campaign, 'finished', {
     sentCount,
     failedCount,
     processedCount: sentCount + failedCount,
@@ -556,16 +553,15 @@ async function finalizeCampaign(
   // A finished send goes to the website too, unless the admin turned that off.
   // Wrapped: a storage or index fault here must not turn a campaign that was
   // genuinely delivered into a failed one. The admin can retry from the module.
-  const finished = (await newsletterCampaigns.get(campaign.id)) ?? latest;
-  const normalized = normalizeCampaignRecord(finished);
-  if (normalized.status === 'finished' && normalized.publishToWebsite && !normalized.website) {
+  const normalized = finished && normalizeCampaignRecord(finished);
+  if (normalized?.status === 'finished' && normalized.publishToWebsite && !normalized.website) {
     try {
       const website = await publishCampaignToWebsite(normalized);
-      await newsletterCampaigns.put(campaign.id, {
-        ...normalized,
+      await newsletterCampaigns.change(campaign.id, 'updatedAt', (latest) => ({
+        ...latest,
         website,
         updatedAt: nowIso(),
-      });
+      }));
       log.info('Finished campaign published to the website', {
         campaignId: campaign.id,
         slug: website.slug,

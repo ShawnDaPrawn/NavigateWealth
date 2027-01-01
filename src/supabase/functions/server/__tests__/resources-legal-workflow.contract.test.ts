@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEGAL_DOCUMENTS_BY_SLUG } from '../../../../shared/legal-documents-registry.ts';
 import { kvStore, request, type RequestOptions } from './helpers/contract-harness.ts';
 import { seedAuthUser, USER_ID } from './helpers/auth-routes-harness.ts';
+import * as kv from '../kv_store.tsx';
 import app from '../resources-routes.ts';
 
 // Exercise the HTTP boundary, role checks, parser and version store together.
@@ -176,6 +177,29 @@ describe('legal document authoring', () => {
         metadata: { versionId: next.id },
       }),
     );
+  });
+
+  it('leaves the live document as it is when its replacement cannot be stored', async () => {
+    const first = await draft();
+    await call(versions + '/' + first.id + '/publish', { method: 'POST' });
+    const next = await draft({ sourceHtml: '<p>Updated terms</p>' });
+    const records = () => structuredClone([...kvStore].filter(([key]) => key.startsWith('legal_')));
+    const before = records();
+
+    const [set, mset] = [vi.mocked(kv.set), vi.mocked(kv.mset)];
+    const stored = [set.getMockImplementation()!, mset.getMockImplementation()!] as const;
+    const refuse = (keys: string[]) => {
+      if (keys.includes('legal_document_definition:' + slug)) throw new Error('connection reset');
+    };
+    set.mockImplementation(async (key, value) => (refuse([key]), stored[0](key, value)));
+    mset.mockImplementation(async (keys, values) => (refuse(keys), stored[1](keys, values)));
+    try {
+      await call(versions + '/' + next.id + '/publish', { method: 'POST' }, 500);
+    } finally {
+      set.mockImplementation(stored[0]);
+      mset.mockImplementation(stored[1]);
+    }
+    expect(records()).toEqual(before);
   });
 
   it.each([

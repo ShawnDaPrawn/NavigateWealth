@@ -239,13 +239,10 @@ export async function createDraftFromIntake(input: IntakeDraftInput): Promise<In
     submittedBy: input.submittedBy,
   });
   if (notified) {
-    const latest = await newsletterCampaigns.get(draft.id);
-    if (latest) {
-      await newsletterCampaigns.put(draft.id, {
-        ...latest,
-        reviewNotifiedAt: new Date().toISOString(),
-      });
-    }
+    await newsletterCampaigns.change(draft.id, 'updatedAt', (latest) => ({
+      ...latest,
+      reviewNotifiedAt: new Date().toISOString(),
+    }));
   }
 
   log.info('Routine draft created', {

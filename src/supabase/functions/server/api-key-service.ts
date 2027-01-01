@@ -234,8 +234,8 @@ export async function rotateApiKey(existingId: string): Promise<CreatedApiKey | 
  * is unknown, the hash does not match, the key is inactive, or the key
  * has expired.
  *
- * On success also bumps `last_used_at` (best-effort; hash match is the
- * real source of truth).
+ * On success also bumps `last_used_at`, unless the key was changed meanwhile: the
+ * whole record is written, and an older copy would undo a revocation of this moment.
  */
 export async function resolveApiKey(token: string): Promise<ApiKey | null> {
   try {
@@ -251,7 +251,10 @@ export async function resolveApiKey(token: string): Promise<ApiKey | null> {
     if (!constantTimeEqual(expected, key.hashed_secret)) return null;
 
     // Non-blocking "last used" write. Intentionally not awaited.
-    void kv.set(KEYS.byId(key.id), { ...key, last_used_at: new Date().toISOString() });
+    const used = { ...key, last_used_at: new Date().toISOString() };
+    void kv
+      .setIfFieldEquals(KEYS.byId(key.id), used, 'updated_at', key.updated_at)
+      .catch((err) => log.warn('The last use of an API key was not noted', err));
     return key;
   } catch (err) {
     log.error('resolveApiKey failed:', err);

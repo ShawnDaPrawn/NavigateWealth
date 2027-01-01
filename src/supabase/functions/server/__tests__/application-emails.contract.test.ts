@@ -137,6 +137,20 @@ describe('an invitation to apply', () => {
       last_invite_resent_at: expect.any(String),
     });
   });
+
+  it('keeps what the client filled in while it was sent again', async () => {
+    waiting();
+    const begun = { ...application, status: 'in_progress', updated_at: '2026-12-01T08:00:00.000Z' };
+    provider.mockImplementation(async () => {
+      kvStore.set(`application:${appId}`, begun);
+      return new Response(null, { status: 202 });
+    });
+    expect(await resendInvite(appId, adviserId)).toEqual({ success: true });
+    expect(stored()).toMatchObject({
+      status: 'in_progress',
+      last_invite_resent_by: adviserId,
+    });
+  });
 });
 
 it('tells the firm when somebody signed up in South African time', async () => {

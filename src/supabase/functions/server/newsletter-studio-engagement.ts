@@ -148,14 +148,11 @@ export async function getCampaignStats(campaignId: string): Promise<NewsletterCa
   if (countable && Date.now() - countedAt(campaign) > STATS_CACHE_TTL_MS) {
     // Read again: counting takes a while, and the newsletter may have been put on the
     // website, taken off it or deleted meanwhile.
-    const current = await newsletterCampaigns.get(campaignId);
-    if (current) {
-      await newsletterCampaigns.put(campaignId, {
-        ...current,
-        readCount: read,
-        statsRefreshedAt: nowIso(),
-      });
-    }
+    await newsletterCampaigns.change(campaignId, 'updatedAt', (current) => ({
+      ...current,
+      readCount: read,
+      statsRefreshedAt: nowIso(),
+    }));
   }
 
   return stats;

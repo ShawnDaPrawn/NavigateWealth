@@ -5,7 +5,7 @@
  * are captured.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { kvStore } from './helpers/contract-harness.ts';
+import { afterReading, kvStore } from './helpers/contract-harness.ts';
 
 const { notifications, effects, may } = vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = { env: { get: () => 'test' } };
@@ -204,6 +204,22 @@ describe('two people editing one article', () => {
       call('articles', 'PUT', '/articles/a1', { excerpt: 'Two' }),
     ]);
     expect(saves.map((save) => save.status).sort()).toEqual([200, 409]);
+  });
+
+  it.each([
+    ['archive', 'archived'],
+    ['unarchive', 'draft'],
+    ['unpublish', 'draft'],
+    ['schedule', 'scheduled'],
+  ])('keeps what a colleague saves at the moment of an %s', async (step, status) => {
+    const row = seed('a1');
+    const saved = { ...row, body: '<p>Corrected</p>', updated_at: '2026-01-01T08:00:01.000Z' };
+    await afterReading('article:a1', () => kvStore.set('article:a1', saved));
+    const when = { scheduled_publish_at: '2030-01-01T08:00:00.000Z' };
+    expect(await call('lifecycle', 'POST', `/articles/a1/${step}`, when)).toMatchObject({
+      status: 200,
+    });
+    expect(stored('a1')).toMatchObject({ body: '<p>Corrected</p>', status });
   });
 
   it('emails the subscribers once when both press Publish', async () => {

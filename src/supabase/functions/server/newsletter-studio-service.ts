@@ -39,6 +39,7 @@ import type {
   NewsletterCampaignView,
   NewsletterDashboardSummary,
   NewsletterListView,
+  NewsletterPdf,
 } from './newsletter-studio-types.ts';
 import { EDITABLE_CAMPAIGN_STATUSES } from './newsletter-studio-types.ts';
 import {
@@ -127,6 +128,29 @@ async function getCampaignOrThrow(id: string): Promise<NewsletterCampaign> {
   const campaign = await newsletterCampaigns.get(id);
   if (!campaign) throw new NotFoundError(`Campaign ${id} not found`);
   return normalizeCampaignRecord(campaign);
+}
+
+/**
+ * Change a newsletter as it stands when it is written. The processor writes to the same
+ * record while it sends, and so may a colleague. `make` throws where the change is no
+ * longer allowed.
+ */
+async function changeCampaign(
+  id: string,
+  make: (campaign: NewsletterCampaign) => NewsletterCampaign,
+): Promise<NewsletterCampaign> {
+  const changed = await newsletterCampaigns.change(id, 'updatedAt', (stored) => ({
+    ...make(normalizeCampaignRecord(stored)),
+    updatedAt: nowIso(),
+  }));
+  if (!changed) throw new NotFoundError(`Campaign ${id} not found`);
+  return changed;
+}
+
+function assertEditable(campaign: NewsletterCampaign, refusal: string): void {
+  if (!EDITABLE_CAMPAIGN_STATUSES.includes(campaign.status)) {
+    throw new ValidationError(`A ${campaign.status} ${refusal}`);
+  }
 }
 
 function isCampaignStuck(campaign: NewsletterCampaign): boolean {
@@ -307,25 +331,22 @@ export async function updateCampaign(
   id: string,
   patch: UpdateCampaignInput,
 ): Promise<NewsletterCampaignView> {
-  const campaign = await getCampaignOrThrow(id);
-  if (!EDITABLE_CAMPAIGN_STATUSES.includes(campaign.status)) {
-    throw new ValidationError(`A ${campaign.status} newsletter can no longer be edited`);
-  }
+  const refusal = 'newsletter can no longer be edited';
+  assertEditable(await getCampaignOrThrow(id), refusal);
+  const listNames = patch.listIds && (await resolveListNames(patch.listIds));
 
-  const listIds = patch.listIds ?? campaign.listIds;
-  const listNames = patch.listIds ? await resolveListNames(patch.listIds) : campaign.listNames;
-
-  const updated: NewsletterCampaign = {
-    ...campaign,
-    title: patch.title ?? campaign.title,
-    description: patch.description ?? campaign.description,
-    listIds,
-    listNames,
-    issueMonth: patch.issueMonth ?? campaign.issueMonth,
-    publishToWebsite: patch.publishToWebsite ?? campaign.publishToWebsite,
-    updatedAt: nowIso(),
-  };
-  await newsletterCampaigns.put(id, updated);
+  const updated = await changeCampaign(id, (campaign) => {
+    assertEditable(campaign, refusal);
+    return {
+      ...campaign,
+      title: patch.title ?? campaign.title,
+      description: patch.description ?? campaign.description,
+      listIds: patch.listIds ?? campaign.listIds,
+      listNames: listNames ?? campaign.listNames,
+      issueMonth: patch.issueMonth ?? campaign.issueMonth,
+      publishToWebsite: patch.publishToWebsite ?? campaign.publishToWebsite,
+    };
+  });
   // An edit to a newsletter already on the website has to reach the website.
   await refreshPublishedNewsletter(updated);
   return toCampaignView(updated);
@@ -340,21 +361,29 @@ export async function attachCampaignPdf(
   id: string,
   file: { bytes: Uint8Array; fileName: string },
 ): Promise<NewsletterCampaignView> {
-  const campaign = await getCampaignOrThrow(id);
-  if (!EDITABLE_CAMPAIGN_STATUSES.includes(campaign.status)) {
-    throw new ValidationError(`A ${campaign.status} newsletter's PDF can no longer be changed`);
-  }
-  let pdf;
+  const refusal = "newsletter's PDF can no longer be changed";
+  assertEditable(await getCampaignOrThrow(id), refusal);
+  let pdf: NewsletterPdf;
   try {
     pdf = await storeNewsletterPdf({ campaignId: id, bytes: file.bytes, fileName: file.fileName });
   } catch (error) {
     if (error instanceof NewsletterPdfValidationError) throw new ValidationError(error.message);
     throw error;
   }
-  const previous = campaign.pdf;
-  let updated: NewsletterCampaign = { ...campaign, pdf, updatedAt: nowIso() };
-  await newsletterCampaigns.put(id, updated);
-  if (previous) await removeNewsletterPdf(previous.storagePath);
+  const replaced = { pdf: null as NewsletterPdf | null };
+  let updated: NewsletterCampaign;
+  try {
+    updated = await changeCampaign(id, (campaign) => {
+      assertEditable(campaign, refusal);
+      replaced.pdf = campaign.pdf;
+      return { ...campaign, pdf };
+    });
+  } catch (error) {
+    // It was sent or deleted while the file was on its way, so nothing will name this one.
+    await removeNewsletterPdf(pdf.storagePath);
+    throw error;
+  }
+  if (replaced.pdf) await removeNewsletterPdf(replaced.pdf.storagePath);
 
   // A published newsletter must not keep serving the document that was just
   // replaced. Re-publishing upserts the public object at the same path and
@@ -363,8 +392,7 @@ export async function attachCampaignPdf(
   if (updated.website) {
     try {
       const website = await publishCampaignToWebsite(updated);
-      updated = { ...updated, website, updatedAt: nowIso() };
-      await newsletterCampaigns.put(id, updated);
+      updated = await changeCampaign(id, (campaign) => ({ ...campaign, website }));
     } catch (error) {
       log.error('Replaced the PDF but could not refresh the website copy', {
         campaignId: id,
@@ -403,33 +431,28 @@ export async function publishCampaign(
   id: string,
   patch: { issueMonth?: string } = {},
 ): Promise<NewsletterCampaignView> {
-  const campaign = await getCampaignOrThrow(id);
-  const withIssue: NewsletterCampaign = patch.issueMonth
-    ? { ...campaign, issueMonth: patch.issueMonth }
-    : campaign;
-  const website = await publishCampaignToWebsite(withIssue);
-  const updated: NewsletterCampaign = {
-    ...withIssue,
-    website,
-    publishToWebsite: true,
-    updatedAt: nowIso(),
-  };
-  await newsletterCampaigns.put(id, updated);
-  return toCampaignView(updated);
+  const issue = patch.issueMonth ? { issueMonth: patch.issueMonth } : {};
+  const website = await publishCampaignToWebsite({ ...(await getCampaignOrThrow(id)), ...issue });
+  return toCampaignView(
+    await changeCampaign(id, (campaign) => ({
+      ...campaign,
+      ...issue,
+      website,
+      publishToWebsite: true,
+    })),
+  );
 }
 
 /** Take this newsletter off the public website; the campaign itself is untouched. */
 export async function unpublishCampaign(id: string): Promise<NewsletterCampaignView> {
-  const campaign = await getCampaignOrThrow(id);
-  await unpublishCampaignFromWebsite(campaign);
-  const updated: NewsletterCampaign = {
-    ...campaign,
-    website: null,
-    publishToWebsite: false,
-    updatedAt: nowIso(),
-  };
-  await newsletterCampaigns.put(id, updated);
-  return toCampaignView(updated);
+  await unpublishCampaignFromWebsite(await getCampaignOrThrow(id));
+  return toCampaignView(
+    await changeCampaign(id, (campaign) => ({
+      ...campaign,
+      website: null,
+      publishToWebsite: false,
+    })),
+  );
 }
 
 /** Draft/finished/cancelled campaigns can be deleted; active ones must be cancelled first. */
@@ -492,14 +515,22 @@ async function resolveAndQueue(campaign: NewsletterCampaign): Promise<Newsletter
   // Resolving the audience reads groups, every client and every subscriber —
   // slow enough that an admin can cancel or edit the campaign while it runs.
   // Writing our pre-resolve copy back would resurrect a cancelled campaign or
-  // send pre-edit content to a pre-edit audience (review finding), so the
-  // record is re-verified immediately before each write and the resolve is
-  // abandoned if anything moved underneath it.
+  // send pre-edit content to a pre-edit audience (review finding), so each
+  // write is made only on the record as it was last seen here, and the resolve
+  // is abandoned if anything moved underneath it.
   const resolved = await resolveAudience(campaign.listIds);
   const timestamp = nowIso();
-
-  const latest = await newsletterCampaigns.get(campaign.id);
-  if (!latest || latest.status !== campaign.status || latest.updatedAt !== campaign.updatedAt) {
+  let seen = campaign;
+  const store = async (next: NewsletterCampaign) => {
+    const held = { status: seen.status };
+    if (!(await newsletterCampaigns.putIf(next.id, next, 'updatedAt', seen.updatedAt, held))) {
+      return false;
+    }
+    seen = next;
+    return true;
+  };
+  const abandoned = async () => {
+    const latest = await newsletterCampaigns.get(campaign.id);
     log.info('Campaign changed while its audience was resolving — queue write abandoned', {
       campaignId: campaign.id,
       expectedStatus: campaign.status,
@@ -507,11 +538,11 @@ async function resolveAndQueue(campaign: NewsletterCampaign): Promise<Newsletter
     });
     if (!latest) throw new NotFoundError(`Campaign ${campaign.id} not found`);
     return toCampaignView(latest);
-  }
+  };
 
   if (resolved.items.length === 0) {
     const finished: NewsletterCampaign = {
-      ...latest,
+      ...campaign,
       status: 'finished',
       recipientCount: 0,
       progressPercent: 100,
@@ -519,9 +550,13 @@ async function resolveAndQueue(campaign: NewsletterCampaign): Promise<Newsletter
       updatedAt: timestamp,
       lastError: 'No eligible recipients in the selected audiences',
     };
-    await newsletterCampaigns.put(campaign.id, finished);
-    return toCampaignView(finished);
+    return (await store(finished)) ? toCampaignView(finished) : abandoned();
   }
+
+  // Taken before the audience is stored. When the same newsletter is sent twice at one
+  // moment, the second audience, with links of its own, would replace the one that is
+  // being sent from, and everybody would get the newsletter again.
+  if (!(await store({ ...campaign, updatedAt: timestamp }))) return abandoned();
 
   const audience: NewsletterCampaignAudience = {
     campaignId: campaign.id,
@@ -533,18 +568,18 @@ async function resolveAndQueue(campaign: NewsletterCampaign): Promise<Newsletter
   await newsletterAudiences.put(campaign.id, audience);
 
   const queued: NewsletterCampaign = {
-    ...latest,
+    ...campaign,
     status: 'queued',
     recipientCount: resolved.items.length,
     sentCount: 0,
     failedCount: 0,
     processedCount: 0,
     progressPercent: 0,
-    updatedAt: timestamp,
+    updatedAt: nowIso(),
     lastProgressAt: timestamp,
     lastError: null,
   };
-  await newsletterCampaigns.put(campaign.id, queued);
+  if (!(await store(queued))) return abandoned();
   log.info('Campaign queued', {
     campaignId: campaign.id,
     recipients: resolved.items.length,
@@ -557,25 +592,21 @@ export async function scheduleCampaign(
   id: string,
   scheduledAt: string,
 ): Promise<NewsletterCampaignView> {
-  const campaign = await getCampaignOrThrow(id);
-  assertSendable(campaign, 'scheduled');
-  if (new Date(scheduledAt).getTime() <= Date.now()) {
-    throw new ValidationError('scheduledAt must be in the future');
-  }
-  const updated: NewsletterCampaign = {
-    ...campaign,
-    status: 'scheduled',
-    scheduledAt,
-    updatedAt: nowIso(),
-  };
-  await newsletterCampaigns.put(id, updated);
-  return toCampaignView(updated);
+  return toCampaignView(
+    await changeCampaign(id, (campaign) => {
+      assertSendable(campaign, 'scheduled');
+      if (new Date(scheduledAt).getTime() <= Date.now()) {
+        throw new ValidationError('scheduledAt must be in the future');
+      }
+      return { ...campaign, status: 'scheduled', scheduledAt };
+    }),
+  );
 }
 
 export async function sendCampaignNow(id: string): Promise<NewsletterCampaignView> {
   const campaign = await getCampaignOrThrow(id);
   assertSendable(campaign, 'sent');
-  return resolveAndQueue({ ...campaign, scheduledAt: null });
+  return resolveAndQueue(campaign);
 }
 
 /** Called by the processor for scheduled campaigns whose time has arrived. */
@@ -592,35 +623,27 @@ export async function promoteDueScheduledCampaign(
 
 /** Put a sender-fault-paused campaign back in the queue once the cause is fixed. */
 export async function resumeCampaign(id: string): Promise<NewsletterCampaignView> {
-  const campaign = await getCampaignOrThrow(id);
-  if (campaign.status !== 'paused') {
-    throw new ValidationError(
-      `Only a stopped newsletter can be retried (status: ${campaign.status})`,
-    );
-  }
-  const updated: NewsletterCampaign = {
-    ...campaign,
-    status: 'queued',
-    updatedAt: nowIso(),
-    lastProgressAt: nowIso(),
-  };
-  await newsletterCampaigns.put(id, updated);
-  return toCampaignView(updated);
+  return toCampaignView(
+    await changeCampaign(id, (campaign) => {
+      if (campaign.status !== 'paused') {
+        throw new ValidationError(
+          `Only a stopped newsletter can be retried (status: ${campaign.status})`,
+        );
+      }
+      return { ...campaign, status: 'queued', lastProgressAt: nowIso() };
+    }),
+  );
 }
 
 export async function cancelCampaign(id: string): Promise<NewsletterCampaignView> {
-  const campaign = await getCampaignOrThrow(id);
-  if (!['scheduled', 'queued', 'sending', 'paused'].includes(campaign.status)) {
-    throw new ValidationError(`A ${campaign.status} newsletter cannot be cancelled`);
-  }
-  const updated: NewsletterCampaign = {
-    ...campaign,
-    status: 'cancelled',
-    completedAt: nowIso(),
-    updatedAt: nowIso(),
-  };
-  await newsletterCampaigns.put(id, updated);
-  return toCampaignView(updated);
+  return toCampaignView(
+    await changeCampaign(id, (campaign) => {
+      if (!['scheduled', 'queued', 'sending', 'paused'].includes(campaign.status)) {
+        throw new ValidationError(`A ${campaign.status} newsletter cannot be cancelled`);
+      }
+      return { ...campaign, status: 'cancelled', completedAt: nowIso() };
+    }),
+  );
 }
 
 // ── Dashboard ────────────────────────────────────────────────────────────────

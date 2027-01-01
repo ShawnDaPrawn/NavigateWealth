@@ -42,6 +42,21 @@ const log = createModuleLogger('publications-lifecycle-routes');
 
 const lifecycleRoutes = new Hono();
 
+/**
+ * Move an article on, as it stands when it is written: a page view, a colleague's save and
+ * the scheduler touch the same record. Answers how it was and how it is now; null for
+ * `next` leaves it alone.
+ */
+async function moveArticle(id: string, next: (stored: Article) => Article | null) {
+  let article: Article | null = null;
+  const updated = await articles.change(id, 'updated_at', (stored) => {
+    article = stored;
+    const moved = next(stored);
+    return moved && { ...moved, updated_at: new Date().toISOString() };
+  });
+  return { article: article as Article | null, updated };
+}
+
 for (const path of [
   '/articles/:id/archive',
   '/articles/:id/unarchive',
@@ -56,22 +71,15 @@ for (const path of [
 lifecycleRoutes.post('/articles/:id/archive', async (c) => {
   try {
     const id = c.req.param('id')!;
-    const article = await kv.get(`article:${id}`);
+    const refused = (article: Article) => mayNotPublish(c, article.status, 'archived');
+    const { article, updated } = await moveArticle(id, (stored) =>
+      refused(stored) ? null : { ...stored, status: 'archived' },
+    );
 
-    if (!article) {
+    if (!article || !updated) {
       return c.json({ success: false, error: 'Article not found' }, 404);
     }
-    if (mayNotPublish(c, article.status, 'archived')) return c.json(NOT_GIVEN, 403);
-
-    const now = new Date().toISOString();
-
-    const updated: Article = {
-      ...article,
-      status: 'archived',
-      updated_at: now,
-    };
-
-    await kv.set(`article:${id}`, updated);
+    if (refused(article)) return c.json(NOT_GIVEN, 403);
 
     if (article.status === 'published') {
       triggerSiteRebuild(`article_archived:${id}`);
@@ -102,21 +110,14 @@ lifecycleRoutes.post('/articles/:id/archive', async (c) => {
 lifecycleRoutes.post('/articles/:id/unarchive', async (c) => {
   try {
     const id = c.req.param('id')!;
-    const article = await kv.get(`article:${id}`);
+    const { article, updated } = await moveArticle(id, (stored) => ({
+      ...stored,
+      status: 'draft',
+    }));
 
-    if (!article) {
+    if (!article || !updated) {
       return c.json({ success: false, error: 'Article not found' }, 404);
     }
-
-    const now = new Date().toISOString();
-
-    const updated: Article = {
-      ...article,
-      status: 'draft',
-      updated_at: now,
-    };
-
-    await kv.set(`article:${id}`, updated);
 
     // Audit trail (non-blocking — §12.2)
     AdminAuditService.record({
@@ -140,23 +141,15 @@ lifecycleRoutes.post('/articles/:id/unarchive', async (c) => {
 lifecycleRoutes.post('/articles/:id/unpublish', async (c) => {
   try {
     const id = c.req.param('id')!;
-    const article = await kv.get(`article:${id}`);
+    // `published_at` stays: it is the article's history.
+    const { article, updated } = await moveArticle(id, (stored) => ({
+      ...stored,
+      status: 'draft',
+    }));
 
-    if (!article) {
+    if (!article || !updated) {
       return c.json({ success: false, error: 'Article not found' }, 404);
     }
-
-    const now = new Date().toISOString();
-
-    const updated: Article = {
-      ...article,
-      status: 'draft',
-      // We don't clear published_at to keep history, or should we?
-      // Usually "unpublish" means reverting to draft.
-      updated_at: now,
-    };
-
-    await kv.set(`article:${id}`, updated);
 
     triggerSiteRebuild(`article_unpublished:${id}`);
     // Unpublished content must stop being retrievable by Vasco.
@@ -192,22 +185,15 @@ lifecycleRoutes.post('/articles/:id/schedule', async (c) => {
       return c.json({ success: false, error: 'Scheduled date is required' }, 400);
     }
 
-    const article = await kv.get(`article:${id}`);
-
-    if (!article) {
-      return c.json({ success: false, error: 'Article not found' }, 404);
-    }
-
-    const now = new Date().toISOString();
-
-    const updated: Article = {
-      ...article,
+    const { updated } = await moveArticle(id, (stored) => ({
+      ...stored,
       status: 'scheduled',
       scheduled_for: scheduled_publish_at,
-      updated_at: now,
-    };
+    }));
 
-    await kv.set(`article:${id}`, updated);
+    if (!updated) {
+      return c.json({ success: false, error: 'Article not found' }, 404);
+    }
 
     return c.json({ success: true, data: updated });
   } catch (error) {

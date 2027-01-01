@@ -80,7 +80,8 @@ export interface RecordStore {
   sentIn(id: string, envelopeId: string, before: string | null): Promise<boolean>;
   /** The envelope of each of these records that has one, by record id. */
   envelopesOf(ids: string[]): Promise<Map<string, string>>;
-  remove(id: string): Promise<void>;
+  /** False when there is no draft to delete, and then nothing is changed. */
+  remove(id: string): Promise<boolean>;
 }
 
 interface Row {
@@ -269,8 +270,10 @@ export function createSupabaseRecordStore(client: () => SupabaseClient): RecordS
     },
 
     async remove(id) {
-      const { error } = await table().delete().eq('id', id).eq('status', 'draft');
+      const gone = table().delete().eq('id', id).eq('status', 'draft');
+      const { data, error } = await gone.select('id');
       if (error) throw failed('delete', error);
+      return (data ?? []).length > 0;
     },
   };
 }

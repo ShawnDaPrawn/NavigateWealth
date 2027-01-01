@@ -169,6 +169,13 @@ describe('setIfFieldEquals', () => {
     await expect(setIfFieldEquals('task:a', {}, 'status', 'new', also)).resolves.toBe(false);
   });
 
+  it('can ask for a field that is not there', async () => {
+    resolveWith = { data: [{ key: 'task:a' }], error: null };
+    await setIfFieldEquals('task:a', { id: 'a' }, 'updatedAt', null);
+    expect(callsTo('eq')).toEqual([['key', 'task:a']]);
+    expect(callsTo('is')).toEqual([['value->>updatedAt', null]]);
+  });
+
   it('refuses an unsafe name among the further fields too', async () => {
     await expect(setIfFieldEquals('task:a', {}, 'status', 'new', { 'a.b': '1' })).rejects.toThrow(
       'unsafe field name "a.b"',
