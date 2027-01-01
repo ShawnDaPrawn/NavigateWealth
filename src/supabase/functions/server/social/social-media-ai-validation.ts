@@ -58,6 +58,9 @@ export const GenerateImageSchema = z.object({
     .optional(),
 });
 
+/** Which network a finished picture is for. */
+export const FinishedImageSchema = z.object({ platform: GenerateImageSchema.shape.platform });
+
 export const RefreshImageUrlSchema = z.object({
   storagePath: z.string().min(1, 'Storage path is required'),
 });

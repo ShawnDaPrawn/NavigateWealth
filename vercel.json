@@ -112,7 +112,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "object-src 'self' https://*.supabase.co; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-uri https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/make-server-91ed8379/csp-report; report-to csp-endpoint"
+          "value": "script-src 'self' 'report-sample' 'sha256-Jj3ObkLk3lDlnCnEMUyMIwHL7ENmhfvZh+4B1o/cD5k=' 'sha256-Mk1XlGRAuKNssIileLzg826paEfnzQPxho4GLQtkJwQ=' https://www.googletagmanager.com https://s3.tradingview.com https://www.tradingview.com https://va.vercel-scripts.com; worker-src 'self' blob:; object-src 'self' https://*.supabase.co; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-uri https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/make-server-91ed8379/csp-report; report-to csp-endpoint"
         },
         {
           "key": "Reporting-Endpoints",

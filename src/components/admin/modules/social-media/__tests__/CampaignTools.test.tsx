@@ -127,13 +127,13 @@ it('uses the market template platform and tone defaults with the editor’s chos
 it('requires an image subject and returns the resulting asset and channel', async () => {
   const use = vi.fn();
   openTool(<AIImageGenerator onUseImage={use} />);
-  const button = await screen.findByRole('button', { name: 'Generate Image' });
+  const button = await screen.findByRole('button', { name: 'Draw the picture' });
   expect(button.hasAttribute('disabled')).toBe(true);
-  fireEvent.change(screen.getByPlaceholderText(/couple in their fifties/), {
+  fireEvent.change(screen.getByLabelText('What the picture shows'), {
     target: { value: '  A team  ' },
   });
   fireEvent.click(button);
-  fireEvent.click(await screen.findByText('Use in Post'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Use in a post' }));
   expect(socialMediaAIApi.generateImage).toHaveBeenCalledWith(
     expect.objectContaining({ subject: 'A team', quality: 'standard' }),
   );
