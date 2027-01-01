@@ -5,11 +5,10 @@
  * `script-src` no longer carries `'unsafe-inline'`. It carries two sha256
  * hashes instead, which is a strictly better policy and a strictly more
  * brittle one: a hash is a promise about bytes, and if an inline script's
- * bytes change by one character the browser silently refuses to run it. On the
- * report-only policy that is a report; the moment the policy is enforced it is
- * a broken page, and the two scripts in question are the SEO safety net and the
- * snapshot guard — the pieces that decide what a crawler and a first-paint
- * visitor see.
+ * bytes change by one character the browser silently refuses to run it. The
+ * policy is enforced, so that is a broken page, and the two scripts in question
+ * are the SEO safety net and the snapshot guard — the pieces that decide what a
+ * crawler and a first-paint visitor see.
  *
  * So the hashes cannot live only in vercel.json. This recomputes them from the
  * real sources and fails the build on drift.
@@ -54,18 +53,20 @@ function inlineScripts(html: string): { executable: string[]; data: string[] } {
   return { executable, data };
 }
 
-function scriptSrc(): string[] {
+/** What a policy in `vercel.json` allows, by directive. */
+function policy(header: string): Record<string, string[]> {
   const vercel = JSON.parse(readFileSync(join(repoRoot, 'vercel.json'), 'utf8'));
   const headers = vercel.headers[0].headers as { key: string; value: string }[];
-  const policy = headers.find((h) => h.key === 'Content-Security-Policy-Report-Only');
-  expect(policy, 'report-only CSP header must exist').toBeTruthy();
-  const directive = policy!.value
-    .split(';')
-    .map((d: string) => d.trim())
-    .find((d: string) => d.startsWith('script-src '));
-  expect(directive, 'script-src directive must exist').toBeTruthy();
-  return directive!.split(/\s+/).slice(1);
+  const value = headers.find((h) => h.key === header)?.value ?? '';
+  return Object.fromEntries(
+    value.split(';').map((directive) => {
+      const [name, ...sources] = directive.trim().split(/\s+/);
+      return [name, sources];
+    }),
+  );
 }
+
+const scriptSrc = (): string[] => policy('Content-Security-Policy')['script-src'] ?? [];
 
 function htmlFilesIn(dir: string): string[] {
   if (!existsSync(dir)) return [];
@@ -78,13 +79,26 @@ function htmlFilesIn(dir: string): string[] {
   return out;
 }
 
-describe('CSP script-src hashes', () => {
-  it('does not carry unsafe-inline', () => {
-    // The whole point. If this comes back, the hashes below stop meaning
-    // anything and every injected <script> executes again.
+describe('the policy for scripts', () => {
+  it('is enforced: the site itself, two hashes and named hosts', () => {
+    // The whole point. With 'unsafe-inline' the hashes below stop meaning
+    // anything and every injected <script> and onerror="…" executes again.
+    expect(scriptSrc()).toContain("'self'");
     expect(scriptSrc()).not.toContain("'unsafe-inline'");
+    expect(scriptSrc()).not.toContain("'unsafe-eval'");
+    expect(scriptSrc().filter((source) => /^https?:$|\*/.test(source))).toEqual([]);
+    // Left out, a worker falls under script-src, which has no blob:.
+    expect(policy('Content-Security-Policy')['worker-src']).toEqual(["'self'", 'blob:']);
   });
 
+  it('is the same in the header that only reports, which covers everything else', () => {
+    const reported = policy('Content-Security-Policy-Report-Only');
+    for (const [directive, sources] of Object.entries(policy('Content-Security-Policy')))
+      expect(reported[directive], directive).toEqual(sources);
+  });
+});
+
+describe('CSP script-src hashes', () => {
   it("covers index.html's inline scripts", () => {
     const { executable } = inlineScripts(readFileSync(join(repoRoot, 'index.html'), 'utf8'));
     expect(executable.length).toBeGreaterThan(0);
