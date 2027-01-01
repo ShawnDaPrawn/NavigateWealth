@@ -46,7 +46,7 @@ investmentInaRoutes.get('', (c) => c.json({ service: 'investment-ina', status: '
  */
 investmentInaRoutes.get('/client/:clientId/auto-populate', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'investment-ina:auto-populate');
 
@@ -65,7 +65,7 @@ investmentInaRoutes.get('/client/:clientId/auto-populate', async (c) => {
  */
 investmentInaRoutes.post('/client/:clientId/calculate', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'investment-ina:calculate');
 
@@ -93,7 +93,7 @@ investmentInaRoutes.post('/client/:clientId/calculate', async (c) => {
  */
 investmentInaRoutes.post('/client/:clientId/save', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'investment-ina:save');
 
@@ -153,7 +153,7 @@ investmentInaRoutes.post('/client/:clientId/save', async (c) => {
  */
 investmentInaRoutes.get('/client/:clientId/sessions', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'investment-ina:sessions');
 
@@ -186,7 +186,7 @@ investmentInaRoutes.get('/client/:clientId/latest-published', async (c) => {
     // portal"), so anyone holding a client id could read that client's
     // published Investment INA without signing in. Every SPA caller already goes
     // through the shared API client, which sends the session token.
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     await assertClientAccess(user, clientId, 'investment-ina:latest-published');
 
     const sessions = await kv.getByPrefix(`investment-ina:client:${clientId}:`);
@@ -220,7 +220,7 @@ investmentInaRoutes.get('/client/:clientId/latest-published', async (c) => {
  */
 investmentInaRoutes.get('/session/:sessionId', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
     await assertStaffClientAccess(user, clientId, 'investment-ina:session-read');
@@ -241,7 +241,7 @@ investmentInaRoutes.get('/session/:sessionId', async (c) => {
  */
 investmentInaRoutes.put('/session/:sessionId/publish', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
     await assertStaffClientAccess(user, clientId, 'investment-ina:session-publish');
@@ -267,7 +267,7 @@ investmentInaRoutes.put('/session/:sessionId/publish', async (c) => {
  */
 investmentInaRoutes.put('/session/:sessionId/unpublish', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
     await assertStaffClientAccess(user, clientId, 'investment-ina:session-unpublish');
@@ -296,7 +296,7 @@ investmentInaRoutes.put('/session/:sessionId/unpublish', async (c) => {
 investmentInaRoutes.delete('/session/:sessionId', async (c) => {
   try {
     log.info('📥 DELETE /investment-ina/session/:sessionId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
     await assertStaffClientAccess(user, clientId, 'investment-ina:session-delete');

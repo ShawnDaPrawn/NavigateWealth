@@ -41,7 +41,7 @@ app.get('', (c) => c.json({ service: 'tax-agent', status: 'active' }));
 app.get('/status', async (c) => {
   try {
     // Not keyed by a resource: proving the caller is signed in is the whole check.
-    await authenticateUser(c.req.header('Authorization'), 'tax-agent');
+    await authenticateUser(c, 'tax-agent');
     const configured = !!Deno.env.get('OPENAI_API_KEY');
     return c.json({ configured });
   } catch (error: unknown) {
@@ -56,7 +56,7 @@ app.get('/status', async (c) => {
 app.post('/create-session', async (c) => {
   try {
     log.info('POST /create-session');
-    const user = await authenticateUser(c.req.header('Authorization'), 'tax-agent');
+    const user = await authenticateUser(c, 'tax-agent');
 
     const body = await c.req.json();
     const { clientId, clientName } = body;
@@ -101,7 +101,7 @@ app.post('/create-session', async (c) => {
 app.get('/sessions/client/:clientId', async (c) => {
   try {
     log.info('GET /sessions/client/:clientId');
-    const user = await authenticateUser(c.req.header('Authorization'), 'tax-agent');
+    const user = await authenticateUser(c, 'tax-agent');
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'tax-agent:list');
@@ -132,7 +132,7 @@ app.get('/sessions/client/:clientId', async (c) => {
 app.get('/sessions/:sessionId', async (c) => {
   try {
     log.info('GET /sessions/:sessionId');
-    const user = await authenticateUser(c.req.header('Authorization'), 'tax-agent');
+    const user = await authenticateUser(c, 'tax-agent');
 
     const sessionId = c.req.param('sessionId')!;
     // clientId is the prefix of the sessionId before '-ta-'
@@ -171,7 +171,7 @@ app.get('/sessions/:sessionId', async (c) => {
 app.post('/sessions/:sessionId/send', async (c) => {
   try {
     log.info('POST /sessions/:sessionId/send');
-    const user = await authenticateUser(c.req.header('Authorization'), 'tax-agent');
+    const user = await authenticateUser(c, 'tax-agent');
 
     // Metered here rather than as middleware: this router authenticates
     // inside the handler, so there is no verified user on the context until
@@ -212,7 +212,7 @@ app.post('/sessions/:sessionId/send', async (c) => {
 app.post('/sessions/:sessionId/save', async (c) => {
   try {
     log.info('POST /sessions/:sessionId/save');
-    const user = await authenticateUser(c.req.header('Authorization'), 'tax-agent');
+    const user = await authenticateUser(c, 'tax-agent');
 
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionId.replace(/-ta-\d+$/, '');
@@ -231,7 +231,7 @@ app.post('/sessions/:sessionId/save', async (c) => {
 app.delete('/sessions/:sessionId', async (c) => {
   try {
     log.info('DELETE /sessions/:sessionId');
-    const user = await authenticateUser(c.req.header('Authorization'), 'tax-agent');
+    const user = await authenticateUser(c, 'tax-agent');
 
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionId.replace(/-ta-\d+$/, '');

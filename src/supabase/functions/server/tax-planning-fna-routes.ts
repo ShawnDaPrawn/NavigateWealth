@@ -72,7 +72,7 @@ taxPlanningRoutes.get('', (c) => c.json({ service: 'tax-planning-fna', status: '
 taxPlanningRoutes.post('/client/:clientId/auto-populate', async (c) => {
   try {
     log.info('POST /tax-planning-fna/client/:clientId/auto-populate');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'tax-planning-fna:auto-populate');
@@ -101,7 +101,7 @@ taxPlanningRoutes.post('/client/:clientId/auto-populate', async (c) => {
 taxPlanningRoutes.post('/save', async (c) => {
   try {
     log.info('📥 POST /tax-planning-fna/save');
-    const authUser = await authenticateUser(c.req.header('Authorization'), 'tax-planning-fna');
+    const authUser = await authenticateUser(c, 'tax-planning-fna');
 
     const body = await c.req.json();
     // Destructure new fields: adjustments, recommendations, finalResults
@@ -181,7 +181,7 @@ taxPlanningRoutes.post('/save', async (c) => {
 taxPlanningRoutes.get('/client/:clientId', async (c) => {
   try {
     log.info('📥 GET /tax-planning-fna/client/:clientId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'tax-planning-fna:list');
@@ -207,7 +207,7 @@ taxPlanningRoutes.get('/client/:clientId', async (c) => {
 taxPlanningRoutes.get('/client/:clientId/latest-published', async (c) => {
   try {
     const clientId = c.req.param('clientId')!;
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     await assertClientAccess(user, clientId, 'tax-planning-fna:latest-published');
 
     const sessions = await kv.getByPrefix(`tax-planning-fna:client:${clientId}:`);
@@ -232,7 +232,7 @@ taxPlanningRoutes.get('/client/:clientId/latest-published', async (c) => {
 taxPlanningRoutes.post('/tax-docs/:clientId/upload', async (c) => {
   try {
     log.info('POST /tax-planning-fna/tax-docs/:clientId/upload');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'tax-planning-fna:doc-upload');
@@ -332,7 +332,7 @@ taxPlanningRoutes.post('/tax-docs/:clientId/upload', async (c) => {
 taxPlanningRoutes.get('/tax-docs/:clientId', async (c) => {
   try {
     log.info('GET /tax-planning-fna/tax-docs/:clientId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'tax-planning-fna:doc-list');
@@ -360,7 +360,7 @@ taxPlanningRoutes.get('/tax-docs/:clientId', async (c) => {
 taxPlanningRoutes.get('/tax-docs/:clientId/:docId/download', async (c) => {
   try {
     log.info('GET /tax-planning-fna/tax-docs/:clientId/:docId/download');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     const docId = c.req.param('docId')!;
@@ -401,7 +401,7 @@ taxPlanningRoutes.get('/tax-docs/:clientId/:docId/download', async (c) => {
 taxPlanningRoutes.delete('/tax-docs/:clientId/:docId', async (c) => {
   try {
     log.info('DELETE /tax-planning-fna/tax-docs/:clientId/:docId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     const docId = c.req.param('docId')!;
@@ -458,7 +458,7 @@ taxPlanningRoutes.delete('/tax-docs/:clientId/:docId', async (c) => {
  */
 taxPlanningRoutes.put('/:fnaId/publish', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const fnaId = c.req.param('fnaId')!;
     const clientId = sessionOwner(fnaId, c.req.query('clientId'));
     await assertStaffClientAccess(user, clientId, 'tax-planning-fna:publish');
@@ -480,7 +480,7 @@ taxPlanningRoutes.put('/:fnaId/publish', async (c) => {
 
 taxPlanningRoutes.put('/:fnaId/unpublish', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const fnaId = c.req.param('fnaId')!;
     const clientId = sessionOwner(fnaId, c.req.query('clientId'));
     await assertStaffClientAccess(user, clientId, 'tax-planning-fna:unpublish');
@@ -502,7 +502,7 @@ taxPlanningRoutes.put('/:fnaId/unpublish', async (c) => {
 
 taxPlanningRoutes.delete('/:fnaId', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const fnaId = c.req.param('fnaId')!;
     const clientId = sessionOwner(fnaId, c.req.query('clientId'));
     await assertStaffClientAccess(user, clientId, 'tax-planning-fna:delete');
@@ -524,7 +524,7 @@ taxPlanningRoutes.delete('/:fnaId', async (c) => {
 taxPlanningRoutes.get('/:fnaId', async (c) => {
   try {
     log.info('GET /tax-planning-fna/:fnaId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const fnaId = c.req.param('fnaId')!;
 

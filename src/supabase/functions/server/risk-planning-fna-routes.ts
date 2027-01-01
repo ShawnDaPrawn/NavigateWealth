@@ -98,7 +98,7 @@ function performCalculations(inputData: unknown, userId: string) {
 riskPlanningFnaRoutes.get('/client-profile/:clientId', async (c) => {
   try {
     log.info('📥 GET /risk-planning-fna/client-profile/:clientId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'risk-planning-fna:client-profile');
@@ -122,7 +122,7 @@ riskPlanningFnaRoutes.get('/client-profile/:clientId', async (c) => {
 riskPlanningFnaRoutes.get('/client/:clientId/latest', async (c) => {
   try {
     log.info('📥 GET /risk-planning-fna/client/:clientId/latest');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertClientAccess(user, clientId, 'risk-planning-fna:latest');
@@ -144,7 +144,7 @@ riskPlanningFnaRoutes.get('/client/:clientId/latest', async (c) => {
 riskPlanningFnaRoutes.get('/client/:clientId/list', async (c) => {
   try {
     log.info('📥 GET /risk-planning-fna/client/:clientId/list');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'risk-planning-fna:list');
@@ -192,7 +192,7 @@ riskPlanningFnaRoutes.get('/client/:clientId/list', async (c) => {
 riskPlanningFnaRoutes.post('/create', async (c) => {
   try {
     log.info('📥 POST /risk-planning-fna/create');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const body = await c.req.json();
     const { clientId, inputData, calculations, adjustments, finalNeeds } = body;
@@ -295,7 +295,7 @@ riskPlanningFnaRoutes.post('/create', async (c) => {
 riskPlanningFnaRoutes.get('/:fnaId', async (c) => {
   try {
     log.info('📥 GET /risk-planning-fna/:fnaId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const fnaId = c.req.param('fnaId')!;
     const fna = await kv.get(`risk_planning_fna:${fnaId}`);
@@ -330,7 +330,7 @@ riskPlanningFnaRoutes.get('/:fnaId', async (c) => {
 riskPlanningFnaRoutes.put('/update/:fnaId', async (c) => {
   try {
     log.info('📥 PUT /risk-planning-fna/update/:fnaId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const fnaId = c.req.param('fnaId')!;
     const rawBody = await c.req.json();
@@ -415,7 +415,7 @@ riskPlanningFnaRoutes.put('/update/:fnaId', async (c) => {
 riskPlanningFnaRoutes.post('/publish/:fnaId', async (c) => {
   try {
     log.info('📥 POST /risk-planning-fna/publish/:fnaId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const fnaId = c.req.param('fnaId')!;
     const fna = await kv.get(`risk_planning_fna:${fnaId}`);
@@ -485,7 +485,7 @@ riskPlanningFnaRoutes.post('/publish/:fnaId', async (c) => {
 riskPlanningFnaRoutes.post('/unpublish/:fnaId', async (c) => {
   try {
     log.info('🔥 POST /risk-planning-fna/unpublish/:fnaId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const fnaId = c.req.param('fnaId')!;
     const fna = await kv.get(`risk_planning_fna:${fnaId}`);
@@ -544,7 +544,7 @@ riskPlanningFnaRoutes.post('/unpublish/:fnaId', async (c) => {
 riskPlanningFnaRoutes.delete('/archive/:fnaId', async (c) => {
   try {
     log.info('📥 DELETE /risk-planning-fna/archive/:fnaId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const fnaId = c.req.param('fnaId')!;
     const fna = await kv.get(`risk_planning_fna:${fnaId}`);

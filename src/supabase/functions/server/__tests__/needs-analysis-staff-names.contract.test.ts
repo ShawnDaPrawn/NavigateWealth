@@ -26,12 +26,12 @@ vi.mock('../fna-intake-adviser-resolver.ts', async () =>
   (await import('./helpers/fna-routes-harness.ts')).makeAdviserResolverMock(),
 );
 
-import { kvStore } from './helpers/contract-harness.ts';
+import { byItself, kvStore } from './helpers/contract-harness.ts';
 import { fnaAssignments, resetFnaHarness, seedFnaUser } from './helpers/fna-routes-harness.ts';
 
 const investment = (await import('../investment-ina-routes.ts')).default;
 const estate = (await import('../estate-planning-fna-session-routes.ts')).default;
-const wills = (await import('../estate-planning-fna-will-routes.ts')).default;
+const wills = byItself((await import('../estate-planning-fna-will-routes.ts')).default);
 const tax = (await import('../tax-planning-fna-routes.ts')).default;
 const medical = (await import('../medical-fna-routes.ts')).default;
 const retirement = (await import('../retirement-fna-routes.ts')).default;

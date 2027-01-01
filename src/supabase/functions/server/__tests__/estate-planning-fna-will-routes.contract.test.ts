@@ -30,6 +30,7 @@
  *      500 is retried three times before the user is told no.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Context } from 'npm:hono';
 
 vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = {
@@ -82,16 +83,9 @@ vi.mock('../fna-intake-adviser-resolver.ts', () => ({
   resolveClientAdviserUserId: vi.fn(async (clientId: string) => assignments.get(clientId) ?? null),
 }));
 
-vi.mock('../stderr-logger.ts', () => ({
-  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), success: vi.fn(), debug: vi.fn() },
-  createModuleLogger: () => ({
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    success: vi.fn(),
-    debug: vi.fn(),
-  }),
-}));
+vi.mock('../stderr-logger.ts', async () =>
+  (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
+);
 
 /**
  * The gateway is stubbed at `authenticateUser` only — `fnaErrorResponse` and
@@ -103,8 +97,9 @@ vi.mock('../fna-auth.ts', async (importOriginal) => {
   const { AuthError } = await import('../auth-mw.ts');
   return {
     ...actual,
-    authenticateUser: vi.fn(async (authHeader: string | null | undefined) => {
-      if (!authHeader || !authHeader.startsWith('Bearer ')) throw new Error('Unauthorized');
+    authenticateUser: vi.fn(async (c: Context) => {
+      const authHeader = c.req.header('Authorization');
+      if (!authHeader?.startsWith('Bearer ')) throw new Error('Unauthorized');
       // Token format: "Bearer <role>:<userId>", so a single mount can act as
       // any caller. A token of "suspended" raises the real AuthError the
       // account-security check raises, so the rendering of a 403 is tested

@@ -218,7 +218,7 @@ async function verifiedUser(token: string) {
  * `checkAccount: false` is for `requirePrimaryAuth` alone.
  */
 export async function verifyBearer(
-  authHeader: string | null | undefined,
+  authHeader: string | undefined,
   { checkAccount = true } = {},
 ): Promise<VerifiedAuth> {
   if (!authHeader?.startsWith('Bearer ')) {
