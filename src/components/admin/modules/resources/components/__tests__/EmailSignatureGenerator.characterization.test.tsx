@@ -18,7 +18,8 @@ import {
   pickFormatFields,
 } from '../emailSignature/signatureModel';
 import { generateSignatureHtml } from '../emailSignature/signatureHtml';
-import { layoutSignatureImage, wrapText } from '../emailSignature/signatureImage';
+import { layoutSignatureImage } from '../emailSignature/signatureImage';
+import { wrapText } from '@/shared/brand/canvasText';
 
 const writeText = vi.fn();
 

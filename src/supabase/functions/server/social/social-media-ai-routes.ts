@@ -18,6 +18,7 @@ import {
   getGenerationHistory,
   getGenerationById,
   generateImage,
+  keepFinishedImage,
   refreshImageUrl,
   getImageHistory,
   generateBundle,
@@ -31,6 +32,7 @@ import {
   GeneratePostTextSchema,
   GetHistorySchema,
   GenerateImageSchema,
+  FinishedImageSchema,
   RefreshImageUrlSchema,
   GenerateBundleSchema,
   CreateCustomTemplateSchema,
@@ -164,6 +166,26 @@ app.post(
     });
 
     return c.json({ success: true, data: result });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// POST /finished-image — Keep a picture with words set over it (multipart)
+// ---------------------------------------------------------------------------
+
+app.post(
+  '/finished-image',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    const form = await c.req.formData().catch(() => null);
+    const parsed = FinishedImageSchema.safeParse({ platform: form?.get('platform') });
+    const file = form?.get('file');
+    if (!parsed.success || !file || typeof file === 'string') {
+      return c.json({ error: 'Send the picture as "file" and its "platform".' }, 400);
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const kept = await keepFinishedImage(bytes, parsed.data.platform, c.get('userId') as string);
+    return c.json({ success: true, data: kept });
   }),
 );
 
