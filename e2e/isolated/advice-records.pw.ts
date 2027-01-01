@@ -1,10 +1,11 @@
-/** A Record of Advice from the client to the finished PDF, on a small phone and a large screen. */
+/** A Record of Advice from the client to the signed PDF, on a small phone and a large screen. */
 import { jsPDF } from 'jspdf';
 import {
   sampleContent,
   sampleRecord,
   untouched,
 } from '../../src/shared/advice-records/__tests__/sampleRecord';
+import type { SignaturePlace, Signing } from '../../src/shared/advice-records/signing';
 import { ADVICE_CONTRACTS } from '../../src/shared/advice-records/contracts';
 import type { AdviceRecord } from '../../src/shared/advice-records/record';
 import { test, expect, signInAsAdmin } from './fixture';
@@ -20,12 +21,25 @@ const people = ['Cedar', 'Maple'].map((first_name) => ({
   email: `${first_name.toLowerCase()}@example.invalid`,
 }));
 
-test('a record is started, answered and finished', async ({ page, service, isMobile }) => {
+const ENVELOPE = '5d0f5c52-7d0c-4f0e-9a51-6f0f4f4c9f10';
+const at = { page: 1, x: 10, y: 50, width: 40, height: 5 };
+const places: SignaturePlace[] = [
+  { ...at, role: 'client', kind: 'choice', options: ['I accept the advice', 'I do not'] },
+  ...(['client', 'adviser'] as const).flatMap((role) => [
+    { ...at, role, kind: 'signature' as const },
+    { ...at, role, kind: 'date' as const },
+  ]),
+];
+
+test('a record is started, answered, finished and signed', async ({ page, service, isMobile }) => {
   const headers = { 'access-control-allow-origin': APP };
   let record: AdviceRecord = sampleRecord({ status: 'draft', content: untouched(['gap-cover']) });
   const sent: string[] = [];
+  let signing: Signing | null = null;
+  let invited: { signers: { email: string }[]; fields: { type: string }[] } | undefined;
   const shown = () => ({
-    ...{ record, files: [], filed: record.status === 'final' },
+    ...{ record, files: [], filed: record.status === 'final', signing },
+    places: record.status === 'final' ? places : [],
     versions: [
       ...[{ id: record.id, version: 1, status: record.status, finalisedAt: record.finalisedAt }],
     ],
@@ -37,7 +51,18 @@ test('a record is started, answered and finished', async ({ page, service, isMob
       '/personnel/permissions/me': { data: { isSuperAdmin: true, modules: {} } },
       '/personnel/list': { data: [] },
       '/ai-intelligence/search-clients': { clients: people, totalCount: 2 },
+      '/esign/envelopes/upload': { envelope: { id: ENVELOPE } },
+      [`/esign/envelopes/${ENVELOPE}/invites`]: { success: true },
     };
+    if (path.endsWith('/invites') && route.request().method() === 'POST') {
+      invited = route.request().postDataJSON();
+      const people = record.content.people.map(({ name }) => name);
+      const waiting = (name: string) => ({ name, state: 'waiting' as const, at: null });
+      signing = {
+        ...{ envelopeId: ENVELOPE, state: 'waiting', decision: '' },
+        people: [...people, record.content.adviser.name].map(waiting),
+      };
+    }
     if (route.request().method() === 'OPTIONS' || !(path in answers)) return route.fallback();
     return route.fulfill({ json: answers[path], headers });
   });
@@ -69,6 +94,9 @@ test('a record is started, answered and finished', async ({ page, service, isMob
       }
       case 'POST /{id}/finish':
         record = { ...record, status: 'final', finalisedAt: '2027-01-04T08:00:00Z' };
+        return reply(shown());
+      case 'POST /{id}/envelope':
+        signing = { ...request.postDataJSON(), state: null, people: [], decision: '' };
         return reply(shown());
       case 'POST ':
       case 'GET /{id}':
@@ -122,6 +150,32 @@ test('a record is started, answered and finished', async ({ page, service, isMob
 
   expect(sent.slice(0, 2)).toEqual(['POST ', 'POST /{id}/write']);
   expect(sent.at(-1)).toBe('POST /{id}/finish');
+
+  // Sent for signature with the places it was drawn with, and then signed.
+  await page.getByRole('button', { name: 'Send for signature' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/Adviser$/).fill('avery@example.invalid');
+  await fits('who signs');
+  await dialog.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText('Out for signature', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open in E-Signature' })).toBeVisible();
+  await fits('a record that is out for signature');
+  expect(sent.at(-1)).toBe('POST /{id}/envelope');
+  expect(invited?.signers.map(({ email }) => email)).toEqual([
+    ...['cedar@example.invalid', 'avery@example.invalid'],
+  ]);
+  expect(invited?.fields.map(({ type }) => type)).toEqual([
+    ...['radio', 'signature', 'auto_date', 'signature', 'auto_date'],
+  ]);
+
+  signing = {
+    ...{ envelopeId: ENVELOPE, state: 'signed', decision: 'I accept the advice' },
+    people: signing!.people.map((one) => ({ ...one, state: 'signed', at: '2027-01-05T08:00:00Z' })),
+  };
+  await page.reload();
+  await expect(page.getByText('“I accept the advice”')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download signed copy' })).toBeVisible();
+  await fits('a signed record');
   expect(JSON.stringify(record.content)).toContain('The top plan of a made-up scheme');
   expect(service.blockedWrites).toEqual([]);
 });
