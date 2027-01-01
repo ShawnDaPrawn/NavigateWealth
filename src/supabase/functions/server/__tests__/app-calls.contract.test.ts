@@ -9,7 +9,7 @@
  * whose tests were green. No screen used them, which was luck.
  *
  * It reads the app's source (`src/test/app-calls.ts` says how) and asks the
- * routers of all eight Edge Functions, as they are mounted, for a route that
+ * routers of all nine Edge Functions, as they are mounted, for a route that
  * fits.
  *
  * WHEN THIS FAILS, it names the call and a place that makes it. The address was
@@ -23,6 +23,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'npm:hono';
 import { appCalls, type AppCall } from '../../../../test/app-calls.ts';
 import { createApp, SERVER_PREFIX } from '../create-app.ts';
+import { createAdviceRecordsApp } from '../../advice-records/app.ts';
 import { createAgentHubApp } from '../../agent-hub/app.ts';
 import { createCalculatorsApp } from '../../calculators/app.ts';
 import { createFundsApp } from '../../funds/app.ts';
@@ -109,6 +110,7 @@ beforeAll(async () => {
     answers(main, router.default as Router, mounted[index].path);
   });
   const small: [string, () => Router][] = [
+    ['advice-records', createAdviceRecordsApp],
     ['agent-hub', createAgentHubApp],
     ['calculators', createCalculatorsApp],
     ['funds', createFundsApp],

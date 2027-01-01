@@ -121,10 +121,10 @@ its own — which would recreate the capture problem on a second app.
 
 ## Supabase Edge Functions
 
-`.github/workflows/deploy-supabase-function.yml` deploys all eight functions, one
+`.github/workflows/deploy-supabase-function.yml` deploys all nine functions, one
 after another: `make-server-91ed8379`, `wills`, `notifications`, `funds`,
-`operating-manual`, `calculators`, `reports`, `agent-hub`. After each one it runs
-a **blocking** check of the live function (`scripts/ops/post-deploy-smoke.mjs`), so
+`operating-manual`, `calculators`, `reports`, `agent-hub`, `advice-records`. After
+each one it runs a **blocking** check of the live function (`scripts/ops/post-deploy-smoke.mjs`), so
 a failure stops the ones after it.
 
 **There is no working manual deploy, and this is the important part of this

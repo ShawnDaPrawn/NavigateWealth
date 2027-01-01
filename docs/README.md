@@ -21,7 +21,7 @@ not linked from this page, it should either be linked or be deleted.
 **`architecture/`** — how a subsystem is built and why. Open one before you
 change that subsystem.
 
-- [`overview.md`](architecture/overview.md) — Start here: how a request travels from browser to Edge Function to storage, and what each of the eight functions is for
+- [`overview.md`](architecture/overview.md) — Start here: how a request travels from browser to Edge Function to storage, and what each of the nine functions is for
 - [`admin-modules.md`](architecture/admin-modules.md) — Every admin module, with the one constraint to know before changing it
 - [`build-and-seo.md`](architecture/build-and-seo.md) — Before changing the build, an environment variable, a switch or SEO output
 - [`fna-wizards.md`](architecture/fna-wizards.md) — Before changing an FNA or INA wizard: the shared shell, the four steps and the client-key rules

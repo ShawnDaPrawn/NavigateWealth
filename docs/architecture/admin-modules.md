@@ -40,6 +40,31 @@ the source for conventions shared by every module.
 - [risk-planning-fna](../../src/components/admin/modules/risk-planning-fna/) — Verify the adviser name in the published analysis and PDF. [Shared wizard guide](fna-wizards.md)
 - [tax-planning-fna](../../src/components/admin/modules/tax-planning-fna/) — Keep saved tax inputs readable when the wizard resumes a draft. [Shared wizard guide](fna-wizards.md)
 
+### Records of Advice
+
+The `advice-records` function holds the Records of Advice. The screens in
+`advice-engine` still use the older wizard (`/advice-engine/roa/*` on the main
+function) until they are replaced.
+
+- **Contracts**: [`src/shared/advice-records/contracts/`](../../src/shared/advice-records/contracts/),
+  one per kind of advice. Each holds what to ask, explain, compare, price and
+  disclose, and the rules it follows. Nothing in a contract is required. An
+  open question is a gap ([`gaps.ts`](../../src/shared/advice-records/gaps.ts)):
+  the adviser sees it, and what is still open when the record is finished is
+  printed for the client.
+- **The document**: [`document.ts`](../../src/shared/advice-records/document.ts)
+  decides every part and word, and `record-pdf.ts` in the function draws it.
+  Neither knows who or what wrote the text, so a different AI provider cannot
+  change how a record looks. The firm's details, the ombuds and the signing
+  wording are in [`standing.ts`](../../src/shared/advice-records/standing.ts).
+- **The table** `advice_records` has one row per version. A finished record
+  cannot be changed or deleted, not even by the server
+  (`quality/advice-records.test.mjs`). A correction is a new version under the
+  same number.
+- **A draft** shows its clients as their files have them today. A record keeps
+  the copy of each contract it was made with, so a later change to a contract
+  leaves it alone.
+
 ## Content and communications
 
 - [ai-management](../../src/components/admin/modules/ai-management/) — Check audience restrictions through to the answering engine when changing knowledge visibility. [Ask Vasco](ask-vasco.md)

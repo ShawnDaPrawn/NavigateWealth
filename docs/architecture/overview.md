@@ -13,7 +13,7 @@ flowchart LR
   Providers --> SupabaseClient[Supabase browser client]
 
   ApiClient --> Edge[Main Edge Function]
-  Providers --> Small[Seven small Edge Functions]
+  Providers --> Small[Eight small Edge Functions]
   SupabaseClient --> SupabaseAuth[Supabase Auth]
 
   Edge --> CoreRoutes[Core routes]
@@ -71,7 +71,7 @@ Authentication hydration is sensitive. Keep these invariants intact:
 
 ## Backend Edge Functions
 
-The backend is eight Supabase Edge Functions. Each is deployed from
+The backend is nine Supabase Edge Functions. Each is deployed from
 `supabase/functions/<name>/index.ts`, which imports the code.
 
 | Function               | Code                                       | What it is for                                                                                       |
@@ -84,6 +84,7 @@ The backend is eight Supabase Edge Functions. Each is deployed from
 | `calculators`          | `src/supabase/functions/calculators/`      | "Email me my report" on the public calculators                                                       |
 | `reports`              | `src/supabase/functions/reports/`          | The policy summary PDF                                                                               |
 | `agent-hub`            | `src/supabase/functions/agent-hub/`        | The MCP server [outside agents](../runbooks/password-manager.md) connect to, and the files they send |
+| `advice-records`       | `src/supabase/functions/advice-records/`   | [Records of Advice](admin-modules.md#records-of-advice): the contracts, the record and its PDF       |
 
 The main function is close to its deploy size limit, so a new server feature
 gets a small function: see **Standing constraints** in [`../STATUS.md`](../STATUS.md).

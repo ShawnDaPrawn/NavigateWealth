@@ -1,5 +1,5 @@
 /**
- * Every router of all eight Edge Functions, with the address it is mounted at.
+ * Every router of all nine Edge Functions, with the address it is mounted at.
  *
  * The main function loads a router when the first request for it arrives. The
  * test that uses this replaces `../lazy-router.ts` with one that only writes the
@@ -11,6 +11,7 @@
  */
 import type { Hono } from 'npm:hono';
 import { createApp } from '../../create-app.ts';
+import { createAdviceRecordsApp } from '../../../advice-records/app.ts';
 import { createAgentHubApp } from '../../../agent-hub/app.ts';
 import { createCalculatorsApp } from '../../../calculators/app.ts';
 import { createFundsApp } from '../../../funds/app.ts';
@@ -37,6 +38,7 @@ export interface MountedRouter {
 }
 
 const SMALL: [string, () => Hono][] = [
+  ['advice-records', createAdviceRecordsApp],
   ['agent-hub', createAgentHubApp],
   ['calculators', createCalculatorsApp],
   ['funds', createFundsApp],
@@ -70,7 +72,7 @@ export const routeName = (server: string, method: string, address: string) =>
   ].join(' ');
 
 /**
- * Every route of all eight functions, ready to be asked (`askRoute`). Asked at its own
+ * Every route of all nine functions, ready to be asked (`askRoute`). Asked at its own
  * router, or `throughTheDoor`: at the function, by its whole address, as the app does. That
  * needs a `lazy` that mounts too.
  */

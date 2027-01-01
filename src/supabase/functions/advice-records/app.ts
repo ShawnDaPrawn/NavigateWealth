@@ -1,0 +1,402 @@
+/**
+ * The `advice-records` function's Hono app: Records of Advice.
+ *
+ *   GET    /advice-records/health         liveness, no session
+ *   GET    /advice-records/contracts      the advice contracts, for picking topics
+ *   GET    /advice-records                the list: ?q= ?client= ?offset=
+ *   POST   /advice-records                start one: the clients and the topics
+ *   GET    /advice-records/:id            one record, with its versions
+ *   PUT    /advice-records/:id            save a draft
+ *   DELETE /advice-records/:id            delete a draft
+ *   GET    /advice-records/:id/pdf        the document: as it stands, or as it was issued
+ *   POST   /advice-records/:id/finish     lock it and put it with the clients' documents
+ *   POST   /advice-records/:id/version    correct a finished one: a new draft
+ *
+ * WHY A FUNCTION OF ITS OWN
+ * -------------------------
+ * The main function is at its deploy size limit (docs/STATUS.md, "Standing
+ * constraints"). Nothing under `../server` may import this folder
+ * (`advice-records-function-graph.test.ts`).
+ *
+ * WHO MAY CALL IT
+ * ---------------
+ * Staff with the Advice Engine module (`admin-modules.ts`). An adviser works
+ * with the clients assigned to them and sees the records they made or advise
+ * on; a paraplanner sees theirs; a platform admin and compliance see all.
+ * `supabase/config.toml` leaves the gateway's JWT check off for this function,
+ * as for the others, so these checks are the boundary.
+ *
+ * NOTHING BLOCKS A RECORD
+ * -----------------------
+ * A record with open questions can be finished. They are printed on it, with
+ * what they mean for the advice (`gaps.ts`).
+ *
+ * @module advice-records/app
+ */
+import type { Context, Hono, MiddlewareHandler } from 'npm:hono';
+
+import type { AdviceContract } from '../../../shared/advice-records/contract.ts';
+import { ADVICE_CONTRACTS } from '../../../shared/advice-records/contracts/index.ts';
+import { adviceDocument } from '../../../shared/advice-records/document.ts';
+import { recordGaps } from '../../../shared/advice-records/gaps.ts';
+import {
+  emptyOverview,
+  recordReference,
+  topicsFor,
+  type AdviceRecordContent,
+} from '../../../shared/advice-records/record.ts';
+import { AdminAuditService } from '../server/admin-audit-service.ts';
+import { requireAuth } from '../server/auth-mw.ts';
+import { requireClientAccess } from '../server/client-access.ts';
+import { attachmentHeader } from '../server/file-name-header.ts';
+import { createFunctionShell } from '../server/function-shell.ts';
+import { getErrMsg } from '../server/shared-logger-utils.ts';
+import { createModuleLogger } from '../server/stderr-logger.ts';
+import { createClient } from '../server/supabase-sdk.ts';
+import { personNow } from './client-facts.ts';
+import { mergeContent } from './merge.ts';
+import { people as storedPeople, type People } from './people.ts';
+import {
+  createSupabaseRecordFiles,
+  fileWithClients,
+  ownPath,
+  sha256,
+  type RecordFiles,
+} from './record-files.ts';
+import { renderRecordPdf } from './record-pdf.ts';
+import {
+  createSupabaseRecordStore,
+  recordFileName,
+  RecordChangedError,
+  type RecordStore,
+  type StoredRecord,
+} from './record-store.ts';
+import { CreateSchema, FinishSchema, SaveSchema } from './schemas.ts';
+
+const log = createModuleLogger('advice-records');
+
+/** Reported by the health probe. */
+export const ADVICE_RECORDS_VERSION = '1.0.0';
+
+/** Supabase routes every request to this function under its name. */
+export const ADVICE_RECORDS_PREFIX = '/advice-records';
+
+/** A record is text; a long one with twelve topics stays far below this. */
+export const ADVICE_RECORDS_BODY_LIMIT_BYTES = 1024 * 1024;
+
+const SEES_ALL = new Set(['admin', 'super_admin', 'super-admin', 'compliance']);
+const WORKS_HERE = new Set([...SEES_ALL, 'adviser', 'paraplanner']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface AdviceRecordsAppOptions {
+  guard?: MiddlewareHandler;
+  /** Whether the caller may see this client; null when they may. */
+  clientAccess?: (c: Context, clientId: string) => Promise<Response | null>;
+  store?: RecordStore;
+  files?: RecordFiles;
+  people?: People;
+  contracts?: () => Promise<readonly AdviceContract[]>;
+  now?: () => Date;
+}
+
+const supabase = () =>
+  createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+const userOf = (c: Context) => (c.get('userId' as never) as string | undefined) ?? '';
+const roleOf = (c: Context) => (c.get('userRole' as never) as string | undefined) ?? '';
+
+const bodyOf = async (c: Context): Promise<unknown> => {
+  try {
+    return await c.req.json();
+  } catch {
+    return null;
+  }
+};
+
+const notFound = (c: Context) =>
+  c.json({ error: 'No such Record of Advice', code: 'NOT_FOUND' }, 404);
+const invalid = (c: Context, error: string) => c.json({ error, code: 'VALIDATION_FAILED' }, 400);
+const changed = (c: Context) =>
+  c.json(
+    {
+      error: 'This record was changed somewhere else. Open it again to see the newest version.',
+      code: 'RECORD_CHANGED',
+    },
+    409,
+  );
+const finished = (c: Context) =>
+  c.json(
+    {
+      error: 'This record is finished. Start a new version to change it.',
+      code: 'RECORD_FINAL',
+    },
+    409,
+  );
+
+export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): Hono {
+  const app = createFunctionShell({
+    service: 'advice-records',
+    prefix: ADVICE_RECORDS_PREFIX,
+    version: ADVICE_RECORDS_VERSION,
+    bodyLimitBytes: ADVICE_RECORDS_BODY_LIMIT_BYTES,
+    allowMethods: ['GET', 'POST', 'PUT', 'DELETE'],
+    logTag: '[ADVICE-RECORDS]',
+    exposeHeaders: ['Content-Disposition'],
+  });
+
+  const store = options.store ?? createSupabaseRecordStore(supabase);
+  const files = options.files ?? createSupabaseRecordFiles(supabase);
+  const people = options.people ?? storedPeople;
+  const clientAccess = options.clientAccess ?? requireClientAccess;
+  const contracts = options.contracts ?? (async () => ADVICE_CONTRACTS);
+  const now = options.now ?? (() => new Date());
+
+  // Everything registered from here on is behind the session guard.
+  app.use(`${ADVICE_RECORDS_PREFIX}/*`, options.guard ?? requireAuth);
+  app.use(`${ADVICE_RECORDS_PREFIX}/*`, async (c, next) => {
+    if (!WORKS_HERE.has(roleOf(c)) || !userOf(c)) {
+      return c.json({ error: 'You do not have access to this', code: 'FORBIDDEN_ADVICE' }, 403);
+    }
+    c.header('Cache-Control', 'no-store');
+    await next();
+  });
+
+  const audit = (c: Context, action: string, summary: string, record: StoredRecord) =>
+    void AdminAuditService.record({
+      ...{ actorId: userOf(c), actorRole: roleOf(c), category: 'compliance', action, summary },
+      entityType: 'advice_record',
+      entityId: record.id,
+      metadata: { reference: recordReference(record.number), version: record.version },
+    });
+
+  /** The first client an adviser may not see, as the answer to give; null when they may see all. */
+  async function outOfReach(c: Context, clientIds: string[]): Promise<Response | null> {
+    if (roleOf(c) !== 'adviser') return null;
+    for (const clientId of clientIds) {
+      const denied = await clientAccess(c, clientId);
+      if (denied) return denied;
+    }
+    return null;
+  }
+
+  /** The record in the address, when the caller may see it. */
+  async function opened(c: Context): Promise<StoredRecord | null> {
+    const id = c.req.param('id') ?? '';
+    const record = UUID.test(id) ? await store.get(id) : null;
+    if (!record) return null;
+    const user = userOf(c);
+    const mine = record.adviserId === user || record.createdBy === user;
+    return SEES_ALL.has(roleOf(c)) || mine ? record : null;
+  }
+
+  /** A draft names its clients as their files do today. A finished record never changes. */
+  async function upToDate<R extends StoredRecord>(record: R): Promise<R> {
+    if (record.status === 'final') return record;
+    const fresh = await Promise.all(
+      record.content.people.map(async (kept) => {
+        const read = await people.client(kept.clientId, now());
+        return read ? personNow(kept, read) : kept;
+      }),
+    );
+    return { ...record, content: { ...record.content, people: fresh } };
+  }
+
+  const shown = async (record: StoredRecord) => ({
+    record: {
+      ...{ id: record.id, number: record.number, version: record.version, status: record.status },
+      ...{ clientId: record.clientId, secondClientId: record.secondClientId },
+      ...{ clientNames: record.clientNames, adviserName: record.adviserName },
+      ...{ topics: record.topics, updatedAt: record.updatedAt, finalisedAt: record.finalisedAt },
+      ...{ revision: record.revision, content: record.content, createdAt: record.createdAt },
+    },
+    filed: record.filedAt !== null,
+    versions: await store.versions(record.number),
+  });
+
+  app.get(`${ADVICE_RECORDS_PREFIX}/contracts`, async (c) =>
+    c.json({ contracts: await contracts() }),
+  );
+
+  app.get(ADVICE_RECORDS_PREFIX, async (c) => {
+    const offset = Number.parseInt(c.req.query('offset') ?? '0', 10);
+    const clientId = c.req.query('client') ?? '';
+    return c.json(
+      await store.page({
+        query: (c.req.query('q') ?? '').slice(0, 200),
+        userId: SEES_ALL.has(roleOf(c)) ? null : userOf(c),
+        clientId: clientId ? clientId.slice(0, 64) : null,
+        offset: Number.isFinite(offset) ? Math.min(Math.max(offset, 0), 100_000) : 0,
+      }),
+    );
+  });
+
+  app.post(ADVICE_RECORDS_PREFIX, async (c) => {
+    const sent = CreateSchema.safeParse(await bodyOf(c));
+    if (!sent.success) return invalid(c, 'Choose a client first');
+    const { clientId, secondClientId, topics, notes } = sent.data;
+    const clientIds = [clientId, ...(secondClientId ? [secondClientId] : [])];
+    const denied = await outOfReach(c, clientIds);
+    if (denied) return denied;
+
+    const read = await Promise.all(clientIds.map((id) => people.client(id, now())));
+    const found = read.flatMap((person) => (person ? [person] : []));
+    if (found.length < clientIds.length) return invalid(c, 'That client was not found');
+
+    const library = new Map((await contracts()).map((contract) => [contract.id, contract]));
+    const assigned = await people.adviserOf(clientId);
+    const adviser =
+      (assigned ? await people.adviser(assigned) : null) ?? (await people.adviser(userOf(c)));
+    const content: AdviceRecordContent = {
+      people: found,
+      adviser: adviser ?? { userId: userOf(c), name: '', jobTitle: '', email: '' },
+      overview: emptyOverview(),
+      topics: topicsFor(topics.flatMap((id) => library.get(id) ?? [])),
+      decision: { kind: 'open', note: '' },
+      notes: notes ?? '',
+    };
+    const record = await store.create(content, userOf(c));
+    audit(c, 'advice_record_started', 'Started a Record of Advice', record);
+    return c.json(await shown(record), 201);
+  });
+
+  app.get(`${ADVICE_RECORDS_PREFIX}/:id`, async (c) => {
+    const record = await opened(c);
+    return record ? c.json(await shown(await upToDate(record))) : notFound(c);
+  });
+
+  app.put(`${ADVICE_RECORDS_PREFIX}/:id`, async (c) => {
+    const record = await opened(c);
+    if (!record) return notFound(c);
+    if (record.status === 'final') return finished(c);
+    const sent = SaveSchema.safeParse(await bodyOf(c));
+    if (!sent.success) {
+      return invalid(c, 'A text in this record is too long to save. Shorten it and try again.');
+    }
+    const { revision, content } = sent.data;
+    const { adviser } = record.content;
+    const chosen =
+      content.adviser.userId === adviser.userId
+        ? adviser
+        : ((await people.adviser(content.adviser.userId)) ?? adviser);
+    const merged = mergeContent(record.content, content, {
+      adviser: chosen,
+      library: await contracts(),
+    });
+    try {
+      const saved = await store.save(record.id, revision, merged, userOf(c));
+      return c.json({ revision: saved.revision, updatedAt: saved.updatedAt });
+    } catch (error) {
+      if (error instanceof RecordChangedError) return changed(c);
+      throw error;
+    }
+  });
+
+  app.delete(`${ADVICE_RECORDS_PREFIX}/:id`, async (c) => {
+    const record = await opened(c);
+    if (!record) return notFound(c);
+    if (record.status === 'final') {
+      return c.json(
+        {
+          error: 'A finished Record of Advice is kept and cannot be deleted.',
+          code: 'RECORD_FINAL',
+        },
+        409,
+      );
+    }
+    await store.remove(record.id);
+    audit(c, 'advice_record_deleted', 'Deleted a draft Record of Advice', record);
+    return c.json({ deleted: true });
+  });
+
+  app.get(`${ADVICE_RECORDS_PREFIX}/:id/pdf`, async (c) => {
+    const record = await opened(c);
+    if (!record) return notFound(c);
+    const bytes =
+      record.status === 'final' && record.pdfPath
+        ? await files.get(record.pdfPath)
+        : renderRecordPdf(adviceDocument(await upToDate(record), now())).bytes;
+    const name = recordFileName(recordReference(record.number), record.version, record.content);
+    return new Response(bytes as Uint8Array<ArrayBuffer>, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': attachmentHeader(
+          record.status === 'final' ? name : name.replace(/\.pdf$/, '_DRAFT.pdf'),
+        ),
+        'Cache-Control': 'no-store',
+      },
+    });
+  });
+
+  app.post(`${ADVICE_RECORDS_PREFIX}/:id/finish`, async (c) => {
+    const draft = await opened(c);
+    if (!draft) return notFound(c);
+    let record = draft;
+    if (draft.status === 'draft') {
+      const sent = FinishSchema.safeParse(await bodyOf(c));
+      if (!sent.success) return invalid(c, 'The record could not be finished. Try again.');
+      if (sent.data.revision !== draft.revision) return changed(c);
+      const at = now();
+      const final: StoredRecord = { ...(await upToDate(draft)), status: 'final' };
+      const { bytes, places } = renderRecordPdf(adviceDocument(final, at));
+      const path = ownPath(draft.id, draft.revision);
+      await files.put(path, bytes);
+      try {
+        record = await store.finish(draft.id, draft.revision, {
+          content: final.content,
+          pdf: { path, sha256: await sha256(bytes), bytes: bytes.byteLength, places },
+          by: userOf(c),
+          at: at.toISOString(),
+        });
+      } catch (error) {
+        if (error instanceof RecordChangedError) return changed(c);
+        throw error;
+      }
+      audit(
+        c,
+        'advice_record_finished',
+        `Finished a Record of Advice with ${recordGaps(record.content).length} open points`,
+        record,
+      );
+    }
+    // Asked again, this only puts the document where it is still missing.
+    if (!record.filedAt && record.pdfPath) {
+      try {
+        await fileWithClients(files, record, await files.get(record.pdfPath), userOf(c));
+        const filedAt = now().toISOString();
+        await store.filed(record.id, filedAt);
+        record = { ...record, filedAt };
+      } catch (error) {
+        log.error('A finished record was not put with the client documents', {
+          recordId: record.id,
+          error: getErrMsg(error),
+        });
+      }
+    }
+    return c.json(await shown(record));
+  });
+
+  app.post(`${ADVICE_RECORDS_PREFIX}/:id/version`, async (c) => {
+    const record = await opened(c);
+    if (!record) return notFound(c);
+    const all = await store.versions(record.number);
+    const open = all.find(({ status }) => status === 'draft');
+    if (open) {
+      const draft = await store.get(open.id);
+      return draft ? c.json(await shown(await upToDate(draft))) : changed(c);
+    }
+    const next = { ...record.content, decision: { kind: 'open' as const, note: '' } };
+    try {
+      const draft = await store.create(next, userOf(c), {
+        ...{ number: record.number, version: all[0].version + 1, id: record.id },
+      });
+      audit(c, 'advice_record_version', 'Started a new version of a Record of Advice', draft);
+      return c.json(await shown(await upToDate(draft)), 201);
+    } catch (error) {
+      if (error instanceof RecordChangedError) return changed(c);
+      throw error;
+    }
+  });
+
+  return app;
+}

@@ -1,0 +1,335 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Context } from 'npm:hono';
+
+const h = vi.hoisted(() => ({
+  documents: new Map<string, Record<string, unknown>>(),
+  audited: [] as Array<Record<string, unknown>>,
+}));
+vi.mock('../../server/admin-audit-service.ts', () => ({
+  AdminAuditService: { record: async (entry: Record<string, unknown>) => h.audited.push(entry) },
+}));
+vi.mock('../../server/repositories/client-documents-repository.ts', () => ({
+  CLIENT_DOCUMENTS_BUCKET: 'documents',
+  clientDocuments: {
+    get: async (client: string, id: string) => h.documents.get(`${client}/${id}`) ?? null,
+    put: async (document: Record<string, unknown>) =>
+      void h.documents.set(`${document.userId}/${document.id}`, document),
+  },
+}));
+
+vi.stubGlobal('Deno', { env: { get: () => undefined } });
+
+const { createAdviceRecordsApp } = await import('../app.ts');
+const { RecordChangedError } = await import('../record-store.ts');
+import type { RecordStore, StoredRecord } from '../record-store.ts';
+import { namesOf, type AdviceRecordContent } from '../../../../shared/advice-records/record.ts';
+import { person } from '../../../../shared/advice-records/__tests__/sampleRecord.ts';
+import { readPdfPages } from '../../../../test/pdfText.ts';
+
+const NOW = new Date('2027-01-04T08:00:00Z');
+const people = new Map([
+  ['cedar', person({ clientId: 'cedar' })],
+  ['maple', person({ clientId: 'maple', name: 'Maple Example', firstName: 'Maple' })],
+]);
+
+/** The table, as its own tests (`quality/advice-records.test.mjs`) say it behaves. */
+function memoryStore() {
+  const rows = new Map<string, StoredRecord>();
+  let last = 0;
+  const change = (id: string, revision: number, over: Partial<StoredRecord>) => {
+    const row = rows.get(id);
+    if (!row || row.revision !== revision || row.status === 'final') throw new RecordChangedError();
+    const next = { ...row, ...over, revision: revision + 1 };
+    rows.set(id, next);
+    return next;
+  };
+  const store: RecordStore = {
+    page: vi.fn(async () => ({ items: [...rows.values()], more: false })),
+    get: async (id) => structuredClone(rows.get(id) ?? null),
+    versions: async (number) =>
+      [...rows.values()]
+        .filter((row) => row.number === number)
+        .sort((a, b) => b.version - a.version)
+        .map(({ id, version, status, finalisedAt }) => ({ id, version, status, finalisedAt })),
+    create: async (content, by, after) => {
+      last += 1;
+      const row: StoredRecord = {
+        id: `00000000-0000-4000-8000-${String(last).padStart(12, '0')}`,
+        number: after?.number ?? last,
+        version: after?.version ?? 1,
+        previousId: after?.id ?? null,
+        status: 'draft',
+        clientId: content.people[0].clientId,
+        secondClientId: content.people[1]?.clientId ?? null,
+        clientNames: content.people.map(({ name }) => name),
+        adviserId: content.adviser.userId,
+        adviserName: content.adviser.name,
+        topics: content.topics.map(({ contract }) => contract.title),
+        content,
+        revision: 0,
+        createdAt: NOW.toISOString(),
+        createdBy: by,
+        updatedAt: NOW.toISOString(),
+        finalisedAt: null,
+        pdfPath: null,
+        filedAt: null,
+        places: [],
+      };
+      rows.set(row.id, structuredClone(row));
+      return row;
+    },
+    save: async (id, revision, content) => change(id, revision, { content }),
+    finish: async (id, revision, { content, pdf, at }) =>
+      change(id, revision, {
+        ...{ content, status: 'final', finalisedAt: at, pdfPath: pdf.path, places: pdf.places },
+      }),
+    filed: async (id, at) => void rows.set(id, { ...rows.get(id)!, filedAt: at }),
+    remove: async (id) => void rows.delete(id),
+  };
+  return { store, rows };
+}
+
+function setup() {
+  const memory = memoryStore();
+  const stored = new Map<string, Uint8Array>();
+  let who = { id: 'adviser', role: 'adviser' };
+  const files = {
+    put: vi.fn(async (path: string, bytes: Uint8Array) => void stored.set(path, bytes)),
+    get: async (path: string) => stored.get(path)!,
+  };
+  const app = createAdviceRecordsApp({
+    guard: async (c, next) => {
+      c.set('userId' as never, who.id as never);
+      c.set('userRole' as never, who.role as never);
+      await next();
+    },
+    clientAccess: async (c: Context, clientId: string) =>
+      clientId === 'maple' && who.id === 'stranger' ? c.json({ error: 'no' }, 403) : null,
+    store: memory.store,
+    files,
+    people: {
+      client: async (id) => structuredClone(people.get(id) ?? null),
+      adviser: async (id) =>
+        id.startsWith('adviser')
+          ? {
+              userId: id,
+              name: 'Avery Adviser',
+              jobTitle: 'Financial adviser',
+              email: 'a@x.invalid',
+            }
+          : null,
+      adviserOf: async () => 'adviser',
+    },
+    now: () => NOW,
+  });
+  const call = async (method: string, path: string, body?: unknown) =>
+    await app.fetch(
+      new Request(`https://edge.example.invalid/advice-records${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+    );
+  const start = async (over: object = {}) => {
+    const answer = await call('POST', '', { clientId: 'cedar', topics: ['gap-cover'], ...over });
+    expect(answer.status).toBe(201);
+    return (await answer.json()).record as { id: string; content: AdviceRecordContent };
+  };
+  return {
+    ...{ ...memory, app, stored, files, call, start },
+    as: (id: string, role: string) => void (who = { id, role }),
+  };
+}
+
+beforeEach(() => {
+  h.documents.clear();
+  h.audited.length = 0;
+});
+
+describe('starting a record', () => {
+  it('fills in the clients, the adviser and the topics, and asks for nothing else', async () => {
+    const { start } = setup();
+    const { content } = await start({ secondClientId: 'maple', topics: ['gap-cover', 'nonsense'] });
+    expect(namesOf(content)).toBe('Cedar Example and Maple Example');
+    expect(content.adviser.name).toBe('Avery Adviser');
+    expect(content.topics.map(({ id }) => id)).toEqual(['gap-cover']);
+  });
+
+  it('starts without a single topic', async () => {
+    expect((await setup().start({ topics: [] })).content.topics).toEqual([]);
+  });
+
+  it('refuses an unknown client, the same client twice, and a client of somebody else', async () => {
+    const { call, as } = setup();
+    const post = async (body: object) => (await call('POST', '', { topics: [], ...body })).status;
+    expect(await post({})).toBe(400);
+    expect(await post({ clientId: 'oak' })).toBe(400);
+    expect(await post({ clientId: 'cedar', secondClientId: 'cedar' })).toBe(400);
+    as('stranger', 'adviser');
+    expect(await post({ clientId: 'cedar', secondClientId: 'maple' })).toBe(403);
+  });
+});
+
+describe('who sees a record', () => {
+  it('shows an adviser their own, and compliance and admins every one', async () => {
+    const { start, call, as, store } = setup();
+    const { id } = await start();
+    for (const [who, role, status] of [
+      ['adviser', 'adviser', 200],
+      ['stranger', 'adviser', 404],
+      ['stranger', 'paraplanner', 404],
+      ['officer', 'compliance', 200],
+      ['boss', 'super_admin', 200],
+      ['cedar', 'client', 403],
+      ['viewer', 'viewer', 403],
+    ] as const) {
+      as(who, role);
+      expect((await call('GET', `/${id}`)).status, role).toBe(status);
+      expect((await call('GET', `/${id}/pdf`)).status, role).toBe(status);
+    }
+    as('stranger', 'adviser');
+    await call('GET', '?q=cedar');
+    expect(store.page).toHaveBeenLastCalledWith({
+      ...{ query: 'cedar', userId: 'stranger', clientId: null, offset: 0 },
+    });
+    as('boss', 'admin');
+    await call('GET', '?offset=50&client=cedar');
+    expect(store.page).toHaveBeenLastCalledWith({
+      ...{ query: '', userId: null, clientId: 'cedar', offset: 50 },
+    });
+  });
+});
+
+describe('saving a draft', () => {
+  it('keeps the adviser’s words, and not what a request says of the client or a contract', async () => {
+    const { start, call, rows } = setup();
+    const { id, content } = await start();
+    const sent = structuredClone(content);
+    sent.overview.request = 'You asked about gap cover.';
+    sent.people[0].name = 'Somebody Else';
+    sent.people[0].facts[0].value = '47';
+    sent.topics[0].contract.disclosures = ['Nothing to disclose.'];
+    sent.adviser.name = 'Somebody Else';
+    const answer = await call('PUT', `/${id}`, { revision: 0, content: sent });
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toMatchObject({ revision: 1 });
+    const saved = rows.get(id)!.content;
+    expect(saved.overview.request).toBe('You asked about gap cover.');
+    expect(saved.people[0].facts[0].value).toBe('47');
+    expect(saved.people[0].name).toBe('Cedar Example');
+    expect(saved.adviser.name).toBe('Avery Adviser');
+    expect(saved.topics[0].contract).toEqual(content.topics[0].contract);
+  });
+
+  it('refuses a save on an older revision, so nobody overwrites a colleague unseen', async () => {
+    const { start, call } = setup();
+    const { id, content } = await start();
+    await call('PUT', `/${id}`, { revision: 0, content });
+    const late = await call('PUT', `/${id}`, { revision: 0, content });
+    expect(late.status).toBe(409);
+    expect(await late.json()).toMatchObject({ code: 'RECORD_CHANGED' });
+  });
+
+  it('reads the client’s file again while it is a draft, and leaves the adviser’s facts', async () => {
+    const { start, call } = setup();
+    const { id, content } = await start();
+    content.people[0].facts[0].value = '47';
+    content.people[0].facts[1].value = '';
+    await call('PUT', `/${id}`, { revision: 0, content });
+    const { record } = await (await call('GET', `/${id}`)).json();
+    expect(record.content.people[0].facts[0].value).toBe('47');
+    expect(record.content.people[0].facts[1].value).toBe(people.get('cedar')!.facts[1].value);
+  });
+
+  it('deletes a draft', async () => {
+    const { start, call, rows } = setup();
+    const { id } = await start();
+    expect((await call('DELETE', `/${id}`)).status).toBe(200);
+    expect(rows.size).toBe(0);
+  });
+});
+
+describe('finishing a record', () => {
+  it('can be done with every question open, and puts the same PDF with both clients', async () => {
+    const { start, call, stored, rows } = setup();
+    const { id } = await start({ secondClientId: 'maple' });
+    const draft = await call('GET', `/${id}/pdf`);
+    expect(draft.headers.get('Content-Disposition')).toContain('_DRAFT.pdf');
+
+    const answer = await call('POST', `/${id}/finish`, { revision: 0 });
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toMatchObject({ filed: true, record: { status: 'final' } });
+    expect(rows.get(id)!.places).toHaveLength(6);
+
+    const document = new Uint8Array(await (await call('GET', `/${id}/pdf`)).arrayBuffer());
+    for (const client of ['cedar', 'maple']) {
+      const filed = h.documents.get(`${client}/doc_roa_${id}`)!;
+      expect(filed).toMatchObject({
+        title: 'Record of Advice RoA-0001',
+        fileName: 'Record_of_Advice_RoA-0001_Cedar_Example_and_Maple_Example.pdf',
+        fileSize: document.byteLength,
+      });
+      expect(String(filed.filePath).startsWith(`${client}/`)).toBe(true);
+      expect(stored.get(String(filed.filePath))).toEqual(document);
+    }
+    const printed = (await readPdfPages(document.buffer)).join(' ');
+    expect(printed).toContain('What we did not know');
+    expect(printed).not.toMatch(/draft/i);
+  });
+
+  it('then never changes: no save, no delete, no second finish', async () => {
+    const { start, call, files } = setup();
+    const { id, content } = await start();
+    await call('POST', `/${id}/finish`, { revision: 0 });
+    const puts = files.put.mock.calls.length;
+    expect((await call('PUT', `/${id}`, { revision: 1, content })).status).toBe(409);
+    expect((await call('DELETE', `/${id}`)).status).toBe(409);
+    expect((await call('POST', `/${id}/finish`, { revision: 0 })).status).toBe(200);
+    expect(files.put).toHaveBeenCalledTimes(puts);
+    expect(h.documents.size).toBe(1);
+  });
+
+  it('stays finished when the client’s documents fail, and files it when asked again', async () => {
+    const { start, call, files } = setup();
+    const { id } = await start();
+    files.put.mockImplementationOnce(files.put.getMockImplementation()!);
+    files.put.mockRejectedValueOnce(new Error('storage is down'));
+    const first = await (await call('POST', `/${id}/finish`, { revision: 0 })).json();
+    expect(first).toMatchObject({ filed: false, record: { status: 'final' } });
+    const again = await (await call('POST', `/${id}/finish`, {})).json();
+    expect(again.filed).toBe(true);
+    expect(h.documents.size).toBe(1);
+  });
+
+  it('corrects a finished record with a new version, one at a time', async () => {
+    const { start, call } = setup();
+    const { id } = await start();
+    await call('POST', `/${id}/finish`, { revision: 0 });
+    const made = await call('POST', `/${id}/version`);
+    expect(made.status).toBe(201);
+    const { record, versions } = await made.json();
+    expect(record).toMatchObject({ number: 1, version: 2, status: 'draft' });
+    expect(versions.map((version: { version: number }) => version.version)).toEqual([2, 1]);
+    const again = await (await call('POST', `/${id}/version`)).json();
+    expect(again.record.id).toBe(record.id);
+  });
+
+  it('writes each step to the audit trail, without a name in it', async () => {
+    const { start, call } = setup();
+    const { id } = await start();
+    await call('POST', `/${id}/finish`, { revision: 0 });
+    await call('POST', `/${id}/version`);
+    expect(h.audited.map(({ action }) => action)).toEqual([
+      ...['advice_record_started', 'advice_record_finished', 'advice_record_version'],
+    ]);
+    expect(JSON.stringify(h.audited)).not.toContain('Cedar');
+  });
+});
+
+describe('the contracts', () => {
+  it('are served to staff', async () => {
+    const { contracts } = await (await setup().call('GET', '/contracts')).json();
+    expect(contracts.length).toBeGreaterThan(25);
+  });
+});
