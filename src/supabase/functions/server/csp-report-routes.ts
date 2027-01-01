@@ -4,12 +4,11 @@
  *
  * WHY THIS EXISTS
  * ---------------
- * `vercel.json` ships a full resource policy as
- * `Content-Security-Policy-Report-Only` — and named no reporting endpoint. A
- * report-only policy with nowhere to report is evaluated by every visitor's
- * browser and then discarded. It has been collecting nothing since it shipped,
- * which matters because the plan for it is "probe, then promote": there was no
- * evidence being gathered to promote from.
+ * A visitor's browser says here what the Content-Security-Policy in `vercel.json`
+ * stopped, or would have stopped. The rules for scripts are enforced since January
+ * 2027, after months of reports in which nothing of ours needed what they refuse.
+ * The rest (images, styles, connections, frames) only reports, and what arrives
+ * here decides whether it can follow.
  *
  * WHY IT IS UNAUTHENTICATED
  * -------------------------

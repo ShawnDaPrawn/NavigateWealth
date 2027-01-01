@@ -8,9 +8,8 @@
  * `'unsafe-eval'`, so every page that loaded the forms bundle (react-hook-form
  * + zod, the `vendor-forms` chunk) reported a `script-src` "blocked eval"
  * violation — the open Issue Manager rows from 2026-10-09 onwards. Zod catches
- * the throw and falls back, so nothing visibly broke, but the report fires
- * regardless, and it is one of the things standing between the report-only
- * policy and enforcing it.
+ * the throw and falls back, so nothing visibly breaks, but the report fires
+ * regardless, and would bury the ones that matter.
  *
  * `jitless` makes Zod skip both the probe and the compiled fast path. The cost
  * is speed on very large object parses, which our form-sized schemas never

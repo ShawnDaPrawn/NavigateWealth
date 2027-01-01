@@ -105,6 +105,11 @@ stated prerequisite has already caused a production outage once.
   (`scripts/ops/encrypt-backup.sh`) and prints no name, row or file name. GitHub
   also prints the log of a service container, such as a test database, when the
   job ends.
+- **The site's policy for scripts is enforced, the rest of it only reports.** Both
+  headers are in `vercel.json`. What a visitor's browser stopped, or would have
+  stopped, is an issue in the Issue Manager (`csp:…`). Images cannot be enforced while
+  Market News shows pictures from whatever address a feed names. Vercel's own toolbar
+  on a preview deployment is a script from another host and stays away.
 - **Keep new server features in separate functions.** The main function is close
   to its deploy size guard of 4.25 MB. `node scripts/build/strip-edge-function.mjs
 --check` says how close without changing a file, and

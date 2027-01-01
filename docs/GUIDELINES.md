@@ -1062,6 +1062,13 @@ that moves it, covers the page or calls another address. Do not import a
 sanitiser directly, and change such a text before it is written out, not after:
 parsing it again can bring back what was taken out.
 
+**Only our own files run as a script.** The site's Content-Security-Policy in
+`vercel.json` is enforced for scripts and workers. An inline `<script>`, an
+`onclick="…"` in an HTML string, a `javascript:` link, `eval` and a script from a
+host the policy does not name do nothing. **Enforced** — `csp-inline-hashes.test.ts`
+(an inline script in `index.html` needs its hash there) and
+`csp-origin-coverage.test.ts` (an outside host is named in the policy or explained).
+
 **Audit trails** for sensitive actions record who, when and what changed.
 
 **Soft-delete** compliance-relevant data: mark it deleted, keep the history,
