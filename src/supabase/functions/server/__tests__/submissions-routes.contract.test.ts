@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kvStore, request, type RequestOptions } from './helpers/contract-harness.ts';
-import { BLOCKED_IP_ADDRESSES } from '../../../../shared/submissions/blockedIpAddresses.ts';
 import app from '../submissions-routes.ts';
-import { submissionsService } from '../submissions-service.ts';
+import { submissionsService, type CreateSubmissionInput } from '../submissions-service.ts';
 
 const send = vi.hoisted(() => vi.fn().mockResolvedValue(true));
 const render = vi.hoisted(() => vi.fn((body: string, _options: unknown) => body));
@@ -23,20 +22,17 @@ vi.mock('../auth-mw.ts', async () => {
   return { requireAdmin: makeRoleGate(['admin', 'super_admin'], 'FORBIDDEN') };
 });
 
-const form = {
+const form: CreateSubmissionInput = {
   type: 'quote',
   sourceChannel: 'website_form',
   payload: { product: 'Life', cover: 100 },
 };
-const email = 'sam@example.org';
 async function call(path: string, status = 200, options: RequestOptions = {}) {
   const response = await request(app, path, options);
   const result = await response.json();
   expect(response.status, JSON.stringify(result)).toBe(status);
   return result;
 }
-const post = (body: object, status = 201) =>
-  call('/', status, { method: 'POST', auth: false, body });
 beforeEach(() => {
   vi.clearAllMocks();
   kvStore.clear();
@@ -46,66 +42,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('website submissions', () => {
-  it('drops honeypot entries and invalid requests without writing any records', async () => {
-    const body = { ...form, submitterEmail: email };
-    expect(await post({ ...body, website: 'bot' })).toMatchObject({
-      success: true,
-      data: { status: 'new' },
-    });
-    await post({ ...body, payload: null }, 400);
-    await post({ ...body, type: 'change_request' }, 401);
-    await post({ ...body, sourceChannel: 'client_portal' }, 401);
-    expect(kvStore.size).toBe(0);
-  });
-
-  it('blocks disallowed senders before storing contact data or counting requests', async () => {
-    const blockedDomain = 'test.com';
-    const blocked = await post({ ...form, submitterEmail: 'sam@TEST.COM' }, 403);
-    expect(blocked).toMatchObject({ blockedDomain, warning: true });
-    const [blockedIpAddress] = BLOCKED_IP_ADDRESSES;
-    const res = await app.request('/', {
-      method: 'POST',
-      headers: { 'X-Forwarded-For': blockedIpAddress },
-      body: JSON.stringify(form),
-    });
-    expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ warning: true, blockedIpAddress });
-    expect(kvStore.size).toBe(0);
-  });
-
-  it('limits each normalised email to five per rolling hour and expires only the oldest entry', async () => {
-    const submit = (submitterEmail: string, status = 201) =>
-      post({ ...form, submitterEmail }, status);
-    const start = Date.now();
-    await submit(email.toUpperCase());
-    for (let i = 1; i < 5; i++) {
-      vi.setSystemTime(start + i * 1000);
-      await submit(email);
-    }
-    vi.setSystemTime(start + 5000);
-    await submit(email, 429);
-    await submit('other@example.org');
-    expect((await call('/count/new')).count).toBe(6);
-    vi.setSystemTime(start + 3600000);
-    await submit(email);
-    await submit(email.toUpperCase(), 429);
-    expect((await call('/count/new')).count).toBe(7);
-  });
+it('takes a submission from nobody: each website form has its own route', async () => {
+  for (const auth of [false, true]) {
+    const res = await request(app, '/', { method: 'POST', auth, body: form });
+    expect(res.status).toBe(404);
+  }
+  expect(kvStore.size).toBe(0);
 });
 
 describe('submissions inbox', () => {
   it('keeps the newest records first and applies type and status filters together', async () => {
-    const sender = { submitterEmail: email.toUpperCase(), submitterName: ' Sam ' };
-    const { data: quote } = await post({ ...form, ...sender, status: 'archived' });
-    expect(quote).toMatchObject({
-      ...form,
-      submitterEmail: email,
-      submitterName: 'Sam',
-      status: 'new',
-    });
+    const quote = await submissionsService.create({ ...form, submitterName: 'Sam' });
+    expect(quote).toMatchObject({ ...form, submitterName: 'Sam', status: 'new' });
     vi.setSystemTime(Date.now() + 1000);
-    const { data: contact } = await post({ ...form, type: 'contact' });
+    const contact = await submissionsService.create({ ...form, type: 'contact' });
     expect((await call('/')).data).toEqual([contact, quote]);
     await submissionsService.update(quote.id, { status: 'archived' }, 'staff');
     expect((await call('/?type=quote&status=new')).data).toEqual([]);
@@ -118,7 +68,7 @@ describe('submissions inbox', () => {
   });
 
   it('merges updates, preserves untouched data and distinguishes deletion from archival', async () => {
-    const { data } = await post(form);
+    const data = await submissionsService.create(form);
     const path = '/' + data.id;
     const edit = { method: 'PATCH' };
     await call(path, 400, { ...edit, body: { status: 'invalid' } });
@@ -142,6 +92,7 @@ describe('submissions inbox', () => {
 });
 
 describe('admin invitations', () => {
+  const email = 'sam@example.org';
   const formUrl = 'https://example.org/form';
   const body = { recipientEmail: email.toUpperCase(), formUrl };
   const invite = (body: object, status = 200) => call('/invite', status, { method: 'POST', body });

@@ -76,14 +76,6 @@ export interface SubmissionTask {
 
 // ── API Input/Output Types ────────────────────────────────────────────────────
 
-export interface CreateSubmissionInput {
-  type: SubmissionType;
-  sourceChannel: SubmissionSourceChannel;
-  payload: Record<string, unknown>;
-  submitterName?: string;
-  submitterEmail?: string;
-}
-
 export interface UpdateSubmissionInput {
   status?: SubmissionStatus;
   notes?: string;

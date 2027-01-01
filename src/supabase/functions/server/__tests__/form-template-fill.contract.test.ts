@@ -418,10 +418,10 @@ describe('template permissions and quotas', () => {
   it('limits uploads per adviser within one hour, aging out old attempts', async () => {
     const key = 'rate_limit:form-prefill:template-upload:adviser';
     const now = Date.now();
-    kvStore.set(key, { timestamps: Array(20).fill(now) });
+    kvStore.set(key, { uses: Array(20).fill([now, 1]) });
     await call('/', { method: 'POST', body: upload }, 429);
     expect(storage.upload).not.toHaveBeenCalled();
-    kvStore.set(key, { timestamps: [now - 3_600_000, ...Array(19).fill(now)] });
+    kvStore.set(key, { uses: [[now - 3_600_000, 1], ...Array(19).fill([now, 1])] });
     await createTemplate();
     expect(storage.upload).toHaveBeenCalledOnce();
   });

@@ -12,28 +12,17 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-/** In-memory stand-in for the KV store, keyed exactly as the repository keys it. */
-let store = new Map<string, unknown>();
-let failStore = false;
+vi.mock('../kv_store.tsx', async () =>
+  (await import('./helpers/contract-harness.ts')).makeKvMock(),
+);
+vi.mock('../stderr-logger.ts', async () =>
+  (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
+);
 
-vi.mock('../kv_store.tsx', () => ({
-  get: vi.fn(async (key: string) => {
-    if (failStore) throw new Error('KV unavailable');
-    return store.get(key) ?? null;
-  }),
-  set: vi.fn(async (key: string, value: unknown) => {
-    if (failStore) throw new Error('KV unavailable');
-    store.set(key, value);
-  }),
-  del: vi.fn(),
-  getByPrefix: vi.fn(async () => []),
-  listByPrefix: vi.fn(async () => ({ items: [], nextCursor: null })),
-  mget: vi.fn(async () => []),
-  mset: vi.fn(),
-  mdel: vi.fn(),
-}));
-
+import * as kv from '../kv_store.tsx';
+import { kvStore as store } from './helpers/contract-harness.ts';
 import {
+  checkIpOnlyRateLimit,
   checkPublicFormRateLimit,
   EMAIL_LIMIT_PER_HOUR,
   IP_LIMIT_PER_HOUR,
@@ -44,8 +33,38 @@ const from = (ip: string | null) => (headerName: string) =>
   headerName.toLowerCase() === 'x-forwarded-for' ? ip : null;
 
 beforeEach(() => {
-  store = new Map();
-  failStore = false;
+  store.clear();
+});
+
+describe('requests that arrive together', () => {
+  // Each request used to read the count and write it back plus one, so a hundred
+  // at once all read the same count and all got through.
+  const together = async (send: (i: number) => Promise<{ allowed: boolean }>) =>
+    (await Promise.all(Array.from({ length: 100 }, (_, i) => send(i)))).filter((r) => r.allowed);
+
+  it('admits no more of them than the address may send in an hour', async () => {
+    const admitted = await together((i) =>
+      checkPublicFormRateLimit('contact', `a+${i}@example.com`, from('1.1.1.1')),
+    );
+    expect(admitted).toHaveLength(IP_LIMIT_PER_HOUR);
+  });
+
+  it('admits no more reports than the endpoint allows one address', async () => {
+    const admitted = await together(() => checkIpOnlyRateLimit('csp-report', from('1.1.1.1'), 7));
+    expect(admitted).toHaveLength(7);
+  });
+
+  it('admits them again once the hour is over', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const send = () => checkPublicFormRateLimit('contact', 'a@example.com', from('1.1.1.1'));
+      expect(await together(send)).toHaveLength(EMAIL_LIMIT_PER_HOUR);
+      vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+      expect(await together(send)).toHaveLength(EMAIL_LIMIT_PER_HOUR);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('email dimension', () => {
@@ -143,7 +162,7 @@ describe('fail posture', () => {
     // form, a lost client enquiry costs more than an admin-deletable spam entry.
     // This test exists so that trade is a decision rather than an accident — if
     // it is ever reversed, this is the assertion that must change with it.
-    failStore = true;
+    vi.mocked(kv.takeFromLimits).mockRejectedValueOnce(new Error('KV unavailable'));
 
     const result = await checkPublicFormRateLimit('contact', 'a@example.com', from('1.1.1.1'));
     expect(result.allowed).toBe(true);

@@ -8,8 +8,6 @@ import { PGlite } from '@electric-sql/pglite';
 
 const db = new PGlite();
 const migrations = new URL('../supabase/migrations/', import.meta.url);
-// A migration that is not applied yet, to try it out before it has a version.
-const unapplied = process.env.ADVICE_RECORDS_SQL;
 
 before(async () => {
   await db.exec('create role anon; create role authenticated; create role service_role bypassrls;');
@@ -17,7 +15,6 @@ before(async () => {
     const sql = await readFile(new URL(file, migrations), 'utf8');
     if (/public\.advice_record/.test(sql)) await db.exec(sql);
   }
-  if (unapplied) await db.exec(await readFile(unapplied, 'utf8'));
 });
 after(() => db.close());
 beforeEach(() => db.exec('truncate public.advice_records, public.advice_record_files'));

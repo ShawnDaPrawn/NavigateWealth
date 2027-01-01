@@ -145,6 +145,27 @@ export function makeKvMock() {
         return rows.slice(offset, offset + limit);
       },
     ),
+    /**
+     * Faithful to `take_from_limits_91ed8379`, which `quality/request-limits.test.mjs`
+     * runs in Postgres: counted in every limit or in none, in one step.
+     */
+    takeFromLimits: vi.fn(
+      async (limits: { key: string; most: number; windowMs: number; amount?: number }[]) => {
+        const now = Date.now();
+        const uses = limits.map(({ key, windowMs }) =>
+          ((kvStore.get(key) as { uses?: [number, number][] } | undefined)?.uses ?? []).filter(
+            ([at]) => at > now - windowMs,
+          ),
+        );
+        const used = uses.map((list) => list.reduce((sum, [, amount]) => sum + amount, 0));
+        const full = limits.find(({ most, amount = 1 }, i) => used[i] + amount > most) ?? null;
+        if (!full)
+          limits.forEach(({ key, amount = 1 }, i) =>
+            kvStore.set(key, { uses: [...uses[i], [now, amount]] }),
+          );
+        return { full, used };
+      },
+    ),
   };
 }
 

@@ -6,8 +6,8 @@
  *
  * Handles six categories of ephemeral/transient KV data:
  *
- * 1. **Rate-limit entries** (`rate_limit:<scope>:*`, for the scopes in `RATE_LIMIT_SCOPES`)
- *    — timestamps older than 1 hour are stale by definition.
+ * 1. **Rate-limit entries** (the prefixes in `LIMITS`)
+ *    — a count whose window is over, or a block that has ended.
  *
  * 2. **Expired newsletter tokens** (`newsletter:*`)
  *    — unconfirmed subscriptions whose 48-hour confirmation window has passed,
@@ -33,7 +33,6 @@
  */
 
 import * as kv from './kv_store.tsx';
-import { PUBLIC_FORM_SCOPES } from './public-form-rate-limit.ts';
 import { createKvRepository } from './repositories/kv-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
@@ -128,34 +127,39 @@ function sample(keys: string[], n = 10): string[] {
 // Category Cleaners
 // ============================================================================
 
-/** Every limit that keeps its timestamps for an hour under `rate_limit:`. */
-const RATE_LIMIT_SCOPES = [...PUBLIC_FORM_SCOPES, 'submission', 'fna-intake', 'form-prefill'];
-
 /**
- * 1. Rate-limit entries — all timestamps are transient; any entry whose
- *    newest timestamp is older than 1 hour is fully stale.
+ * Where the limits keep their counts, and the longest window each of them counts over.
+ * The keys hold email and IP addresses, so they go as soon as they are not needed.
  */
+const LIMITS = [
+  { prefix: 'rate_limit:', windowMs: 60 * 60 * 1000 },
+  { prefix: 'ratelimit:', windowMs: 24 * 60 * 60 * 1000 },
+  { prefix: 'vasco:guardrails:', windowMs: 24 * 60 * 60 * 1000 },
+];
+
+/** Counted in Postgres: `take_from_limits` the first, `check_auth_rate_limit` the other two. */
+interface LimitRow {
+  uses?: [at: number, amount: number][];
+  lastAttempt?: number;
+  blockedUntil?: number;
+}
+
+/** 0 for a row in none of these shapes, which nobody reads any more. */
+const lastMoment = (row: LimitRow | null) =>
+  Math.max(
+    0,
+    ...(row?.uses ?? []).map(([at]) => at),
+    row?.lastAttempt ?? 0,
+    row?.blockedUntil ?? 0,
+  );
+
+/** 1. Rate-limit entries whose window is over. */
 async function cleanRateLimits(dryRun: boolean): Promise<CategoryResult> {
-  const rows: { key: string; value: unknown }[] = [];
-  for (const scope of RATE_LIMIT_SCOPES) {
-    rows.push(...(await fetchKeyValuesByPrefix(`rate_limit:${scope}:`)));
-  }
-
   const now = Date.now();
-  const oneHour = 60 * 60 * 1000;
   const staleKeys: string[] = [];
-
-  for (const row of rows) {
-    const val = row.value as { timestamps?: number[] } | null;
-    if (!val || !Array.isArray(val.timestamps)) {
-      // Malformed — treat as stale
-      staleKeys.push(row.key);
-      continue;
-    }
-    // If every timestamp is older than 1 hour, the whole entry is stale
-    const allExpired = val.timestamps.every((t: number) => now - t >= oneHour);
-    if (allExpired) {
-      staleKeys.push(row.key);
+  for (const { prefix, windowMs } of LIMITS) {
+    for (const row of await fetchKeyValuesByPrefix(prefix)) {
+      if (now - lastMoment(row.value as LimitRow | null) >= windowMs) staleKeys.push(row.key);
     }
   }
 

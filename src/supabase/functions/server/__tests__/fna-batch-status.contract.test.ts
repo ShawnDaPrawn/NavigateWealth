@@ -230,7 +230,7 @@ describe('medical intake and adviser review', () => {
     await call('PUT', draft, { inputs: { text: 'a'.repeat(256001) } }, 400);
     expect(await call('GET', draft)).toBeNull();
     const key = 'rate_limit:fna-intake:draft:' + client;
-    kvStore.set(key, { timestamps: Array(60).fill(Date.now()) });
+    kvStore.set(key, { uses: Array(60).fill([Date.now(), 1]) });
     await call('PUT', draft, { inputs: {} }, 429);
     expect(await call('GET', draft)).toBeNull();
   });
