@@ -170,7 +170,13 @@ Use `-f revision=<sha>`, **not** `--ref <sha>`: `gh` accepts only a branch or
 tag for `--ref`, so `--ref <sha>` would silently redeploy that branch's HEAD —
 which on a rollback is precisely the revision you are trying to get away from.
 
-The workflow needs `SUPABASE_ACCESS_TOKEN` configured as a repository secret.
+**Deploys run one at a time.** A rollback waits for a deploy that is still going, so
+cancel that one first. A run that waits is dropped when a newer one starts: a merge
+right after you dispatch a rollback takes its place, so hold merges until it ran.
+
+The workflow needs `SUPABASE_ACCESS_TOKEN` configured as a repository secret. It
+installs one fixed version of the Supabase CLI (`version:` under "Setup Supabase
+CLI"). Raise it in a pull request of its own, and watch the deploy that follows.
 
 ## Database migrations
 
