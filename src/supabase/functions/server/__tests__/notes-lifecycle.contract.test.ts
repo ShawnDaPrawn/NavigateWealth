@@ -237,6 +237,25 @@ describe('note summaries and conversion', () => {
     expect(kvStore.get(`note:${note.id}`)).toEqual(saved);
   });
 
+  it('keeps an identity number in the note from the model, and in the summary for the adviser', async () => {
+    const note = await createNote({ content: 'Thandi, 850101 5800 085, retires in June.' });
+    provider.mockResolvedValueOnce(
+      Response.json({ choices: [{ message: { content: 'Thandi ([NW-NUMBER-1]): June.' } }] }),
+    );
+
+    const res = await request(app, `/${note.id}/summarise`, { method: 'POST' });
+
+    expect(res.status).toBe(200);
+    expect(kvStore.get(`note:${note.id}`)).toMatchObject({
+      content: note.content,
+      summary: 'Thandi (850101 5800 085): June.',
+    });
+    const sent = String(provider.mock.calls[0][1]?.body);
+    expect(sent).toContain('Thandi, [NW-NUMBER-1], retires in June.');
+    expect(sent).toContain('write its mark exactly');
+    expect(sent).not.toContain('850101');
+  });
+
   it('persists a trimmed summary, uses it for the task and returns the same task ID on retry', async () => {
     const note = await createNote({ clientId: 'amy', tags: ['urgent'] });
     provider.mockResolvedValueOnce(

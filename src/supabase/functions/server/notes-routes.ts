@@ -23,6 +23,7 @@ import { Hono } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
+import { withheldNumbers } from './withheld-numbers.ts';
 import { aiUsageLimit } from './ai-usage-limit.ts';
 import * as kv from './kv_store.tsx';
 import { linkNewTask } from './repositories/task-activity.ts';
@@ -384,6 +385,11 @@ app.post(
 
     log.info('Summarising note', { id, contentLength: existing.content.length });
 
+    const numbers = withheldNumbers();
+    const question = numbers.hide(
+      `Please summarise and organise the following note titled "${existing.title}":\n\n${existing.content}`,
+    );
+
     try {
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
@@ -397,7 +403,8 @@ app.post(
           messages: [
             {
               role: 'system',
-              content: `You are a professional assistant for a wealth management platform. Your task is to summarise and organise notes taken by financial advisors.
+              content:
+                numbers.explain(`You are a professional assistant for a wealth management platform. Your task is to summarise and organise notes taken by financial advisors.
 
 Rules:
 - Produce a clear, well-structured summary in markdown format
@@ -407,12 +414,9 @@ Rules:
 - Use bullet points for clarity
 - Keep the tone professional and concise
 - If the note appears to be a voice transcription, clean up any verbal artifacts (ums, ahs, repetitions) while preserving meaning
-- Output ONLY the summary — no preamble or meta-commentary`,
+- Output ONLY the summary — no preamble or meta-commentary`),
             },
-            {
-              role: 'user',
-              content: `Please summarise and organise the following note titled "${existing.title}":\n\n${existing.content}`,
-            },
+            { role: 'user', content: question },
           ],
           temperature: 0.3,
           max_tokens: 2000,
@@ -435,7 +439,7 @@ Rules:
       }
 
       const result = await response.json();
-      const summary = result.choices?.[0]?.message?.content?.trim() || '';
+      const summary = numbers.putBack(result.choices?.[0]?.message?.content?.trim() || '');
 
       if (!summary) {
         return c.json(

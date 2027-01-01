@@ -9,14 +9,15 @@
  *   Server    --(persist)--------> KV Store
  *
  * The provider is asked not to keep the conversation, which names the client, so
- * it has no earlier turn to go on from: the whole transcript goes out each time.
+ * it has no earlier turn to go on from: the whole transcript goes out each time,
+ * without the identity numbers in it (`withheld-numbers.ts`).
  *
  * @module will-chat/service
  */
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
-import { callResponses } from './ai-model-config.ts';
+import { askWithoutNumbers } from './withheld-numbers.ts';
 import { field } from './book-insights-core.ts';
 import {
   answerLabel,
@@ -151,13 +152,10 @@ export async function sendAndPersist(
   }
 
   // The first of the stored messages is the client's profile.
-  const { text: assistantReply, model } = await callResponses({
-    messages: [
-      ...session.messages.map(({ role, content }) => ({ role, content })),
-      { role: 'user', content: userMessage },
-    ],
-    maxOutputTokens: MAX_REPLY_TOKENS,
-  });
+  const { text: assistantReply, model } = await askWithoutNumbers(
+    [...session.messages, { role: 'user', content: userMessage }],
+    MAX_REPLY_TOKENS,
+  );
 
   // Persist the exchange
   const now = new Date().toISOString();

@@ -8,9 +8,9 @@
  * reply is split into the will draft and its accompanying registers, and that
  * a will can never be filed from a session that has not produced one.
  *
- * The profile pre-load is the other half. It injects a client's identity
- * number, date of birth and address into the model prompt, so what goes in
- * there — and what happens when the profile is missing — is asserted directly.
+ * The profile pre-load is the other half. It puts a client's date of birth and
+ * address into the model prompt, so what goes in there — what is kept back, and what
+ * happens when the profile is missing — is asserted directly.
  *
  * Real collaborators: the in-memory KV, the real completion detector and
  * section parser. Only the OpenAI HTTP boundary is stubbed.
@@ -315,6 +315,35 @@ describe('what goes out to the model', () => {
     });
     // A whole will with its register and checklist comes back in one answer.
     expect(sent(1).max_output_tokens).toBeGreaterThanOrEqual(16_000);
+  });
+
+  it('holds no identity number, which comes back into the answer', async () => {
+    seedProfile({ firstName: 'Thandi', idNumber: '8501015800085' });
+    const session = await newSession();
+    fetchMock.mockImplementation(async () =>
+      responsesOk('I, Thandi ([NW-NUMBER-1]), leave my house to Sipho (nw-number-2).'),
+    );
+
+    const typed = 'My husband Sipho, 830202 5009 087, gets the house.';
+    const { assistantReply } = await sendAndPersist(CLIENT, session.id, typed);
+
+    const answer = 'I, Thandi (8501015800085), leave my house to Sipho (830202 5009 087).';
+    expect(assistantReply).toBe(answer);
+    expect(
+      storedSession(session.id)!
+        .messages.slice(1)
+        .map(({ content }) => content),
+    ).toEqual([typed, answer]);
+
+    // The earlier turns go out again, with the same mark for the same person.
+    await sendAndPersist(CLIENT, session.id, 'And the car.');
+    expect(JSON.stringify([sent(0), sent(1)])).not.toMatch(/8501015800085|830202/);
+    expect(sent(1).input.map(({ content }: { content: string }) => content)).toEqual([
+      expect.stringMatching(/Passport: \[NW-NUMBER-1\][^]*write its mark exactly/),
+      'My husband Sipho, [NW-NUMBER-2], gets the house.',
+      'I, Thandi ([NW-NUMBER-1]), leave my house to Sipho ([NW-NUMBER-2]).',
+      'And the car.',
+    ]);
   });
 
   it.each([

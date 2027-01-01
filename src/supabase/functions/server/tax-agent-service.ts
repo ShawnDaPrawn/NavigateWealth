@@ -20,7 +20,7 @@
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
-import { callResponses } from './ai-model-config.ts';
+import { askWithoutNumbers } from './withheld-numbers.ts';
 import type {
   TaxAgentSession,
   TaxAgentSessionStatus,
@@ -28,6 +28,8 @@ import type {
 } from './tax-agent-types.ts';
 
 const log = createModuleLogger('tax-agent-service');
+
+const MAX_REPLY_TOKENS = 8000;
 
 // ── KV Key Helpers ─────────────────────────────────────────────────
 
@@ -161,13 +163,10 @@ export async function sendAndPersist(
   }
 
   // The first of the stored messages is the client's profile.
-  const { text: assistantReply, model } = await callResponses({
-    messages: [
-      ...session.messages.map(({ role, content }) => ({ role, content })),
-      { role: 'user', content: userMessage },
-    ],
-    maxOutputTokens: 8000,
-  });
+  const { text: assistantReply, model } = await askWithoutNumbers(
+    [...session.messages, { role: 'user', content: userMessage }],
+    MAX_REPLY_TOKENS,
+  );
 
   // Persist the exchange
   const now = new Date().toISOString();
