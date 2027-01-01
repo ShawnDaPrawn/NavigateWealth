@@ -661,8 +661,8 @@ answer 200.
 
 ### `kv-cleanup-nightly` (installed 2026-10-12, jobid 38)
 
-The KV store cleanup (`kv-cleanup-service.ts`): rate-limit entries older than an
-hour, newsletter confirmations past their 48-hour window, contact, consultation
+The KV store cleanup (`kv-cleanup-service.ts`): counts against a limit once their
+window is over (an hour or a day, `LIMITS` in that file), newsletter confirmations past their 48-hour window, contact, consultation
 and quote submissions older than 90 days, audit entries older than 365 days, and
 answers kept for a repeated e-signature request older than a day.
 01:30 SAST, clear of the 02:00/02:20 UTC maintenance jobs. Until this job, nothing scheduled the

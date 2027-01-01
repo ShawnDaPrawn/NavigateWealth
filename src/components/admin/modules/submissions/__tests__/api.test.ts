@@ -70,16 +70,6 @@ describe('submissionsApi', () => {
     });
   });
 
-  describe('create', () => {
-    it('creates submission and returns it', async () => {
-      mockApiPost.mockResolvedValue({ success: true, data: MOCK_SUBMISSION });
-      const input = { type: 'quote', recipientEmail: 'client@example.com' };
-      const result = await submissionsApi.create(input as never);
-      expect(result).toEqual(MOCK_SUBMISSION);
-      expect(mockApiPost).toHaveBeenCalledWith('/submissions', input);
-    });
-  });
-
   describe('update', () => {
     it('updates submission and returns it', async () => {
       const updated = { ...MOCK_SUBMISSION, status: 'processed' };

@@ -15,18 +15,20 @@
  * service, and return responses. Validation schemas live in
  * submissions-validation.ts.
  *
- * ACCESS: `POST /` is public (website forms), except a change request or
- * anything claiming the client portal as its channel: those come only from
- * the signed-in `POST /client-portal/change-requests`. Every other route is
- * `requireAdmin`. They used to be `requireAuth`, which any self-registered
- * client passes — enough to read every lead the website had collected (names,
- * emails, phone numbers, messages, IP addresses), edit or delete them, and send
- * Navigate Wealth-branded "invitation" email to any address through /invite.
- * The admin panel, the only caller, is admin and super_admin only.
+ * ACCESS: every route is `requireAdmin`. They used to be `requireAuth`, which
+ * any self-registered client passes — enough to read every lead the website had
+ * collected (names, emails, phone numbers, messages, IP addresses), edit or
+ * delete them, and send Navigate Wealth-branded "invitation" email to any
+ * address through /invite. The admin panel, the only caller, is admin and
+ * super_admin only.
+ *
+ * Nothing is added here. Each website form and the client portal have a route
+ * of their own, which checks and limits what it is sent and then calls
+ * `submissionsService.create`. An open `POST /` stood beside them until January
+ * 2027, which no page used and which took a submission from anyone.
  */
 
 import { Hono } from 'npm:hono';
-import * as kv from './kv_store.tsx';
 import { chooseSubmissionClient, readSubmissionClient } from './submission-client.ts';
 import { nameTasks, readInboxClients, readSubmission } from './submission-inbox.ts';
 import { isSignUp, listSubmissions, makeTask, openSubmission } from './submission-tasks.ts';
@@ -39,23 +41,12 @@ import { sendEmail, createEmailTemplate, getFooterSettings } from './email-servi
 import { createModuleLogger } from './stderr-logger.ts';
 import { escapeHtml, formatZodError } from './shared-validation-utils.ts';
 import {
-  CreateSubmissionSchema,
   UpdateSubmissionSchema,
   SubmissionClientSchema,
   InviteEmailSchema,
   SubmissionListQuerySchema,
-  SIGNED_IN_ONLY_TYPES,
-  SIGNED_IN_ONLY_CHANNELS,
 } from './submissions-validation.ts';
 import type { SubmissionType, SubmissionStatus } from './submissions-service.ts';
-import {
-  getBlockedEmailDomain,
-  getBlockedEmailDomainWarning,
-} from '../../../shared/submissions/blockedEmailDomains.ts';
-import {
-  getBlockedClientIp,
-  getBlockedIpAddressWarning,
-} from '../../../shared/submissions/blockedIpAddresses.ts';
 
 const log = createModuleLogger('submissions-routes');
 const app = new Hono();
@@ -258,134 +249,6 @@ app.post(
       case 'saved':
         return c.json({ success: true });
     }
-  }),
-);
-
-// ── POST /submissions ──────────────────────────────────────────────────────────
-// Create a new submission — called by source forms on the website.
-// This endpoint is intentionally public (no session) so website forms can
-// POST without one. Reading and managing submissions is enforced HERE, by
-// requireAdmin on every other route — not by the admin UI, which a caller
-// can simply skip.
-//
-// Hardened with:
-//   - Zod schema validation
-//   - Honeypot field (silent rejection for bots)
-//   - Email-based rate limiting (5 per hour per email)
-app.post(
-  '/',
-  asyncHandler(async (c) => {
-    const blockedIpAddress = getBlockedClientIp((headerName) => c.req.header(headerName));
-    if (blockedIpAddress) {
-      log.warn('Blocked public submission from abusive IP address', { blockedIpAddress });
-      return c.json(
-        {
-          success: false,
-          error: getBlockedIpAddressWarning(blockedIpAddress),
-          warning: true,
-          blockedIpAddress,
-        },
-        403,
-      );
-    }
-
-    const body = await c.req.json();
-
-    // --- Validate via Zod schema --------------------------------------------------
-    const parsed = CreateSubmissionSchema.safeParse(body);
-    if (!parsed.success) {
-      return c.json(
-        { success: false, error: 'Validation failed', ...formatZodError(parsed.error) },
-        400,
-      );
-    }
-
-    const { type, sourceChannel, payload, submitterName, submitterEmail, website } = parsed.data;
-
-    // A change request names a client and their policy. It comes from the
-    // signed-in portal (POST /client-portal/change-requests), which takes the
-    // client from the session. Anonymously it could be filed against anyone.
-    if (SIGNED_IN_ONLY_TYPES.includes(type) || SIGNED_IN_ONLY_CHANNELS.includes(sourceChannel)) {
-      return c.json(
-        {
-          success: false,
-          error: 'Sign in to the client portal to ask for a change to your policy.',
-          code: 'SIGN_IN_REQUIRED',
-        },
-        401,
-      );
-    }
-
-    // --- Honeypot check (silent rejection — looks like success to bots) ------------
-    if (website && website.length > 0) {
-      log.info('Honeypot triggered on submission create — likely bot', { type, submitterEmail });
-      return c.json(
-        {
-          success: true,
-          data: {
-            id: `sub_${Date.now()}_honeypot`,
-            type,
-            status: 'new',
-            submittedAt: new Date().toISOString(),
-          },
-        },
-        201,
-      );
-    }
-
-    const blockedDomain = submitterEmail ? getBlockedEmailDomain(submitterEmail) : null;
-    if (blockedDomain) {
-      log.warn('Blocked public submission from scam domain', {
-        type,
-        submitterEmail,
-        blockedDomain,
-      });
-      return c.json(
-        {
-          success: false,
-          error: getBlockedEmailDomainWarning(blockedDomain),
-          warning: true,
-          blockedDomain,
-        },
-        403,
-      );
-    }
-
-    // --- Rate limit: max 5 submissions per email per hour -------------------------
-    if (submitterEmail) {
-      const rateLimitKey = `rate_limit:submission:${submitterEmail}`;
-      const rateData = await kv.get(rateLimitKey);
-      const now = Date.now();
-      const oneHour = 60 * 60 * 1000;
-
-      if (rateData && Array.isArray(rateData.timestamps)) {
-        const recent = rateData.timestamps.filter((t: number) => now - t < oneHour);
-        if (recent.length >= 5) {
-          log.info('Submission rate limit exceeded', { submitterEmail, type });
-          return c.json(
-            {
-              success: false,
-              error: 'Too many submissions. Please wait a while before trying again.',
-            },
-            429,
-          );
-        }
-        await kv.set(rateLimitKey, { timestamps: [...recent, now] });
-      } else {
-        await kv.set(rateLimitKey, { timestamps: [now] });
-      }
-    }
-
-    const submission = await submissionsService.create({
-      type,
-      sourceChannel,
-      payload,
-      submitterName,
-      submitterEmail,
-    });
-
-    log.info('Submission created', { id: submission.id, type, sourceChannel });
-    return c.json({ success: true, data: submission }, 201);
   }),
 );
 

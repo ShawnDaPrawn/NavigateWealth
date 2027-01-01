@@ -376,7 +376,8 @@ stated prerequisite has already caused a production outage once.
   checklist, an emergency-fund figure and a notification settings page.
 - **A change request comes from the client's own session**, through
   `POST /client-portal/change-requests` and for one of their own active policies.
-  The public `POST /submissions` refuses one. Its status follows its To-Do task.
+  Its status follows its To-Do task. Nothing else takes a submission from outside: each
+  website form has its own route, and the open `POST /submissions` is gone.
 - **A campaign reaches each person once.** The wizard gives a message its id and the
   first send claims it, so a repeat only reports. A scheduled send that dies part-way
   is marked failed after 15 minutes and never retried. One scheduled message goes out

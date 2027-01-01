@@ -3,10 +3,6 @@
  *
  * Zod schemas for the Submissions Manager endpoints (§4.2 — validation
  * files live alongside their domain routes and services).
- *
- * The public POST /submissions endpoint is unauthenticated — validation
- * is the primary defence layer, matching the pattern used by contact-form
- * and quote-request routes.
  */
 
 import { z } from 'npm:zod@4.6.7';
@@ -25,38 +21,6 @@ const SUBMISSION_TYPES = [
   'calculator',
 ] as const;
 const SUBMISSION_STATUSES = ['new', 'pending', 'completed', 'archived'] as const;
-/**
- * What the public form may say. `ask_vasco` is left out on purpose: a client ID
- * on that channel means the client was signed in (`signedInClientId`).
- */
-const SOURCE_CHANNELS = ['website_form', 'admin', 'client_portal'] as const;
-
-// ── Public: Create Submission ───────────────────────────────────────────────
-
-export const CreateSubmissionSchema = z.object({
-  type: z.enum(SUBMISSION_TYPES, {
-    message: `Invalid submission type. Must be one of: ${SUBMISSION_TYPES.join(', ')}`,
-  }),
-  sourceChannel: z.enum(SOURCE_CHANNELS, {
-    message: `Invalid source channel. Must be one of: ${SOURCE_CHANNELS.join(', ')}`,
-  }),
-  payload: z
-    .record(z.string(), z.unknown())
-    .refine((val) => val !== null && typeof val === 'object', 'Payload must be a non-null object'),
-  submitterName: z
-    .string()
-    .max(200)
-    .optional()
-    .transform((v) => v?.trim()),
-  submitterEmail: z
-    .string()
-    .email('Invalid submitter email format')
-    .optional()
-    .transform((v) => v?.trim().toLowerCase()),
-  // Honeypot field — should be empty. Checked in the route handler (silent reject).
-  website: z.string().max(500).optional().default(''),
-});
-
 // ── Client portal: ask for a change to a policy ─────────────────────────────
 
 /**
@@ -84,14 +48,6 @@ export const ClientChangeRequestSchema = z.object({
 });
 
 export type ClientChangeRequestInput = z.infer<typeof ClientChangeRequestSchema>;
-
-/**
- * Submission types and channels that only a signed-in client may create.
- * The public POST /submissions refuses them, so nobody can file a change
- * request against a client without being that client.
- */
-export const SIGNED_IN_ONLY_TYPES: readonly string[] = ['change_request'];
-export const SIGNED_IN_ONLY_CHANNELS: readonly string[] = ['client_portal'];
 
 // ── Admin: Update Submission ────────────────────────────────────────────────
 

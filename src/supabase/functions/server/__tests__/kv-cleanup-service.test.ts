@@ -58,63 +58,37 @@ afterEach(() => {
 });
 
 describe('rate-limit buckets', () => {
-  it('drops a bucket only once every timestamp is at least an hour old', async () => {
-    state.rows = [
-      {
-        key: 'rate_limit:contact:a@example.com',
-        value: { timestamps: [NOW - 2 * HOUR, NOW - HOUR + 1] },
-      },
-      {
-        key: 'rate_limit:csp-report:1.1.1.1',
-        value: { timestamps: [NOW - HOUR] },
-      },
-      {
-        key: 'rate_limit:runtime-client:8.8.8.8',
-        value: { timestamps: [NOW - HOUR + 1] },
-      },
-      {
-        key: 'rate_limit:newsletter-unsubscribe:9.9.9.9',
-        value: { timestamps: [] },
-      },
-      { key: 'rate_limit:vasco-handoff:ip:7.7.7.7', value: { timestamps: [NOW - HOUR] } },
-      { key: 'rate_limit:vasco-chat:ip:7.7.7.7', value: { timestamps: [NOW - HOUR] } },
-      { key: 'rate_limit:form-request:ip:7.7.7.7', value: { timestamps: [NOW - HOUR] } },
-      { key: 'rate_limit:newsletter-subscribe:e@example.com', value: { timestamps: [NOW - HOUR] } },
-      { key: 'rate_limit:fna-intake:draft:client-1', value: { timestamps: [NOW - HOUR] } },
-      { key: 'rate_limit:form-prefill:resolve:staff-1', value: { timestamps: [NOW - HOUR] } },
-      { key: 'rate_limit:quote:b@example.com', value: null },
-      { key: 'rate_limit:submission:c@example.com', value: { timestamps: 'nope' } },
-      { key: 'rate_limit:consultation:d@example.com', value: {} },
-      {
-        key: 'rate_limit:login:should-stay',
-        value: { timestamps: [NOW - 5 * HOUR] },
-      },
+  it('drops a count once its window is over, and a block once it has ended', async () => {
+    const kept = [
+      { key: 'rate_limit:contact:a@example.com', value: { uses: [[NOW - HOUR + 1, 1]] } },
+      { key: 'rate_limit:form-prefill:resolve:staff-1', value: { uses: [[NOW, 1]] } },
+      { key: 'ratelimit:login:a@example.com', value: { lastAttempt: NOW - 24 * HOUR + 1 } },
+      { key: 'ratelimit:block:ai_daily:u1', value: { blockedUntil: NOW + 23 * HOUR } },
+      { key: 'vasco:guardrails:budget', value: { uses: [[NOW - 23 * HOUR, 640]] } },
+      { key: 'vasco:chat:someone', value: { uses: [] } },
     ];
+    const over = [
+      { key: 'rate_limit:contact:b@example.com', value: { uses: [[NOW - HOUR, 1]] } },
+      { key: 'rate_limit:quote:b@example.com', value: null },
+      { key: 'ratelimit:login:b@example.com', value: { lastAttempt: NOW - 24 * HOUR } },
+      { key: 'ratelimit:block:login:b', value: { blockedUntil: NOW - 24 * HOUR } },
+      { key: 'vasco:guardrails:ip:abc', value: { uses: [[NOW - 24 * HOUR, 1]] } },
+      // Counted this way until January 2027.
+      { key: 'rate_limit:fna-intake:draft:client-1', value: { timestamps: [NOW - HOUR] } },
+      { key: 'vasco:guardrails:usage:2026-05-23:ip:abc', value: { count: 3 } },
+    ];
+    state.rows = [...kept, ...over];
 
     const result = await runKvCleanup({ dryRun: false });
 
-    expect(deletedKeys().sort()).toEqual(
-      [
-        'rate_limit:csp-report:1.1.1.1',
-        'rate_limit:newsletter-unsubscribe:9.9.9.9',
-        'rate_limit:vasco-handoff:ip:7.7.7.7',
-        'rate_limit:vasco-chat:ip:7.7.7.7',
-        'rate_limit:form-request:ip:7.7.7.7',
-        'rate_limit:newsletter-subscribe:e@example.com',
-        'rate_limit:fna-intake:draft:client-1',
-        'rate_limit:form-prefill:resolve:staff-1',
-        'rate_limit:quote:b@example.com',
-        'rate_limit:submission:c@example.com',
-        'rate_limit:consultation:d@example.com',
-      ].sort(),
-    );
-    expect(result.categories.rateLimits.keysDeleted).toBe(11);
+    expect(deletedKeys().sort()).toEqual(over.map(({ key }) => key).sort());
+    expect(result.categories.rateLimits.keysDeleted).toBe(over.length);
   });
 
   it('deletes in batches of 100', async () => {
     state.rows = Array.from({ length: 101 }, (_, i) => ({
       key: `rate_limit:contact:stale-${String(i).padStart(3, '0')}`,
-      value: { timestamps: [NOW - 2 * HOUR] },
+      value: { uses: [[NOW - 2 * HOUR, 1]] },
     }));
 
     const result = await runKvCleanup({ dryRun: false });
@@ -311,7 +285,7 @@ describe('answers kept for a repeated request', () => {
 
 describe('dry run and last-run status', () => {
   beforeEach(() => {
-    state.rows = [{ key: 'rate_limit:contact:stale', value: { timestamps: [NOW - 2 * HOUR] } }];
+    state.rows = [{ key: 'rate_limit:contact:stale', value: { uses: [[NOW - 2 * HOUR, 1]] } }];
   });
 
   it('previews by default and writes nothing', async () => {

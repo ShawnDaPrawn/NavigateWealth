@@ -1780,6 +1780,9 @@ connections, routines and token-protected endpoints.
 - Calls a member of the public can trigger sit behind quotas that fail closed
   (`vasco-guardrails.ts`). AI routes are rate-limited per caller
   (`ai-usage-limit.ts`).
+- Count against a limit in one step in the database (`takeFromLimits` in
+  `repositories/request-limits.ts`, `checkRateLimit` in `rateLimiter.ts`). Reading a
+  count and then writing it lets every request that arrives in between through.
 
 ### 24.2 What a model may see
 
