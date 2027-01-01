@@ -158,6 +158,7 @@ const BY_ACTION = {
  * out of something. */
 const DELETED_BY_A_CHANGE = [
   'advice-records DELETE /advice-records/:id',
+  'advice-records DELETE /advice-records/:id/files/:file',
   ...[
     ...['/advice-engine/roa/drafts/:draftId', '/ai-intelligence/history', '/ai-management/kb/:id'],
     ...['/compliance/entities/:id', '/compliance/entities/:id/persons/:personId'],
