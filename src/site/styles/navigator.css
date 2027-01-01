@@ -1208,9 +1208,6 @@
   border-color: rgba(246, 244, 239, 0.35);
 }
 .nw-site .nwf-disc {
-  /* Two columns once one line would be too long to follow. */
-  columns: 2 460px;
-  column-gap: clamp(40px, 5vw, 80px);
   margin: 0;
   padding-top: 28px;
   border-top: 1px solid var(--nw-ink-3);
