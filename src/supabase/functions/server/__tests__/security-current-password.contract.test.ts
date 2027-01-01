@@ -31,7 +31,7 @@ vi.mock('../stderr-logger.ts', async () =>
 vi.mock('../auth-mw.ts', async () => {
   const { makeRoleGate } = await import('./helpers/contract-harness.ts');
   const gate = makeRoleGate(['client', 'admin'], 'FORBIDDEN');
-  return { requireAuth: gate, requirePrimaryAuth: gate };
+  return { requireAuth: gate, requirePrimaryAuth: gate, callerMay: () => true };
 });
 vi.mock('../rateLimiter.ts', () => ({ checkRateLimit: async () => ({ allowed: true }) }));
 vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: { record: vi.fn() } }));

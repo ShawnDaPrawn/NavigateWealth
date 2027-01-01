@@ -562,10 +562,11 @@ Code:
 - **Give the newsletter's unsubscribe link a token per person.** Links already sent
   carry only an address, so a request without a token needs a confirm-by-email step,
   not a refusal: a POPIA opt-out must keep working.
-- **Finish the admin permissions on the server.** The server asks for the colleague's
-  module on every route for staff (GUIDELINES §12.4). What somebody may do inside a module
-  is checked only in Personnel, To-Do, the newsletter studio and Compliance. The Locked
-  module's code and the terms and approval gates still need it.
+- **Finish the admin permissions on the server.** On every route for staff it asks for the
+  colleague's module and for their right to change, delete, send, approve or publish there
+  (GUIDELINES §12.4). Three rights that a super admin can tick do nothing yet: `approve` in
+  Issues and in Submissions, and `publish` in Resources. The Locked module's code and the
+  terms and approval gates still need the check.
 
 Owner or operator, because each is a production change:
 
@@ -594,7 +595,8 @@ Each was once a hole. The story of each is in
 [`archive/2026-12-status-history.md`](archive/2026-12-status-history.md).
 
 - No role is read from `user_metadata`: the account holder can write it.
-- An admin cannot reset, suspend or move a super admin (`ensureCanAdministerTarget`).
+- An admin cannot reset, suspend or move a super admin, nor a colleague unless they have
+  Personnel (`ensureCanAdministerTarget`).
 - The browser installs a session only after the second step passes, and the step
   belongs to that session, not to the account. The one exception is the emailed link
   for a password: it opens the page that sets it and nothing else (`passwordOnly`).

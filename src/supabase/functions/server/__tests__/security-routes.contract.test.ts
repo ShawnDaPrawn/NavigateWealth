@@ -121,8 +121,9 @@ vi.mock('../rateLimiter.ts', async () => {
 });
 
 vi.mock('../auth-mw.ts', () => ({
-  requireAuth: authMocks.requireAuth,
-  requirePrimaryAuth: authMocks.requireAuth,
+  ...{ requireAuth: authMocks.requireAuth, requirePrimaryAuth: authMocks.requireAuth },
+  // Who may do what on whose account: account-of-another.contract.test.ts.
+  callerMay: () => true,
 }));
 
 // ── Supabase client stub ───────────────────────────────────────────────────────

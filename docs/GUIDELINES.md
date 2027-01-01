@@ -1161,6 +1161,11 @@ point. Its text was missing from v5 and v6.
   that only reads, a DELETE that takes a part out of something. It asks for what the
   button and the route's own guard ask for. A route that does two things asks `callerMay`
   for the second. **Enforced** — `every-route-module.contract.test.ts`.
+- **Whose account it is decides who may change it.** With a password, the second step
+  or the address a person signs in with comes everything that person may open. So a route
+  that changes an account it is given the id of asks `ensureCanAdministerTarget`: a super
+  admin's is for a super admin, a colleague's for whoever has Personnel, a client's for
+  whoever has Clients. **Enforced** — `account-of-another.contract.test.ts`.
 - **About a client is not the same as theirs to change.** The access rule lets the
   client themselves through. What the practice writes (needs analyses, will
   drafts, advice records) uses `assertStaffClientAccess`.
@@ -1541,6 +1546,7 @@ are excluded. The warning allowance stays at zero.
 | A second token check, or a caller signed in and then ignored (§12.4)  | Enforced — `auth-consolidation`, `auth-without-authz`  |
 | A route that answers for another client's record (§12.4)              | Enforced — `every-route.contract.test.ts`              |
 | A route for staff that does not ask for the module (§12.4)            | Enforced — `every-route-module.contract.test.ts`       |
+| A route that changes an account without asking whose it is (§12.4)    | Enforced — `account-of-another.contract.test.ts`       |
 | A route with an unvalidated body (§12.1)                              | Ratcheted — `route-validation-baseline`                |
 | Authorising on an email literal (§12.2)                               | Reviewed                                               |
 | A native `type="number"` input (§8.3)                                 | Enforced — ESLint                                      |

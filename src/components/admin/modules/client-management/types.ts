@@ -292,12 +292,6 @@ export interface ApiUser extends ClientDirectoryEntry {
 
 export type GetClientsResponse = ClientDirectoryResponse<ApiUser>;
 
-export interface UpdateClientMetadataResponse {
-  success: boolean;
-  /** Server may return additional fields */
-  [key: string]: unknown;
-}
-
 export interface GetClientProfileResponse {
   success: boolean;
   data: ProfileData;
