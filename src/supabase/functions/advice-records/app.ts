@@ -39,8 +39,6 @@
  */
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono';
 
-import type { AdviceContract } from '../../../shared/advice-records/contract.ts';
-import { ADVICE_CONTRACTS } from '../../../shared/advice-records/contracts/index.ts';
 import { adviceDocument } from '../../../shared/advice-records/document.ts';
 import { recordGaps } from '../../../shared/advice-records/gaps.ts';
 import {
@@ -60,6 +58,13 @@ import { createModuleLogger } from '../server/stderr-logger.ts';
 import { createClient } from '../server/supabase-sdk.ts';
 import { ask as askModel, type Ask } from './ask.ts';
 import { personNow } from './client-facts.ts';
+import { contractRoutes } from './contract-routes.ts';
+import {
+  createSupabaseContractStore,
+  offeredContracts,
+  type ContractStore,
+} from './contract-store.ts';
+import { bodyOf, invalid, roleOf, userOf } from './requests.ts';
 import { mergeContent } from './merge.ts';
 import { people as storedPeople, type People } from './people.ts';
 import {
@@ -116,27 +121,15 @@ export interface AdviceRecordsAppOptions {
   ask?: Ask;
   /** How often one colleague may have the assistant write. */
   usageLimit?: MiddlewareHandler;
-  contracts?: () => Promise<readonly AdviceContract[]>;
+  contracts?: ContractStore;
   now?: () => Date;
 }
 
 const supabase = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
-const userOf = (c: Context) => (c.get('userId' as never) as string | undefined) ?? '';
-const roleOf = (c: Context) => (c.get('userRole' as never) as string | undefined) ?? '';
-
-const bodyOf = async (c: Context): Promise<unknown> => {
-  try {
-    return await c.req.json();
-  } catch {
-    return null;
-  }
-};
-
 const notFound = (c: Context) =>
   c.json({ error: 'No such Record of Advice', code: 'NOT_FOUND' }, 404);
-const invalid = (c: Context, error: string) => c.json({ error, code: 'VALIDATION_FAILED' }, 400);
 const changed = (c: Context) =>
   c.json(
     {
@@ -177,7 +170,7 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
   const ask = options.ask ?? askModel;
   const usageLimit = options.usageLimit ?? aiUsageLimit({ surface: 'advice-records' });
   const clientAccess = options.clientAccess ?? requireClientAccess;
-  const contracts = options.contracts ?? (async () => ADVICE_CONTRACTS);
+  const contractStore = options.contracts ?? createSupabaseContractStore(supabase);
   const now = options.now ?? (() => new Date());
 
   // Everything registered from here on is behind the session guard.
@@ -265,9 +258,7 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
     };
   };
 
-  app.get(`${ADVICE_RECORDS_PREFIX}/contracts`, async (c) =>
-    c.json({ contracts: await contracts() }),
-  );
+  contractRoutes(app, contractStore);
 
   app.get(ADVICE_RECORDS_PREFIX, async (c) => {
     const offset = Number.parseInt(c.req.query('offset') ?? '0', 10);
@@ -303,7 +294,9 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
     const found = read.flatMap((person) => (person ? [person] : []));
     if (found.length < clientIds.length) return invalid(c, 'That client was not found');
 
-    const library = new Map((await contracts()).map((contract) => [contract.id, contract]));
+    const library = new Map(
+      (await offeredContracts(contractStore)).map((contract) => [contract.id, contract]),
+    );
     const assigned = await people.adviserOf(clientId);
     const adviser =
       (assigned ? await people.adviser(assigned) : null) ?? (await people.adviser(userOf(c)));
@@ -342,7 +335,7 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
         : ((await people.adviser(content.adviser.userId)) ?? adviser);
     const merged = mergeContent(record.content, content, {
       adviser: chosen,
-      library: await contracts(),
+      library: await offeredContracts(contractStore),
     });
     try {
       const saved = await store.save(record.id, revision, merged, userOf(c));

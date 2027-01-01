@@ -527,7 +527,7 @@ them but cannot complete them.
   [`architecture/push-notifications.md`](architecture/push-notifications.md#switching-it-on--operator-steps).
   Until then every send is logged as `not_configured` and nothing fails.
 - **SubQ, a second AI provider, is optional.** It is built and off. To try it, save
-  `SUBQ_API_KEY` and set `OPENAI_SUMMARY_MODEL` or `OPENAI_ROA_MODEL` to a `subq-`
+  `SUBQ_API_KEY` and set `OPENAI_SUMMARY_MODEL` to a `subq-`
   model; a failure falls back to OpenAI. Nothing else may use it, because the other
   callers have no fallback (`ai-model-config.ts`).
 - **Remove the merged branches.** 36 branches on GitHub hold nothing that `main` lacks.

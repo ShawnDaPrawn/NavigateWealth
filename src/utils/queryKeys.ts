@@ -247,6 +247,7 @@ export const adviceEngineKeys = {
   records: {
     all: ['advice-records'] as const,
     contracts: () => [...adviceEngineKeys.records.all, 'contracts'] as const,
+    contractEntries: () => [...adviceEngineKeys.records.contracts(), 'all'] as const,
     lists: () => [...adviceEngineKeys.records.all, 'list'] as const,
     list: (q: string) => [...adviceEngineKeys.records.lists(), q] as const,
     record: (id: string) => [...adviceEngineKeys.records.all, 'record', id] as const,

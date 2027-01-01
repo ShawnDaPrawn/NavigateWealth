@@ -418,7 +418,7 @@ app.delete('/history', requireAdmin, async (c) => {
  *
  * NOT metered by aiUsageLimit: this is a KV text search with no model call.
  * Since requireAdmin started setting `userId`, it shared the `/chat` per-user
- * burst cap (20 per 5 minutes), and the debounced search in the RoA client
+ * burst cap (20 per 5 minutes), and the debounced search in a client
  * picker spent one per keystroke pause, so a few client lookups locked the
  * super admin out of search and chat for ten minutes.
  */

@@ -106,7 +106,7 @@ describe('client search is not an AI call', () => {
     expect((await status('t-owner')).status).toBe(200);
   });
 
-  // Search shared /chat's per-user burst cap, and the RoA client picker spends
+  // Search shared /chat's per-user burst cap, and a client picker spends
   // one per debounced keystroke, so a few lookups locked the super admin out.
   it('still answers when the AI allowance is spent', async () => {
     users.set('t-owner', { id: 'o1', email: 'shawn@navigatewealth.co' });

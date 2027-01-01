@@ -32,7 +32,6 @@ const ROUTES: Record<string, Needs> = {
   '/admin-audit': EVERY_ADMIN,
   '/admin/onboarding': ['clients'],
   '/admin/stats': EVERY_ADMIN,
-  '/advice-engine': ['advice-engine'],
   '/ai-advisor': ['clients'],
   '/ai-intelligence': ['advice-engine'],
   '/ai-management': ['ai-management'],

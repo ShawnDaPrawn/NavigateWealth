@@ -8,7 +8,7 @@
  *
  *   - the portfolio summary (`client-portal-service.ts`),
  *   - Vasco's client record (`vasco-client-record.ts`), and
- *   - the record of advice snapshot (`advice-engine-roa-service-helpers.ts`)
+ *   - the record of advice snapshot (since removed)
  *
  * read `risk-planning-fna:client:` and `retirement-fna:client:`. Risk planning
  * has never been stored there (production holds no such row), and retirement

@@ -160,7 +160,7 @@ const DELETED_BY_A_CHANGE = [
   'advice-records DELETE /advice-records/:id',
   'advice-records DELETE /advice-records/:id/files/:file',
   ...[
-    ...['/advice-engine/roa/drafts/:draftId', '/ai-intelligence/history', '/ai-management/kb/:id'],
+    ...['/ai-intelligence/history', '/ai-management/kb/:id'],
     ...['/compliance/entities/:id', '/compliance/entities/:id/persons/:personId'],
     ...['/compliance/records/lists/:id', '/compliance/records/lists/:id/entries/:reference'],
     ...['/compliance/records/lists/:id/uploads/:uploadId', '/compliance/records/obligations/:id'],

@@ -297,9 +297,8 @@ function keepAlive(pending: Promise<unknown>): void {
  * path below the function prefix.
  *
  * Exact routes, from a sweep of all 696 write routes on 2026-12-12, and not a
- * word list: `/retirement/:id/calculate` saves its result, `/roa/drafts/:id/generate`
- * stores documents and `/campaigns/:id/test` sends real email, so matching
- * "calculate", "generate" or "test" would hide changes. A read-only route that
+ * word list: `/retirement/:id/calculate` saves its result and `/campaigns/:id/test`
+ * sends real email, so matching "calculate" or "test" would hide changes. A read-only route that
  * is missing here is recorded, which is noise; a real change is never dropped.
  */
 const NOT_AN_ACTION_RE = new RegExp(
@@ -322,12 +321,10 @@ const NOT_AN_ACTION_RE = new RegExp(
       'POST /transcription/transcribe',
       'POST .*/chat(?:/stream)?',
       'POST .*/sessions/[^/]+/send',
-      // Sent by the screen itself: read receipts, the browser error reporter
-      // and the two-second autosave of a record-of-advice draft.
+      // Sent by the screen itself: read receipts and the browser error reporter.
       'POST /communication/read/[^/]+',
       'POST /esign/me/notifications/.*',
       'POST /quality-issues/runtime-client.*',
-      'PUT /advice-engine/roa/drafts/[^/]+',
     ].join('|') +
     ')$',
 );

@@ -6,7 +6,7 @@
  * cannot call it; this borrows `api`'s session token and calls the function
  * directly. Everything here needs the Advice Engine module.
  */
-import type { AdviceContract } from '../../shared/advice-records/contract';
+import type { AdviceContract, ContractEntry } from '../../shared/advice-records/contract';
 import type {
   AdviceRecord,
   AdviceRecordContent,
@@ -67,6 +67,21 @@ export interface RecordPage {
   more: boolean;
 }
 
+/** A contract as the form sends it. The server gives a new question its id. */
+export interface SentContract {
+  version: number;
+  hidden: boolean;
+  contract: Omit<AdviceContract, 'id' | 'questions'> & {
+    questions: Array<{ id?: string; label: string; ask: string }>;
+  };
+}
+
+export interface ContractsChanged {
+  /** The one that was saved. */
+  id: string;
+  contracts: ContractEntry[];
+}
+
 export interface NewRecord {
   clientId: string;
   secondClientId?: string;
@@ -121,6 +136,18 @@ export const SUMMARY_PART = 'summary';
 export const adviceRecordsApi = {
   contracts: async () =>
     (await call<{ contracts: AdviceContract[] }>('GET', '/contracts')).contracts,
+
+  /** Those below are for a super admin. */
+  contractEntries: async () =>
+    (await call<{ contracts: ContractEntry[] }>('GET', '/contracts/all')).contracts,
+
+  addContract: (sent: SentContract) => call<ContractsChanged>('POST', '/contracts/new', sent),
+
+  saveContract: (id: string, sent: SentContract) =>
+    call<ContractsChanged>('PUT', `/contracts${at(id)}`, sent),
+
+  /** Back to the wording it came with; one that was added here goes. */
+  resetContract: (id: string) => call<ContractsChanged>('DELETE', `/contracts${at(id)}`),
 
   list: ({ q = '', offset = 0 }: { q?: string; offset?: number } = {}) =>
     call<RecordPage>('GET', `?q=${encodeURIComponent(q)}&offset=${offset}`),

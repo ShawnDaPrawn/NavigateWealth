@@ -28,113 +28,17 @@ vi.mock('../../server/repositories/client-documents-repository.ts', () => ({
 vi.stubGlobal('Deno', { env: { get: () => undefined } });
 
 const { createAdviceRecordsApp } = await import('../app.ts');
-const { RecordChangedError } = await import('../record-store.ts');
+const { memoryContracts, memorySources, memoryStore, NOW } = await import('./memory.ts');
 import type { Ask } from '../ask.ts';
-import type { RecordStore, StoredRecord } from '../record-store.ts';
-import type { SourceFile, SourceFileStore } from '../source-files.ts';
+import type { AdviceContract, ContractEntry } from '../../../../shared/advice-records/contract.ts';
 import { namesOf, type AdviceRecordContent } from '../../../../shared/advice-records/record.ts';
 import { person } from '../../../../shared/advice-records/__tests__/sampleRecord.ts';
 import { readPdfPages } from '../../../../test/pdfText.ts';
 
-const NOW = new Date('2027-01-04T08:00:00Z');
 const people = new Map([
   ['cedar', person({ clientId: 'cedar' })],
   ['maple', person({ clientId: 'maple', name: 'Maple Example', firstName: 'Maple' })],
 ]);
-
-/** The table, as its own tests (`quality/advice-records.test.mjs`) say it behaves. */
-function memoryStore() {
-  const rows = new Map<string, StoredRecord>();
-  let last = 0;
-  const change = (id: string, revision: number, over: Partial<StoredRecord>) => {
-    const row = rows.get(id);
-    if (!row || row.revision !== revision || row.status === 'final') throw new RecordChangedError();
-    const next = { ...row, ...over, revision: revision + 1 };
-    rows.set(id, next);
-    return next;
-  };
-  const store: RecordStore = {
-    page: vi.fn(async () => ({ items: [...rows.values()], more: false })),
-    get: async (id) => structuredClone(rows.get(id) ?? null),
-    versions: async (number) =>
-      [...rows.values()]
-        .filter((row) => row.number === number)
-        .sort((a, b) => b.version - a.version)
-        .map(({ id, version, status, finalisedAt }) => ({ id, version, status, finalisedAt })),
-    create: async (content, by, after) => {
-      last += 1;
-      const row: StoredRecord = {
-        id: `00000000-0000-4000-8000-${String(last).padStart(12, '0')}`,
-        number: after?.number ?? last,
-        version: after?.version ?? 1,
-        previousId: after?.id ?? null,
-        status: 'draft',
-        clientId: content.people[0].clientId,
-        secondClientId: content.people[1]?.clientId ?? null,
-        clientNames: content.people.map(({ name }) => name),
-        adviserId: content.adviser.userId,
-        adviserName: content.adviser.name,
-        topics: content.topics.map(({ contract }) => contract.title),
-        content,
-        revision: 0,
-        createdAt: NOW.toISOString(),
-        createdBy: by,
-        updatedAt: NOW.toISOString(),
-        finalisedAt: null,
-        pdfPath: null,
-        filedAt: null,
-        envelopeId: null,
-        places: [],
-      };
-      rows.set(row.id, structuredClone(row));
-      return row;
-    },
-    save: async (id, revision, content) => change(id, revision, { content }),
-    finish: async (id, revision, { content, pdf, at }) =>
-      change(id, revision, {
-        ...{ content, status: 'final', finalisedAt: at, pdfPath: pdf.path, places: pdf.places },
-      }),
-    filed: async (id, at) => void rows.set(id, { ...rows.get(id)!, filedAt: at }),
-    sentIn: async (id, envelopeId, before) => {
-      const row = rows.get(id)!;
-      if (row.envelopeId !== before) return false;
-      rows.set(id, { ...row, envelopeId });
-      return true;
-    },
-    envelopesOf: async (ids) =>
-      new Map(
-        ids.flatMap((id) => {
-          const envelopeId = rows.get(id)?.envelopeId;
-          return envelopeId ? [[id, envelopeId] as const] : [];
-        }),
-      ),
-    remove: async (id) => void rows.delete(id),
-  };
-  return { store, rows };
-}
-
-/** The table `advice_record_files`. */
-function memorySources() {
-  const kept: Array<SourceFile & { text: string }> = [];
-  const sources: SourceFileStore = {
-    list: async (ids) => kept.filter(({ recordId }) => ids.includes(recordId)),
-    texts: async (ids) => kept.filter(({ recordId, text }) => text && ids.includes(recordId)),
-    add: async ({ by: _by, ...file }) => {
-      const row = {
-        ...{ ...file, id: `file-${kept.length + 1}`, createdAt: NOW.toISOString() },
-        read: file.text.length > 0,
-      };
-      kept.push(row);
-      return row;
-    },
-    remove: async (id) =>
-      void kept.splice(
-        kept.findIndex((one) => one.id === id),
-        1,
-      ),
-  };
-  return { sources, kept };
-}
 
 function setup(ask?: Ask) {
   const memory = memoryStore();
@@ -156,7 +60,7 @@ function setup(ask?: Ask) {
     clientAccess: async (c: Context, clientId: string) =>
       clientId === 'maple' && who.id === 'stranger' ? c.json({ error: 'no' }, 403) : null,
     store: memory.store,
-    ...{ files, sources, ask },
+    ...{ files, sources, ask, contracts: memoryContracts() },
     usageLimit: async (_c, next) => {
       charged();
       await next();
@@ -405,6 +309,101 @@ describe('finishing a record', () => {
       ...['advice_record_started', 'advice_record_finished', 'advice_record_version'],
     ]);
     expect(JSON.stringify(h.audited)).not.toContain('Cedar');
+  });
+});
+
+describe('the practice’s own contracts', () => {
+  const keeper = () => {
+    const made = setup();
+    made.as('boss', 'super_admin');
+    const entry = async (id: string) =>
+      (await (await made.call('GET', '/contracts/all')).json()).contracts.find(
+        (one: ContractEntry) => one.contract.id === id,
+      ) as ContractEntry | undefined;
+    const offered = async () =>
+      (await (await made.call('GET', '/contracts')).json()).contracts as AdviceContract[];
+    return { ...made, entry, offered };
+  };
+
+  it('take the place of the library’s for new records only, until they are undone', async () => {
+    const { call, entry, offered, start } = keeper();
+    const before = await start();
+    const { contract, version } = (await entry('gap-cover'))!;
+    const [first, second] = contract.questions;
+    // As long as the field in the editor lets it be.
+    const longer = { ...second, ask: 'x'.repeat(1000) };
+    const questions = [first, longer, { label: 'Pets', ask: '' }];
+    const sent = { ...contract, questions, disclosures: ['  Our own words. ', ' '] };
+    const saved = await call('PUT', '/contracts/gap-cover', {
+      ...{ version, hidden: false, contract: sent },
+    });
+    expect(saved.status).toBe(200);
+    const mine = (await entry('gap-cover'))!;
+    expect(mine).toMatchObject({ from: 'changed', version: 1 });
+    expect(mine.contract.disclosures).toEqual(['Our own words.']);
+    expect(mine.contract.questions.at(-1)).toEqual({ id: 'pets', label: 'Pets', ask: 'Pets' });
+    expect(mine.contract.questions.slice(0, 2)).toEqual([first, longer]);
+
+    expect((await start()).content.topics[0].contract.disclosures).toEqual(['Our own words.']);
+    const old = (await (await call('GET', `/${before.id}`)).json()).record as typeof before;
+    expect(old.content.topics[0].contract.disclosures).toEqual(contract.disclosures);
+
+    await call('DELETE', '/contracts/gap-cover');
+    expect(await entry('gap-cover')).toEqual({
+      ...{ contract, version: 2, hidden: false, from: 'library' },
+    });
+    expect((await offered()).find(({ id }) => id === 'gap-cover')).toEqual(contract);
+  });
+
+  it('can be added, hidden and deleted', async () => {
+    const { call, entry, offered } = keeper();
+    const { contract } = (await entry('gap-cover'))!;
+    const add = async () =>
+      (
+        await (
+          await call('POST', '/contracts/new', {
+            ...{ version: 0, hidden: false, contract: { ...contract, title: 'Gap cover' } },
+          })
+        ).json()
+      ).id;
+    expect(await add()).toBe('gap-cover-2');
+    expect(await add()).toBe('gap-cover-3');
+    const ids = async () => (await offered()).map(({ id }) => id);
+    expect(await ids()).toContain('gap-cover-2');
+    await call('PUT', '/contracts/gap-cover-2', { version: 1, hidden: true, contract });
+    expect(await ids()).not.toContain('gap-cover-2');
+    expect(await entry('gap-cover-2')).toMatchObject({ from: 'own', hidden: true });
+    await call('DELETE', '/contracts/gap-cover-3');
+    expect(await entry('gap-cover-3')).toBeUndefined();
+    expect(await add()).toBe('gap-cover-4');
+  });
+
+  it('are not overwritten by somebody who has an older version open', async () => {
+    const { call, entry } = keeper();
+    const { contract } = (await entry('gap-cover'))!;
+    const sent = { version: 0, hidden: false, contract };
+    expect((await call('PUT', '/contracts/gap-cover', sent)).status).toBe(200);
+    expect((await call('PUT', '/contracts/gap-cover', sent)).status).toBe(409);
+    const nameless = { ...sent, version: 1, contract: { ...contract, title: ' ' } };
+    const refused = await call('PUT', '/contracts/gap-cover', nameless);
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toBe('Give the contract a name');
+    const long = { ...sent, version: 1, contract: { ...contract, rules: ['x'.repeat(9000)] } };
+    const tooLong = await call('PUT', '/contracts/gap-cover', long);
+    expect(tooLong.status).toBe(400);
+    expect((await tooLong.json()).error).toContain('too long');
+    expect((await call('PUT', '/contracts/no-such', sent)).status).toBe(404);
+  });
+
+  it('are a super admin’s to change', async () => {
+    const { call, as } = keeper();
+    for (const role of ['admin', 'adviser', 'compliance']) {
+      as('somebody', role);
+      expect((await call('GET', '/contracts/all')).status, role).toBe(403);
+      expect((await call('DELETE', '/contracts/gap-cover')).status, role).toBe(403);
+      expect((await call('POST', '/contracts/new', {})).status, role).toBe(403);
+      expect((await call('GET', '/contracts')).status, role).toBe(200);
+    }
   });
 });
 
