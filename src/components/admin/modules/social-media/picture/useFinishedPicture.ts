@@ -2,7 +2,7 @@
  * A picture with its words, kept up to date on a canvas while they are typed,
  * and handed over as a file when it is used.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { fetchPicture } from '../pictureFile';
 import { drawPicture, loadWhiteLogo, picturesFontsReady } from './drawPicture';
 import { hasWords, type PictureWords } from './pictureLayout';
@@ -18,7 +18,8 @@ export function useFinishedPicture(
   size: { width: number; height: number },
   words: PictureWords,
 ) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  // State and not a ref: a canvas that is mounted anew is empty and must be painted.
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const withWords = hasWords(words);
@@ -41,21 +42,20 @@ export function useFinishedPicture(
   const { width, height } = size;
   const { headline, support, logo, at } = words;
   useEffect(() => {
-    if (!ready || !loaded || !canvasRef.current) return;
+    if (!ready || !loaded || !canvas) return;
     drawPicture(
-      canvasRef.current,
+      canvas,
       loaded.picture,
       { width, height },
       { headline, support, logo, at },
       loaded.logo,
     );
-  }, [ready, loaded, width, height, headline, support, logo, at]);
+  }, [canvas, ready, loaded, width, height, headline, support, logo, at]);
 
   /** The finished picture. Without words it is the drawn one, byte for byte. */
   const toBlob = useCallback(async (): Promise<Blob> => {
     if (!url) throw new Error('There is no picture yet.');
     if (!withWords) return fetchPicture(url);
-    const canvas = canvasRef.current;
     if (!ready || !canvas) throw new Error('The words are not on the picture yet.');
     return new Promise((resolve, reject) =>
       canvas.toBlob(
@@ -64,14 +64,16 @@ export function useFinishedPicture(
         0.92,
       ),
     );
-  }, [url, withWords, ready]);
+  }, [url, withWords, ready, canvas]);
 
   return {
-    canvasRef,
+    canvasRef: setCanvas,
     /** The canvas is shown in place of the picture. */
     showCanvas: ready,
     /** The words could not be set on this picture. */
     failed: withWords && failedUrl === url && url !== null,
+    /** Load the picture again after it failed. */
+    retry: () => setFailedUrl(null),
     /** It can be used as it is shown. */
     usable: url !== null && (!withWords || ready),
     toBlob,

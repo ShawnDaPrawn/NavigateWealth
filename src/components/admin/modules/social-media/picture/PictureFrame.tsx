@@ -2,7 +2,7 @@
  * A picture in its platform's own shape, never cropped, and low enough that the
  * actions under it stay in view.
  */
-import type { CSSProperties, ReactNode, RefObject } from 'react';
+import type { CSSProperties, ReactNode, Ref } from 'react';
 
 interface PictureFrameProps {
   size: { width: number; height: number };
@@ -27,7 +27,7 @@ export function PictureFrame({ size, children }: PictureFrameProps) {
 interface PictureViewProps {
   url: string;
   alt: string;
-  canvasRef: RefObject<HTMLCanvasElement>;
+  canvasRef: Ref<HTMLCanvasElement>;
   /** The canvas carries the picture with its words; until it does, the plain one shows. */
   showCanvas: boolean;
 }

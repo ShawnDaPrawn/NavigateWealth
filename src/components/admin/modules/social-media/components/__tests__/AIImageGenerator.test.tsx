@@ -122,3 +122,27 @@ it('saves it to the shelf of its channel with the size and a description', async
   expect(details).toMatchObject({ width: 1088, height: 1360, source: 'branded-image' });
   expect(details?.altText).toMatch(/first home/);
 });
+
+it('sets the words again when a change fails, and never hands over an empty canvas', async () => {
+  await drawOne('Before the keys');
+  const first = vi.mocked(drawPicture).mock.lastCall?.[0];
+  vi.mocked(socialMediaAIApi.generateImage).mockImplementationOnce(async () => {
+    await screen.findByText(/This takes about/);
+    return { success: false, error: 'No.' };
+  });
+  fireEvent.change(screen.getByLabelText('Ask for a change'), { target: { value: 'Evening' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+  await screen.findByText(/No picture was drawn/);
+  const shown = document.querySelector('canvas');
+  expect(shown).not.toBe(first);
+  expect(vi.mocked(drawPicture).mock.lastCall?.[0]).toBe(shown);
+});
+
+it('loads a picture again when asked to, after it could not be loaded', async () => {
+  await drawOne();
+  vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'));
+  fireEvent.change(screen.getByLabelText('Headline'), { target: { value: 'Before the keys' } });
+  const download = () => screen.getByRole('button', { name: 'Download' }) as HTMLButtonElement;
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(download().disabled).toBe(false));
+});

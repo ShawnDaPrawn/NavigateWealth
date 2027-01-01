@@ -384,9 +384,15 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
             </div>
 
             {finished.failed && (
-              <Notice kind="error" title="The words could not be set on this picture.">
-                Open it again under Earlier pictures.
-              </Notice>
+              <Notice
+                kind="error"
+                title="The words could not be set on this picture."
+                action={
+                  <DsButton size="sm" onClick={finished.retry}>
+                    Try again
+                  </DsButton>
+                }
+              />
             )}
 
             {shown && !drawing && (
