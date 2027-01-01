@@ -130,6 +130,30 @@ async function attachSharedErrorHandler(router: LazyRouterModule, path: string):
 }
 
 /**
+ * What the sub-router is handed, or null when the body cannot be read.
+ *
+ * The routes read their JSON as an object or a list. Anything else, or no body at
+ * all, ended as a fault of the server on some 180 of them, public forms among them,
+ * and as an entry on the Issues screen. So it is settled here, once: no body counts
+ * as an empty form, and what cannot be read is refused. Uploads and posted forms
+ * say so in their type and pass unread.
+ */
+async function readableRequest(raw: Request): Promise<RequestInit | null> {
+  const { method, headers, signal } = raw;
+  const isJson = /^(application\/json|text\/plain|$)/i.test(headers.get('content-type') ?? '');
+  if (!isJson || method === 'GET' || method === 'HEAD') return raw;
+  const sent = await raw.text().catch(() => 'cut off');
+  const body = sent.trim() ? sent : '{}';
+  try {
+    const value: unknown = JSON.parse(body);
+    if (value && typeof value === 'object') return { method, headers, signal, body };
+  } catch {
+    // Not JSON.
+  }
+  return null;
+}
+
+/**
  * Register a lazily-loaded Hono sub-router at the given path.
  * The module is imported on first request and cached for subsequent requests.
  * Concurrent requests for the same unloaded module share a single import promise.
@@ -179,7 +203,14 @@ export function lazy(app: Hono, path: string, load: () => Promise<{ default: Laz
     const url = new URL(c.req.url);
     url.pathname = url.pathname.substring(base.length) || '/';
 
-    const subRequest = new Request(url.toString(), c.req.raw);
+    const init = await readableRequest(c.req.raw);
+    if (!init) {
+      return c.json(
+        { error: 'The request could not be read. Please try again.', code: 'UNREADABLE_BODY' },
+        400,
+      );
+    }
+    const subRequest = new Request(url.toString(), init);
     noteMount(subRequest, base);
 
     // Carry the request id across the dispatch boundary. The sub-router is a

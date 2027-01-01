@@ -28,6 +28,7 @@ import {
   type ArticleTagLink,
 } from './publications-route-helpers.ts';
 import { replaceArticle } from './repositories/articles-repository.ts';
+import { notText } from './shared-validation-utils.ts';
 import { triggerSiteRebuild } from './site-rebuild-trigger.ts';
 import { syncArticleIndexInBackground } from './vasco-index-sync.ts';
 import { requireAdmin } from './auth-mw.ts';
@@ -54,6 +55,8 @@ tagsSchedulingRoutes.get('/tags', async (c) => {
 tagsSchedulingRoutes.post('/tags', requireAdmin, async (c) => {
   try {
     const body = await c.req.json();
+    const wrong = notText(body, 'name');
+    if (wrong) return c.json({ success: false, error: wrong }, 400);
     const { name } = body;
 
     if (!name) {

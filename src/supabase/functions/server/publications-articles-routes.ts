@@ -15,7 +15,7 @@ import { NOT_GIVEN, requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { ArticleReshareSchema } from './publications-validation.ts';
-import { formatZodError } from './shared-validation-utils.ts';
+import { formatZodError, notText } from './shared-validation-utils.ts';
 import { VersionService } from './publications-phase4-service.ts';
 import {
   createArticleNotificationQueueFailedCampaign,
@@ -37,6 +37,9 @@ import { syncArticleIndexInBackground } from './vasco-index-sync.ts';
 
 const log = createModuleLogger('publications-articles-routes');
 
+/** The server works with these as text: for the address, the reading time and the search index. */
+const TEXT_FIELDS = ['title', 'subtitle', 'slug', 'excerpt', 'body'];
+
 const articlesRoutes = new Hono();
 
 articlesRoutes.route('/', articlesReadRoutes);
@@ -48,6 +51,8 @@ articlesRoutes.route('/', articlesReadRoutes);
 articlesRoutes.post('/articles', requireAdmin, async (c) => {
   try {
     const body = await c.req.json();
+    const wrong = notText(body, ...TEXT_FIELDS);
+    if (wrong) return c.json({ success: false, error: wrong }, 400);
     const {
       title,
       subtitle,
@@ -178,6 +183,8 @@ articlesRoutes.put('/articles/:id', requireAdmin, async (c) => {
     // The editor names the version it opened. Saving over a newer one would throw away
     // what somebody else has written since.
     const { expected_updated_at: opened, ...body } = await c.req.json();
+    const wrong = notText(body, ...TEXT_FIELDS);
+    if (wrong) return c.json({ success: false, error: wrong }, 400);
     const existing = await kv.get(`article:${id}`);
 
     if (!existing) {

@@ -11,6 +11,7 @@ import {
   type AdminAddClientInput,
 } from './admin-client-onboarding-service.ts';
 import { HTTP_STATUS, ERROR_MESSAGES } from './constants.ts';
+import { notText } from './shared-validation-utils.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 
@@ -45,6 +46,16 @@ const verifyAdmin = requireAdmin;
 
 onboardingApp.use('*', verifyAdmin);
 
+/** What is read as text when a client is added. */
+const TEXT_FIELDS = [
+  'firstName',
+  'lastName',
+  'emailAddress',
+  'cellphoneNumber',
+  'idNumber',
+  'relationshipToEmailOwner',
+];
+
 // ---------------------------------------------------------------------------
 // POST /add — Single client
 // ---------------------------------------------------------------------------
@@ -53,6 +64,9 @@ onboardingApp.post('/add', async (c) => {
   try {
     const body = await c.req.json();
     const adminUserId = c.get('userId') as string;
+
+    const wrong = notText(body, ...TEXT_FIELDS);
+    if (wrong) return c.json({ success: false, error: wrong }, HTTP_STATUS.BAD_REQUEST);
 
     // Validate
     const errors = validateClientInput(body);
@@ -97,23 +111,12 @@ onboardingApp.post('/add', async (c) => {
 function batchStructureError(clients: unknown): string | null {
   if (!Array.isArray(clients)) return 'Request body must contain a "clients" array';
 
-  const textFields = [
-    'firstName',
-    'lastName',
-    'emailAddress',
-    'cellphoneNumber',
-    'idNumber',
-    'relationshipToEmailOwner',
-  ];
   for (const [index, row] of clients.entries()) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) {
       return `Row ${index + 1} must be a client object`;
     }
-    for (const field of textFields) {
-      if (row[field] != null && typeof row[field] !== 'string') {
-        return `Expected text for ${field} in row ${index + 1}`;
-      }
-    }
+    const wrong = notText(row, ...TEXT_FIELDS);
+    if (wrong) return `${wrong} in row ${index + 1}`;
   }
   return null;
 }

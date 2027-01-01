@@ -17,6 +17,7 @@ import {
   countArticlesWith,
 } from './repositories/articles-repository.ts';
 import { requireAdmin } from './auth-mw.ts';
+import { notText } from './shared-validation-utils.ts';
 
 const log = createModuleLogger('publications-taxonomy-routes');
 
@@ -102,6 +103,8 @@ taxonomyRoutes.get('/categories/:id', async (c) => {
 taxonomyRoutes.post('/categories', requireAdmin, async (c) => {
   try {
     const body = await c.req.json();
+    const wrong = notText(body, 'name', 'slug');
+    if (wrong) return c.json({ success: false, error: wrong }, 400);
     const { name, description, icon_key, sort_order, is_active = true } = body;
 
     if (!name) {
@@ -137,6 +140,8 @@ taxonomyRoutes.put('/categories/:id', requireAdmin, async (c) => {
   try {
     const id = c.req.param('id')!;
     const body = await c.req.json();
+    const wrong = notText(body, 'name', 'slug');
+    if (wrong) return c.json({ success: false, error: wrong }, 400);
     const existing = await kv.get(`article_category:${id}`);
 
     if (!existing) {
@@ -217,6 +222,8 @@ taxonomyRoutes.get('/types/:id', async (c) => {
 taxonomyRoutes.post('/types', requireAdmin, async (c) => {
   try {
     const body = await c.req.json();
+    const wrong = notText(body, 'name', 'slug');
+    if (wrong) return c.json({ success: false, error: wrong }, 400);
     const { name, description, sort_order, is_active = true } = body;
 
     if (!name) {
@@ -251,6 +258,8 @@ taxonomyRoutes.put('/types/:id', requireAdmin, async (c) => {
   try {
     const id = c.req.param('id')!;
     const body = await c.req.json();
+    const wrong = notText(body, 'name', 'slug');
+    if (wrong) return c.json({ success: false, error: wrong }, 400);
     const existing = await kv.get(`article_type:${id}`);
 
     if (!existing) {

@@ -27,6 +27,11 @@
  * A route that turns the made-up form down has not shown its check, so that is a failure
  * too: add what it asks for to `FORM` in `helpers/made-up-request.ts`, or to `BODIES`
  * where the words clash.
+ *
+ * Every route that takes a form is then asked with an odd one: empty, a list, or with
+ * numbers, objects or nulls where the words belong. It may refuse that, but it does not
+ * fail: a failure is an entry on the Issues screen and tells the sender to try again.
+ * (A body that is no JSON at all does not get this far: see `lazy-router.ts`.)
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { alignFileGlobal } from './helpers/contract-harness.ts';
@@ -68,7 +73,7 @@ const h = await vi.hoisted(async () => {
       ...{ createdBy: id, created_by: id, applicantId: id, recipientId: id, personnelId: id },
       ...{ email, clientEmail: email, client_email: email, role: 'client', sessionId: RECORD },
       ...{ createdAt: at, created_at: at, updatedAt: at, updated_at: at, inputs: {}, results: {} },
-      ...{ data: {}, modules: {}, messages: [], items: [], documents: [], signers: [] },
+      ...{ data: {}, modules: {}, messages: [], items: [], documents: [], signers: [], rows: [] },
       fields: [],
       personalInformation: { firstName: 'Some', lastName: 'One', email },
     };
@@ -96,7 +101,7 @@ vi.mock('../kv_store.tsx', () => {
     // No lock on the account and no counted attempts: the caller is in good standing.
     if (key.startsWith('security:') || /rate_?limit/.test(key)) return null;
     // The list of ids that stands beside some kinds of record.
-    if (/(^|[:_-])(index|ids|list)$/.test(key)) return [h.RECORD];
+    if (/(^|[:_-])(index|ids|list)$|^notes:/.test(key)) return [h.RECORD];
     const own = key.includes(h.CALLER) && !key.includes(h.OTHER);
     return own ? h.recordOf(h.CALLER, 'own') : h.recordOf(h.OTHER, h.MARK);
   };
@@ -195,7 +200,7 @@ vi.mock('../supabase-sdk.ts', () => {
   });
   const callers = new Map<string, unknown>([
     ['client', signedIn()],
-    ...['adviser', 'paraplanner', 'compliance', 'viewer'].map(
+    ...['adviser', 'paraplanner', 'compliance', 'viewer', 'super_admin'].map(
       (role) => [role, signedIn(role)] as const,
     ),
   ]);
@@ -350,6 +355,27 @@ async function ask(route: Route, as?: string) {
   return await askRoute(route, as);
 }
 
+/** What may stand where a form belongs, made of the form itself. */
+const ODD: Record<string, (form: object) => unknown> = {
+  'an empty form': () => ({}),
+  'a list': () => [],
+  ...Object.fromEntries(
+    Object.entries({ numbers: 5, objects: {}, nulls: null }).map(([words, value]) => [
+      `${words} for words`,
+      (form) => Object.fromEntries(Object.keys(form).map((field) => [field, value])),
+    ]),
+  ),
+};
+/** The same route, sent something else than the form it is given. */
+function withOdd(route: Route, make: (form: object) => unknown): Route {
+  const request: Route['router']['request'] = (address, init) => {
+    const form = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+    const body = form ? JSON.stringify(make(form)) : init?.body;
+    return route.router.request(address, { ...init, body });
+  };
+  return { ...route, router: { request } };
+}
+
 describe('every route of all nine functions', () => {
   it('is asked (so a broken scan cannot pass)', () => {
     expect(h.mounted.length).toBeGreaterThan(80);
@@ -391,5 +417,29 @@ describe('every route of all nine functions', () => {
       expect(unproven).toEqual([]);
     },
     60_000,
+  );
+
+  it.each([
+    ['somebody who is not signed in', undefined],
+    ['a client', 'client'],
+    ['a super admin', 'super_admin'],
+  ])(
+    'does not fail when %s sends an odd form',
+    async (_who, as) => {
+      const failed: string[] = [];
+      let asked = 0;
+      for (const route of routes.filter(({ method }) => method !== 'GET')) {
+        // Some fail on a good form here: they need a service, or a file, that is not there.
+        if ((await ask(route, as)).status >= 500) continue;
+        asked += 1;
+        for (const [what, make] of Object.entries(ODD)) {
+          const { status, text } = await ask(withOdd(route, make), as);
+          if (status >= 500) failed.push(`${route.name}, ${what}: ${status} ${text.slice(0, 200)}`);
+        }
+      }
+      expect(failed).toEqual([]);
+      expect(asked).toBeGreaterThan(600);
+    },
+    120_000,
   );
 });

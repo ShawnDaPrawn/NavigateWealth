@@ -35,7 +35,7 @@ import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SERVER_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-/** All eight functions: the code of each, and the small files that start them. */
+/** All the functions: the code of each, and the small files that start them. */
 const REPO_ROOT = resolve(SERVER_DIR, '../../../..');
 const FUNCTION_DIRS = ['src/supabase/functions', 'supabase/functions'];
 
