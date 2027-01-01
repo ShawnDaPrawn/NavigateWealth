@@ -100,6 +100,29 @@ function answers(server: string, router: Router, prefix = '', remove = '') {
   }
 }
 
+/**
+ * What the main function answers and the app does not ask, with who does. Without an
+ * entry here, a family that the app has stopped calling fails the test below: take it
+ * out, since every address that answers has to be guarded and kept up.
+ */
+const ASKED_BY_OTHERS = {
+  '/ai-management/jobs': 'a scheduled job',
+  '/broker-token': 'an agent that signs in (public/broker-issuer.json)',
+  '/broker-worker': 'scripts/broker-report-worker.mjs',
+  '/calendar-digest': 'a scheduled job',
+  '/client-birthdays': 'a scheduled job',
+  '/client-totals-refresh': 'a scheduled job',
+  '/csp-report': 'the browser, as a header in vercel.json tells it',
+  '/goaml-digest': 'a scheduled job',
+  '/mcp/broker-operations': 'an agent (docs/runbooks/password-manager.md)',
+  '/mcp/password-vault': 'an agent (docs/runbooks/password-manager.md)',
+  '/newsletter-intake': 'scripts/newsletter/submit-newsletter.mjs',
+  '/openclaw': 'the gateway of docs/architecture/openclaw-gateway.md',
+  '/policy-document-intake': 'a scheduled job',
+  '/tasks-digest': 'a scheduled job',
+  '/tax-agent': 'nobody: it has no screen yet',
+};
+
 let calls: AppCall[];
 
 beforeAll(async () => {
@@ -155,6 +178,23 @@ describe('the addresses the app calls', () => {
     expect(
       unanswered.map(({ method, server, path, where }) => `${method} ${server}${path} (${where})`),
     ).toEqual([]);
+  });
+
+  it('reach everything the main function answers, except what others ask', () => {
+    const families = [...new Set(mounted.map(({ path }) => path))];
+    // `/admin/onboarding` and `/admin` are two: an address belongs to the longer one.
+    const familyOf = (asked: string[]) =>
+      families
+        .filter((family) => `/${asked.join('/')}/`.startsWith(`${family}/`))
+        .sort((one, other) => other.length - one.length)[0];
+    const reached = new Set(
+      calls
+        .filter(({ server }) => server === 'make-server-91ed8379')
+        .flatMap((call) => readings(call).map(familyOf)),
+    );
+    expect(families.filter((family) => !reached.has(family)).sort()).toEqual(
+      Object.keys(ASKED_BY_OTHERS).sort(),
+    );
   });
 
   it('are compared part by part', () => {

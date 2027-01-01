@@ -105,7 +105,6 @@ export const ROUTE_AUTH_GROUPS: RouteAuthGroup[] = [
       'newsletter.ts GET /',
       'openclaw-routes.ts GET /health',
       'reporting-routes.ts GET /',
-      'requests-routes.ts GET /health',
       'resources-routes.ts GET /health',
       'risk-planning-fna-routes.ts GET /',
       'security.ts GET /',
@@ -226,23 +225,6 @@ export const ROUTE_AUTH_GROUPS: RouteAuthGroup[] = [
     ],
   },
   {
-    kind: 'static-catalogue',
-    classification: 'public',
-    reason: 'Static catalogue of FNA types. No caller data, no per-user records.',
-    routes: [
-      'fna-routes.ts GET /',
-      'fna-routes.ts GET /health',
-      'fna-routes.ts GET /types',
-      'fna-routes.ts GET /types/:typeId',
-    ],
-  },
-  {
-    kind: 'deprecation-stub',
-    classification: 'public',
-    reason: 'Returns a deprecation notice and a migration guide. Reads nothing, writes nothing.',
-    routes: ['fna-routes.ts POST /submit'],
-  },
-  {
     kind: 'published-content',
     classification: 'public',
     reason:
@@ -269,8 +251,6 @@ export const ROUTE_AUTH_GROUPS: RouteAuthGroup[] = [
       'resources-routes.ts GET /legal/:slug',
       'resources-routes.ts GET /rss-proxy',
       'rss-proxy.ts GET /',
-      'sitemap.ts GET /',
-      'sitemap.ts GET /xml',
     ],
   },
   {

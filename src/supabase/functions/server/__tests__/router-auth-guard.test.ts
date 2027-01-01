@@ -49,8 +49,6 @@ const AUTH_MARKERS =
 const PUBLIC_ROUTERS: Record<string, string> = {
   'rss-proxy.ts':
     'Public RSS proxy for the marketing site; target hosts are exact-match allow-listed and SSRF-guarded (H-2).',
-  'fna-routes.ts':
-    'Static FNA directory/health listing only — registry metadata, no client data, no mutations.',
   'newsletter-site-routes.ts':
     'Two read-only GETs serving newsletters already published on the website — the same content that was emailed to every subscriber. Writes (publish/unpublish) live in newsletter-studio-routes.ts behind requireAdmin + the send capability.',
   'consultation.ts': 'Public lead-gen — anonymous visitors book a consultation.',

@@ -38,7 +38,6 @@ import type { Hono } from 'npm:hono';
  */
 
 export function mountModuleRoutes(app: Hono) {
-  lazy(app, '/requests', () => import('./requests-routes.ts'));
   lazy(app, '/form-requests', () => import('./form-requests-routes.ts'));
   lazy(app, '/form-packs', () => import('./form-packs-routes.ts'));
   lazy(app, '/esign', () => import('./esign-routes.ts'));

@@ -320,8 +320,6 @@ export default defineConfig({
         'src/supabase/functions/server/admin-client-onboarding-routes.ts': criticalCoverage,
         'src/supabase/functions/server/profile-application-sync.ts': criticalCoverage,
         'src/supabase/functions/server/quote-request-routes.ts': criticalCoverage,
-        'src/supabase/functions/server/requests-service.ts': criticalCoverage,
-        'src/supabase/functions/server/requests-routes.ts': criticalCoverage,
         'src/supabase/functions/server/esign-signer-otp-routes.ts': criticalCoverage,
         'src/supabase/functions/server/investment-ina-calculations.ts': criticalCoverage,
         'src/supabase/functions/server/quality-issues-automation.ts': criticalCoverage,
