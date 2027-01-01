@@ -27,7 +27,8 @@
  *     second user-facing failure).
  *   - No new env/secrets — reuses the existing KV store (Supabase service role).
  *   - Expected errors (validation, not-found, other APIError subclasses) are NOT
- *     recorded here; the caller only invokes this for unexpected 500s.
+ *     recorded here; the caller only invokes this for unexpected 500s, and for a
+ *     scheduled job that was refused (refused-jobs.ts).
  */
 
 import * as kv from './kv_store.tsx';
@@ -40,6 +41,7 @@ import {
 } from '../../../shared/quality/qualityIssues.ts';
 import { RUNTIME_SERVER_KEY_PREFIX, mergeLegacyIssueList } from './quality-issues-normalize.ts';
 import { recordQualityIssueEvent } from './quality-issue-events.ts';
+import { describeRefusedJob, mayWriteRefusal } from './refused-jobs.ts';
 import {
   cleanErrorMessage,
   describeRuntimeIssue,
@@ -58,6 +60,8 @@ const MAX_BODY_CHARS = 4000;
 export interface RuntimeServerIssueInput {
   /** The signed-in user the request was made as, when there was one. */
   userId?: string;
+  /** A scheduled job that was turned away (4xx), not a failure: see refused-jobs.ts. */
+  refusedJob?: boolean;
   /** The thrown exception, when the 500 came from the shared error handler. */
   error?: Error | null;
   /**
@@ -186,6 +190,7 @@ export function scheduleRuntimeServerIssue(input: RuntimeServerIssueInput): Prom
  * resolves only once the KV write has completed.
  */
 export async function recordRuntimeServerIssue(input: RuntimeServerIssueInput): Promise<void> {
+  if (input.refusedJob && !mayWriteRefusal()) return;
   // Queue behind any write already in flight in this isolate, so two concurrent
   // 500s cannot both read the same snapshot. Failures are swallowed inside the
   // body below, so the chain cannot be poisoned by one bad write.
@@ -197,7 +202,7 @@ export async function recordRuntimeServerIssue(input: RuntimeServerIssueInput): 
 async function writeIssue(input: RuntimeServerIssueInput): Promise<void> {
   try {
     const now = new Date().toISOString();
-    const { error, path, method, statusCode, requestId } = input;
+    const { error, path, method, statusCode, requestId, refusedJob } = input;
 
     let bodyMessage: string | undefined;
     try {
@@ -212,7 +217,11 @@ async function writeIssue(input: RuntimeServerIssueInput): Promise<void> {
     const rawMessage =
       error?.message || (!genericBody ? bodyMessage : undefined) || 'Unhandled server error';
     const errorName = error?.name || (statusCode ? `HTTP ${statusCode}` : 'ServerError');
-    const kind = error ? 'server-exception' : 'server-error-response';
+    const kind = refusedJob
+      ? 'scheduled-job-refused'
+      : error
+        ? 'server-exception'
+        : 'server-error-response';
     const labels = describeRuntimeIssue({
       kind,
       errorName,
@@ -226,6 +235,7 @@ async function writeIssue(input: RuntimeServerIssueInput): Promise<void> {
     const ruleId = (error?.name || `http-${statusCode || 500}`).slice(0, 120);
     const route = labels.route || 'edge-function';
     const filePath = `${(method || '').toUpperCase()} ${route}`.trim().slice(0, 240);
+    if (refusedJob) Object.assign(labels, describeRefusedJob(filePath, statusCode, rawMessage));
     const category = inferQualityIssueCategory('runtime-server', ruleId);
     const priority = inferQualityIssuePriority({
       source: 'runtime-server',
@@ -238,8 +248,8 @@ async function writeIssue(input: RuntimeServerIssueInput): Promise<void> {
       source: 'runtime-server',
       category,
       ruleId,
-      title: normalizeMessageForGrouping(cleanErrorMessage(rawMessage)),
-      filePath,
+      title: refusedJob ? kind : normalizeMessageForGrouping(cleanErrorMessage(rawMessage)),
+      filePath: refusedJob ? undefined : filePath,
     });
 
     const details = [

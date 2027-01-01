@@ -27,6 +27,7 @@ import { cors } from 'npm:hono/cors';
 import { resolveAllowedOrigins } from './cors-origin.ts';
 import { errorHandler } from './error.middleware.ts';
 import { readErrorBody, scheduleRuntimeServerIssue } from './quality-issues-runtime-server.ts';
+import { isRefusedJob } from './refused-jobs.ts';
 import {
   ISSUE_RECORDED_HEADER,
   runWithRequestContext,
@@ -83,7 +84,8 @@ function signedInUserId(c: Context): string | undefined {
 /**
  * Send every 5xx the function answers with to the issues dashboard, the way
  * the main function does (`observeServerErrorResponse` in `create-app.ts`):
- * a thrown error carries its stack, a hand-built 5xx its body. Never throws.
+ * a thrown error carries its stack, a hand-built 5xx its body. So does a
+ * scheduled job that is refused (`refused-jobs.ts`). Never throws.
  */
 async function recordServerError(
   c: Context,
@@ -91,11 +93,14 @@ async function recordServerError(
   logTag: string,
 ): Promise<void> {
   const response = c.res;
-  if (!response || response.status < 500) return;
+  if (!response) return;
+  const refusedJob = isRefusedJob(c);
+  if (response.status < 500 && !refusedJob) return;
   if (response.headers.get(ISSUE_RECORDED_HEADER) !== null) return;
   try {
     const thrown = requestContext.capturedError;
     await scheduleRuntimeServerIssue({
+      refusedJob,
       error: thrown,
       responseBody: thrown ? undefined : readErrorBody(response.clone()),
       path: new URL(c.req.url).pathname,

@@ -209,7 +209,9 @@ stated prerequisite has already caused a production outage once.
   other SEO files. If the build was only a check, restore them before committing;
   `npm run verify` does it for you.
 - **`pg_cron` reports `succeeded` for a job that did nothing.** `net.http_post`
-  only queues the request, so the job is green whether the answer is 200, 401 or 404. [`runbooks/scheduled-jobs.md`](runbooks/scheduled-jobs.md) says how to tell.
+  only queues the request, so the job is green whether the answer is 200, 401 or 404. A run that
+  a function refuses or fails is an entry on the Issues screen; for the rest,
+  [`runbooks/scheduled-jobs.md`](runbooks/scheduled-jobs.md) says how to tell.
 - **`cron.job_run_details` and `net._http_response` are kept small on purpose**, by
   the two nightly `db-maintenance-*` jobs. Unpurged, they once used up the disk's IO
   budget ([`INCIDENTS.md`](INCIDENTS.md), 2026-09-13). Do not `count(*)` or scan

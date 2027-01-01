@@ -1681,7 +1681,8 @@ This number is cited by `create-app.ts`. Its text was missing from v5 and v6.
 - Every log line written during a request carries that id, through
   `createModuleLogger`.
 - Every 5xx response, thrown or hand-built, is reported to the issues
-  dashboard.
+  dashboard. So is a scheduled job that is refused (`refused-jobs.ts`): the
+  database that sent it does not look at the answer.
 - Every email attempt is recorded (§25.1).
 - Log lines say what happened and to which record id. They never carry personal
   information (§12.2).
