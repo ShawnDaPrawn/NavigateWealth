@@ -35,19 +35,36 @@ on:
       - 'scripts/ops/post-deploy-smoke.mjs'
       - 'scripts/build/strip-edge-function.mjs'
 
+permissions:
+  contents: read
+
+# One deploy at a time, in the order of the merges. Two runs side by side could
+# end in the wrong order: an older one that had to try again would finish last
+# and leave the older server live. A waiting run gives way to a newer one, which
+# deploys its changes too. None is stopped half way, with some functions new and
+# some old.
+concurrency:
+  group: deploy-supabase-function
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # About eight minutes when all goes well. Each function may try six times,
+    # with five minutes of waiting in between.
+    timeout-minutes: 90
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.inputs.revision || github.sha }}
 
       - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v3
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
-          version: latest
+          # Raise it by hand, on purpose: `latest` once brought a question that
+          # no one could answer here, and nothing was deployed (see `--yes`).
+          version: 3.8.0
 
       # The deploy uploads every module in the entrypoint's import graph as
       # source, and Supabase hard-rejects above 5 MB of measured payload. The
@@ -62,7 +79,7 @@ jobs:
       # checkout above is an older revision, whose .nvmrc may be missing or
       # older. Keep it in step with .nvmrc by hand.
       - name: Setup Node.js for payload strip
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
 
@@ -114,9 +131,9 @@ jobs:
           fi
           export SUPABASE_ACCESS_TOKEN="$TOKEN"
           supabase --version
-          # --yes: Supabase CLI 3.1.0 (this job installs `latest`) asks to confirm
-          # a production deploy and, with no terminal, exits "Nothing was changed"
-          # instead of deploying. That failed run 302 (#493) on all three attempts.
+          # --yes: from 3.1.0 on, the Supabase CLI asks to confirm a production
+          # deploy and, with no terminal, exits "Nothing was changed" instead of
+          # deploying. That failed run 302 (#493) on all three attempts.
           #
           # Six attempts over ~5.5 minutes, not three over 45 seconds. Supabase's
           # deploy endpoint intermittently answers
@@ -154,7 +171,7 @@ jobs:
       # or by reverting the merge on main. Do not fix-forward a 200/401 inversion.
       - name: Setup Node.js for post-deploy smoke
         if: success()
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
           cache: npm

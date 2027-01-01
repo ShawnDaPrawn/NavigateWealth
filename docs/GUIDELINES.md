@@ -1526,6 +1526,7 @@ are excluded. The warning allowance stays at zero.
 | Text in a PDF that has not passed `pdfLetters.ts` (§25.4)             | Enforced — `pdf-letters.test.ts`                                 |
 | A `prose` class, or stored HTML without a style for its lists (§19.4) | Enforced — `formatted-text.test.ts`                              |
 | Code the server ships that its deploy workflow does not watch         | Enforced — `deploy-trigger.test.ts`                              |
+| A workflow without named rights, or an action not named by its commit | Enforced — `workflow-rights.test.ts`                             |
 | A side panel in the admin (§8.5)                                      | Reviewed                                                         |
 
 ## 21. Data layer

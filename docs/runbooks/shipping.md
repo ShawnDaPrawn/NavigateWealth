@@ -172,6 +172,14 @@ major. On 2026-10-01 (PR #403), while CI was still on Node 20, a standard
 library call needed Node 21, and 11 upload tests that passed locally on 22
 answered 500 in CI.
 
+### An action in a workflow
+
+Each is named by its commit, with the version behind it:
+`uses: actions/checkout@<40 characters> # v7`. Dependabot raises both once a month.
+To add one, run it by its tag on a branch first, read the commit under "Set up job"
+in the log of that run, and write that. `workflow-rights.test.ts` holds this, and
+that each workflow names its rights.
+
 ### `typecheck:deno`
 
 `tsconfig.typecheck.json` excludes the Edge Functions, so `npm run typecheck`
