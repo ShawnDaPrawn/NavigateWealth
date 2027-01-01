@@ -91,7 +91,8 @@ export function useSocialMediaAI() {
     mutationFn: (input: GenerateBundleInput) => socialMediaAIApi.generateBundle(input),
     onSuccess: (response) => {
       if (response.success) {
-        toast.success('Content bundle generated successfully (text + image)');
+        if (response.data?.problem) toast.warning(response.data.problem);
+        else toast.success('Content bundle generated successfully (text + image)');
         queryClient.invalidateQueries({
           queryKey: socialMediaKeys.ai.all,
         });

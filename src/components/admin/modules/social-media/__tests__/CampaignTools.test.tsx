@@ -129,7 +129,7 @@ it('requires an image subject and returns the resulting asset and channel', asyn
   openTool(<AIImageGenerator onUseImage={use} />);
   const button = await screen.findByRole('button', { name: 'Generate Image' });
   expect(button.hasAttribute('disabled')).toBe(true);
-  fireEvent.change(screen.getByPlaceholderText(/diverse group/), {
+  fireEvent.change(screen.getByPlaceholderText(/couple in their fifties/), {
     target: { value: '  A team  ' },
   });
   fireEvent.click(button);

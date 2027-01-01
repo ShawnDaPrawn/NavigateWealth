@@ -96,14 +96,18 @@ export function publicUrlFor(storagePath: string): string {
 }
 
 /**
- * Store a drawn PNG at `storagePath` in the public bucket, over an earlier try
+ * Store a drawn picture at `storagePath` in the public bucket, over an earlier try
  * for the same asset. Returns the public URL.
  */
-export async function uploadPublicImage(bytes: Uint8Array, storagePath: string): Promise<string> {
+export async function uploadPublicImage(
+  bytes: Uint8Array,
+  storagePath: string,
+  contentType = 'image/jpeg',
+): Promise<string> {
   await ensureSocialAssetsBucket();
   const { error } = await getSocialSupabase()
     .storage.from(SOCIAL_ASSETS_BUCKET)
-    .upload(storagePath, bytes, { contentType: 'image/png', upsert: true });
+    .upload(storagePath, bytes, { contentType, upsert: true });
   if (error) {
     throw new Error(`Storage upload failed: ${error.message}`);
   }

@@ -44,8 +44,14 @@ import {
   Shield,
 } from 'lucide-react';
 import { useSocialMediaAI } from '../hooks/useSocialMediaAI';
-import type { SocialAIPlatform, ImageStyle, GeneratedImage, GenerateImageInput } from '../types';
+import type { ImageStyle, GeneratedImage, GenerateImageInput } from '../types';
 import { BRAND } from '../constants';
+import { fetchPicture, pictureFilename, saveFile } from '../pictureFile';
+import {
+  SOCIAL_IMAGE_FORMATS,
+  type SocialImageFormat,
+  type SocialImageFormatId,
+} from '@/shared/social/imageFormats';
 import { ErrorState } from '../../../layout/page';
 import { Skeleton } from '../../../../ui/skeleton';
 
@@ -53,42 +59,14 @@ import { Skeleton } from '../../../../ui/skeleton';
 // Constants
 // ============================================================================
 
-type ImagePlatform = SocialAIPlatform | 'instagram_story';
+type ImagePlatform = SocialImageFormatId;
 
-const PLATFORM_CONFIG: Record<
-  ImagePlatform,
-  { label: string; icon: React.ReactNode; dimensions: string; aspect: string }
-> = {
-  linkedin: {
-    label: 'LinkedIn',
-    icon: <Linkedin className="h-4 w-4" />,
-    dimensions: '1792×1024',
-    aspect: 'Landscape (1.91:1)',
-  },
-  instagram: {
-    label: 'Instagram Feed',
-    icon: <Instagram className="h-4 w-4" />,
-    dimensions: '1024×1024',
-    aspect: 'Square (1:1)',
-  },
-  instagram_story: {
-    label: 'Instagram Story',
-    icon: <Instagram className="h-4 w-4" />,
-    dimensions: '1024×1792',
-    aspect: 'Portrait (9:16)',
-  },
-  facebook: {
-    label: 'Facebook',
-    icon: <Facebook className="h-4 w-4" />,
-    dimensions: '1792×1024',
-    aspect: 'Landscape (1.91:1)',
-  },
-  x: {
-    label: 'X (Twitter)',
-    icon: <Twitter className="h-4 w-4" />,
-    dimensions: '1792×1024',
-    aspect: 'Landscape (16:9)',
-  },
+const PLATFORM_ICON: Record<ImagePlatform, React.ReactNode> = {
+  linkedin: <Linkedin className="h-4 w-4" />,
+  instagram: <Instagram className="h-4 w-4" />,
+  instagram_story: <Instagram className="h-4 w-4" />,
+  facebook: <Facebook className="h-4 w-4" />,
+  x: <Twitter className="h-4 w-4" />,
 };
 
 const STYLE_OPTIONS: {
@@ -211,16 +189,10 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
   const handleDownload = useCallback(async () => {
     if (!generatedImage?.signedUrl) return;
     try {
-      const response = await fetch(generatedImage.signedUrl);
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `navigate-wealth-${platform}-${Date.now()}.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveFile(
+        await fetchPicture(generatedImage.signedUrl),
+        pictureFilename(`${platform}-${Date.now()}`, generatedImage.storagePath),
+      );
       toast.success('Image downloaded');
     } catch {
       toast.error('Failed to download image');
@@ -269,7 +241,7 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
     );
   }
 
-  const selectedPlatformConfig = PLATFORM_CONFIG[platform];
+  const selectedPlatformConfig = SOCIAL_IMAGE_FORMATS[platform];
 
   // ============================================================================
   // Render
@@ -305,9 +277,9 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
                 Navigate Wealth Branding Applied
               </p>
               <p className="mt-0.5 text-gray-600">
-                All generated images follow the Navigate Wealth visual identity — navy &amp; gold
-                colour palette, premium editorial style, and South African context. If the Corporate
-                Identity module has a stored colour palette, those colours are automatically used.
+                Every picture is drawn in the website&apos;s look: natural light, warm neutral
+                colours with navy, and South African people and places. A colour palette saved under
+                Corporate identity is used in its place.
               </p>
             </div>
           </div>
@@ -319,20 +291,16 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
               role="group"
               className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1"
             >
-              {(
-                Object.entries(PLATFORM_CONFIG) as [
-                  ImagePlatform,
-                  (typeof PLATFORM_CONFIG)[ImagePlatform],
-                ][]
-              ).map(([key, config]) => {
-                const isSelected = platform === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => setPlatform(key)}
-                    className={`
+              {(Object.entries(SOCIAL_IMAGE_FORMATS) as [ImagePlatform, SocialImageFormat][]).map(
+                ([key, config]) => {
+                  const isSelected = platform === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => setPlatform(key)}
+                      className={`
                         flex flex-col items-center gap-1 px-3 py-3 rounded-lg border text-xs font-medium
                         transition-all duration-150
                         ${
@@ -341,19 +309,23 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
                             : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300'
                         }
                       `}
-                  >
-                    <span className="flex items-center gap-1.5">
-                      {config.icon}
-                      {config.label}
-                    </span>
-                    <span className="text-[10px] opacity-70">{config.dimensions}</span>
-                  </button>
-                );
-              })}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        {PLATFORM_ICON[key]}
+                        {config.label}
+                      </span>
+                      <span className="text-[10px] opacity-70">
+                        {config.width}×{config.height}
+                      </span>
+                    </button>
+                  );
+                },
+              )}
             </div>
             <p className="text-xs text-muted-foreground flex items-center gap-1">
               <Maximize2 className="h-3 w-3" />
-              {selectedPlatformConfig.aspect} — {selectedPlatformConfig.dimensions}px
+              {selectedPlatformConfig.shape}, {selectedPlatformConfig.width}×
+              {selectedPlatformConfig.height}px
             </p>
           </div>
 
@@ -364,7 +336,7 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
             </Label>
             <Textarea
               id="ai-image-subject"
-              placeholder="e.g., A diverse group of professionals reviewing financial plans at a modern Pretoria office with Table Mountain visible through floor-to-ceiling windows"
+              placeholder="e.g., A couple in their fifties having coffee on a farmhouse veranda, going through a plan for their retirement"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               rows={3}
@@ -507,7 +479,7 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
                   {generatedImage.dimensions}
                 </Badge>
                 <Badge variant="secondary" className="text-xs">
-                  {selectedPlatformConfig.icon}
+                  {PLATFORM_ICON[platform]}
                   <span className="ml-1">{selectedPlatformConfig.label}</span>
                 </Badge>
               </div>

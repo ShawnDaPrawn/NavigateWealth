@@ -54,6 +54,7 @@ import { AIContentGenerator } from './components/AIContentGenerator';
 import { AIGenerationHistory } from './components/AIGenerationHistory';
 import { AIImageGenerator } from './components/AIImageGenerator';
 import { assetToMediaFile } from './composerModel';
+import { pictureFilename } from './pictureFile';
 import { useMarkChannelAssetsUsed } from './hooks/useChannelAssets';
 import { useSocialAnalytics } from './hooks/useSocialAnalytics';
 import { useSocialBatches } from './hooks/useSocialAssets';
@@ -287,7 +288,7 @@ export function SocialMediaTab() {
           url: signedUrl,
           storagePath,
           type: 'image',
-          filename: `navigate-wealth-${platform}-ai.png`,
+          filename: pictureFilename(`${platform}-ai`, storagePath),
           size: 0,
         },
       ]);
@@ -312,7 +313,7 @@ export function SocialMediaTab() {
           url: imageUrl,
           storagePath: imagePath,
           type: 'image',
-          filename: 'navigate-wealth-bundle-ai.png',
+          filename: pictureFilename('bundle-ai', imagePath),
           size: 0,
         },
       ]);

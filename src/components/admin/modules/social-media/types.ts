@@ -9,6 +9,7 @@
  *
  * @module social-media/types
  */
+import type { SocialImageFormatId } from '@/shared/social/imageFormats';
 
 // ============================================================================
 // Core Types
@@ -461,12 +462,16 @@ export type ImageStyle =
   'photorealistic' | 'editorial' | 'abstract' | 'conceptual' | 'lifestyle' | 'data_visualisation';
 
 export interface GenerateImageInput {
-  platform: SocialAIPlatform | 'instagram_story';
+  platform: SocialImageFormatId;
   subject: string;
   style: ImageStyle;
   topic?: string;
   additionalInstructions?: string;
   quality?: 'standard' | 'hd';
+  /** Keep the lower part calm, for words set over the picture afterwards. */
+  spaceForHeadline?: boolean;
+  /** One of your own pictures to change, in place of a new one. */
+  changeOf?: { storagePath: string; instruction: string };
 }
 
 export interface GeneratedImage {
@@ -500,8 +505,10 @@ export interface GenerateBundleInput {
 }
 
 export interface GenerateBundleResult {
-  text: GeneratePostTextResult;
-  image: GenerateImageResult;
+  /** Null when that half failed; `problem` then says why. */
+  text: GeneratePostTextResult | null;
+  image: GenerateImageResult | null;
+  problem?: string;
   bundleId: string;
 }
 

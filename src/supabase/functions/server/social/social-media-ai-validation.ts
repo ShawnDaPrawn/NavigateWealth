@@ -48,6 +48,14 @@ export const GenerateImageSchema = z.object({
   topic: z.string().max(300).optional(),
   additionalInstructions: z.string().max(500).optional(),
   quality: z.enum(['standard', 'hd']).default('standard'),
+  spaceForHeadline: z.boolean().optional(),
+  /** One of the caller's own pictures to change; the service checks whose it is. */
+  changeOf: z
+    .object({
+      storagePath: z.string().min(1).max(300),
+      instruction: z.string().trim().min(3, 'Say what to change').max(500),
+    })
+    .optional(),
 });
 
 export const RefreshImageUrlSchema = z.object({
