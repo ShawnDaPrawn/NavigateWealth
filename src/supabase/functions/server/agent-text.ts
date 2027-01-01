@@ -43,16 +43,19 @@ const words = (text: string) => text.replace(/_/g, ' ').replace(/([a-z])([A-Z])/
 const isAmount = (number: string, before: string) =>
   /^r?\d{1,3}(?: \d{3})+$/i.test(number) && (/^r/i.test(number) || /\br $/i.test(before));
 
-export const withoutNumbers = (text: string) =>
+/** Puts something else in the place of each such number. */
+export const replaceNumbers = (text: string, instead: (number: string) => string) =>
   text
-    .replace(ID_NUMBER, REMOVED)
-    .replace(BOXED_NUMBER, REMOVED)
+    .replace(ID_NUMBER, instead)
+    .replace(BOXED_NUMBER, instead)
     .replace(LONG_NUMBER, (number: string, at: number, all: string) => {
       const before = words(all.slice(Math.max(0, at - 100), at));
       return IS_DATE.test(number) || !NAMED.test(before) || isAmount(number, before)
         ? number
-        : REMOVED;
+        : instead(number);
     });
+
+export const withoutNumbers = (text: string) => replaceNumbers(text, () => REMOVED);
 
 /** A field that holds nothing but such a number: "Passport Number", "ID", "Tax Reference Number". */
 const NUMBER_FIELD = new RegExp(
@@ -62,6 +65,9 @@ const NUMBER_FIELD = new RegExp(
 /** Its value, in any shape. A date or a short row number is not one. */
 const isNumber = (value: string) =>
   /\d/.test(value) && value.replace(/[^a-z\d]/gi, '').length > 5 && !IS_DATE.test(value.trim());
+/** Such a field with such a value. */
+export const isNumberField = (name: string, value: string) =>
+  NUMBER_FIELD.test(words(name)) && isNumber(value);
 
 /** A record, value by value: a field's name is the label of what is in it. */
 export function recordWithoutNumbers<T>(value: T, field?: string, parent?: string): T;
@@ -74,7 +80,7 @@ export function recordWithoutNumbers(value: unknown, field = '', parent = ''): u
   if (typeof value !== 'string' && typeof value !== 'number') return value;
   // A number in the field's own name is not part of the value.
   const name = words(field).replace(/\d/g, '').trim();
-  if (NUMBER_FIELD.test(`${words(parent)} ${name}`) && isNumber(String(value))) return REMOVED;
+  if (isNumberField(`${parent} ${name}`, String(value))) return REMOVED;
   const label = name + ': ';
   const clean = withoutNumbers(label + value).slice(label.length);
   return clean === String(value) ? value : clean;

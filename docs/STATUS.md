@@ -556,11 +556,6 @@ Code:
 - **Check admin permissions for each module on the server.** Personnel, the
   newsletter studio and Compliance do. The other modules, the Locked module's code
   and the terms and approval gates still need it.
-- **Take the identity number out of the will chat's prompt.** `will-chat-service.ts`
-  sends it to the model, against GUIDELINES §24.2, because the draft it writes names
-  the client by it. `ROADMAP.md` §9d replaces the chat with the will builder, which
-  fills such details in afterwards. `tax-agent-service.ts` sends it too, with the tax
-  number, but no screen uses it yet: change that before one does.
 
 Owner or operator, because each is a production change:
 

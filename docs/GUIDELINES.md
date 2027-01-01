@@ -1793,7 +1793,9 @@ connections, routines and token-protected endpoints.
   **Enforced** — `agent-submissions.contract.test.ts`.
 - Identity numbers, tax numbers and bank account details are removed before a
   record reaches a model (`vasco-client-record.ts`, `agent-text.ts`). Keep it
-  that way for any new record tool. A text on a To-Do card that looks like it
+  that way for any new record tool. Where the answer has to name the number, as a
+  drafted will does, the model gets a mark in its place and the server puts the
+  number back (`withheld-numbers.ts`). A text on a To-Do card that looks like it
   holds a password is left out whole.
 - **What we send is not stored by the model provider** (`store: false`), so a
   conversation is sent whole each time instead of pointing at an earlier answer.

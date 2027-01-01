@@ -203,6 +203,25 @@ describe('sendAndPersist', () => {
     ]);
   });
 
+  it('keeps the identity and the tax number from the model, and puts them into the summary', async () => {
+    kvStore.set(`user_profile:${CLIENT}:personal_info`, {
+      idNumber: 'AB12345',
+      taxNumber: '0123456789',
+    });
+    const session = await newSession();
+    fetchMock.mockResolvedValue(
+      responsesOk(
+        '[TAX_INTERVIEW_COMPLETE]\n[INFORMATION_SUMMARY]: Passport [NW-NUMBER-1], tax [NW-NUMBER-2], [NW-NUMBER-9].',
+      ),
+    );
+
+    const { outputPack } = await sendAndPersist(CLIENT, session.id, 'Done');
+
+    expect(fetchMock.mock.calls[0][1].body).not.toMatch(/AB12345|0123456789/);
+    // A mark nobody gave out stays as it is.
+    expect(outputPack!.informationSummary).toBe('Passport AB12345, tax 0123456789, [NW-NUMBER-9].');
+  });
+
   it('completes the session and files the parsed output pack', async () => {
     fetchMock.mockImplementation(async () => responsesOk(COMPLETED_REPLY));
     const session = await newSession();
