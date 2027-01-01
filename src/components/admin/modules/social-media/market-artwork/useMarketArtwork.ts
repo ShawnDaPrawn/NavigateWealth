@@ -108,12 +108,22 @@ export function useSaveArtworks() {
           height: size.height,
           source: 'market-artwork',
         });
-        await marketArtworkApi.approve(artwork.id, {
-          assetId: asset.id,
-          headline: input.headline,
-          support: input.support,
-          caption,
-        });
+        try {
+          await marketArtworkApi.approve(artwork.id, {
+            assetId: asset.id,
+            headline: input.headline,
+            support: input.support,
+            caption,
+          });
+        } catch (error) {
+          // It is still a draft and will be saved again: not twice on the shelf.
+          await channelAssetsApi.remove(asset.id).catch(() => {
+            throw new Error(
+              'A picture reached Assets without being approved here. Remove it there, then try again.',
+            );
+          });
+          throw error;
+        }
       }
       return input.pictures.length;
     },

@@ -101,12 +101,20 @@ interface SearchPayload {
   }>;
 }
 
+const TRACKING = /^(utm_.*|gclid|fbclid|msclkid|mc_cid|mc_eid|igshid|srsltid)$/i;
+
 /** An address without what only tracks the visit, to compare two of them. */
 function bare(address: string): string | null {
   try {
     const url = new URL(address);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-    return `${url.hostname.replace(/^www\./, '')}${url.pathname.replace(/\/+$/, '')}`.toLowerCase();
+    // The rest of the query stays: on some sites it says which article it is.
+    const query = [...url.searchParams].filter(([name]) => !TRACKING.test(name)).sort();
+    return [
+      url.hostname.replace(/^www\./, ''),
+      url.pathname.replace(/\/+$/, ''),
+      new URLSearchParams(query).toString(),
+    ].join('|');
   } catch {
     return null;
   }

@@ -19,6 +19,9 @@ const repo = vi.hoisted(() => ({
   startRun: vi.fn(),
   updateRun: vi.fn(),
   recentRuns: vi.fn(),
+  runsToShow: vi.fn(),
+  lastReadyRun: vi.fn(),
+  findArtwork: vi.fn(),
   addArtworks: vi.fn(),
   claimArtworks: vi.fn(),
   updateArtwork: vi.fn(),
@@ -106,6 +109,9 @@ beforeEach(() => {
   send.mockImplementation(async () => answer([event()]));
   repo.startRun.mockResolvedValue(run);
   repo.recentRuns.mockResolvedValue([run]);
+  repo.runsToShow.mockResolvedValue([run]);
+  repo.lastReadyRun.mockResolvedValue(null);
+  repo.findArtwork.mockResolvedValue(null);
   repo.artworksOf.mockResolvedValue([]);
   repo.claimArtworks.mockResolvedValue([]);
   repo.countToDraw.mockResolvedValue(0);
@@ -218,6 +224,15 @@ describe('what the model found', () => {
     expect(usableEvents('nonsense', opened)).toEqual([]);
   });
 
+  it('is not confirmed by another article at the same address', () => {
+    const at = (url: string) => event({ sources: [{ title: 'x', url }] });
+    const seen = pagesOpened({
+      output: [{ action: { url: 'https://news.test/?p=1&utm_source=a' } }],
+    });
+    expect(usableEvents({ events: [at('https://news.test/?p=1')] }, seen)).toHaveLength(1);
+    expect(usableEvents({ events: [at('https://news.test/?p=2')] }, seen)).toEqual([]);
+  });
+
   it('is cleaned of citations and kept within each network’s limit', () => {
     const long = `${'A whole sentence. '.repeat(20)}`;
     const captions = { linkedin: `Up 3%. ([SARB](${PAGE}))`, instagram: 'Hi.', x: long };
@@ -257,6 +272,15 @@ describe('deciding on a draft', () => {
     );
   });
 
+  it('agrees when it is asked again for the same picture, and not for another', async () => {
+    repo.updateDraft.mockResolvedValue(null);
+    repo.findArtwork.mockResolvedValue({ ...artwork, status: 'approved', asset_id: ID });
+    const other = { ...approval, assetId: ID.replace(/1/g, '2') };
+    const ask = (body: unknown) => request(app, `/${ID}/approve`, { method: 'POST', body });
+    expect((await ask(approval)).status).toBe(200);
+    expect((await ask(other)).status).toBe(404);
+  });
+
   it('says so when somebody else decided first', async () => {
     repo.updateDraft.mockResolvedValue(null);
     for (const action of ['approve', 'discard', 'redraw']) {
@@ -276,9 +300,7 @@ describe('deciding on a draft', () => {
 
 describe('the screen', () => {
   it('shows each run with its drafts, links that work and the next date', async () => {
-    repo.recentRuns.mockResolvedValue([
-      { ...run, status: 'ready', started_at: '2999-01-01T00:00:00Z' },
-    ]);
+    repo.lastReadyRun.mockResolvedValue({ ...run, started_at: '2999-01-01T00:00:00Z' });
     repo.artworksOf.mockResolvedValue([{ ...artwork, storage_path: 'a.jpg', status: 'draft' }]);
     const { data } = await (await request(app, '/')).json();
     expect(data.runs[0].artworks[0].image_url).toBe('signed:a.jpg');

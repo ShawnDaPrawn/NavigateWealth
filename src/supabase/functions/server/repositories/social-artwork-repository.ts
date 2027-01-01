@@ -50,6 +50,38 @@ export async function recentRuns(limit: number): Promise<ArtworkRun[]> {
   return (data ?? []) as ArtworkRun[];
 }
 
+/** The last runs, and every older one with a draft that nobody has decided on. */
+export async function runsToShow(limit: number): Promise<ArtworkRun[]> {
+  const [recent, { data, error }] = await Promise.all([
+    recentRuns(limit),
+    db()
+      .from(RUNS)
+      .select(`*, ${ARTWORKS}!inner(status)`)
+      .eq(`${ARTWORKS}.status`, 'draft')
+      .order('started_at', { ascending: false })
+      .limit(50),
+  ]);
+  check('read undecided artwork runs', error);
+  const undecided = ((data ?? []) as Array<ArtworkRun & { [ARTWORKS]?: unknown }>).map(
+    ({ [ARTWORKS]: _drafts, ...run }) => run as ArtworkRun,
+  );
+  const shown = new Set(recent.map((run) => run.id));
+  return [...recent, ...undecided.filter((run) => !shown.has(run.id))];
+}
+
+/** The run that the next one is counted from. */
+export async function lastReadyRun(): Promise<ArtworkRun | null> {
+  const { data, error } = await db()
+    .from(RUNS)
+    .select('*')
+    .eq('status', 'ready')
+    .order('started_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  check('read last artwork run', error);
+  return data as ArtworkRun | null;
+}
+
 /** What a run wrote, before its pictures are drawn. */
 export type NewArtwork = Pick<
   Artwork,
@@ -99,6 +131,12 @@ export async function updateDraft(id: string, patch: Partial<Artwork>): Promise<
     .select('*')
     .maybeSingle();
   check('decide on artwork', error);
+  return data as Artwork | null;
+}
+
+export async function findArtwork(id: string): Promise<Artwork | null> {
+  const { data, error } = await db().from(ARTWORKS).select('*').eq('id', id).maybeSingle();
+  check('read artwork', error);
   return data as Artwork | null;
 }
 

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { channelAssetsApi } from '../../api';
 import { marketArtworkApi, type MarketArtwork, type MarketArtworkRun } from '../marketArtworkApi';
@@ -7,7 +8,9 @@ import { countWaiting, eventsOf } from '../marketArtworkModel';
 import { MarketArtworkNotice } from '../MarketArtworkNotice';
 import { MarketArtworkView } from '../MarketArtworkView';
 
-vi.mock('../../api', () => ({ channelAssetsApi: { upload: vi.fn() } }));
+vi.mock('../../api', () => ({
+  channelAssetsApi: { upload: vi.fn(), remove: vi.fn(async () => undefined) },
+}));
 vi.mock('../marketArtworkApi', () => ({
   marketArtworkApi: {
     overview: vi.fn(),
@@ -141,6 +144,14 @@ describe('the screen', () => {
     await waitFor(() => expect(save.textContent).toMatch(/^Save 3/));
     await waitFor(() => expect(channelAssetsApi.upload).toHaveBeenCalledTimes(1));
     expect(marketArtworkApi.approve).not.toHaveBeenCalled();
+  });
+
+  it('takes a picture off the shelf again when it could not be approved', async () => {
+    vi.mocked(marketArtworkApi.approve).mockRejectedValueOnce(new Error('No answer'));
+    open([run([artwork('x')])]);
+    fireEvent.click(await screen.findByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(channelAssetsApi.remove).toHaveBeenCalledWith('asset-x'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('No answer'));
   });
 
   it('draws what waits until nothing is left', async () => {

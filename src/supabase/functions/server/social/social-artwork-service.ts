@@ -16,8 +16,11 @@ import {
   artworksOf,
   claimArtworks,
   countToDraw,
+  findArtwork,
+  lastReadyRun,
   readSwitch,
   recentRuns,
+  runsToShow,
   startRun,
   updateArtwork,
   updateDraft,
@@ -176,9 +179,8 @@ export async function startNow(userId: string): Promise<void> {
 /** One round of pictures, for the screen that shows them appear. */
 export const drawNext = () => drawWaiting(Date.now() + 1000, 1);
 
-async function schedule(runs?: ArtworkRun[]) {
-  const enabled = await readSwitch();
-  const last = (runs ?? (await recentRuns(RUNS_SHOWN))).find((run) => run.status === 'ready');
+async function schedule() {
+  const [enabled, last] = await Promise.all([readSwitch(), lastReadyRun()]);
   const due = last ? new Date(last.started_at).getTime() + EVERY_DAYS * 86_400_000 : Date.now();
   return {
     enabled,
@@ -201,8 +203,8 @@ function givenUp(artwork: Artwork): boolean {
 
 /** What the screen shows: the schedule, and the last runs with their drafts. */
 export async function overview() {
-  const runs = await recentRuns(RUNS_SHOWN);
-  const [plan, artworks] = await Promise.all([schedule(runs), artworksOf(runs.map((r) => r.id))]);
+  const runs = await runsToShow(RUNS_SHOWN);
+  const [plan, artworks] = await Promise.all([schedule(), artworksOf(runs.map((r) => r.id))]);
   const links = await signImages(
     artworks.flatMap((a) => (a.storage_path && a.status !== 'discarded' ? [a.storage_path] : [])),
   );
@@ -237,7 +239,10 @@ export interface Approval {
   caption: string;
 }
 
-/** The finished picture is on the shelf: record that, and the words it went with. */
+/**
+ * The finished picture is on the shelf: record that, and the words it went with.
+ * Asked twice for the same one, because the first answer was lost, it agrees.
+ */
 export async function approve(id: string, approval: Approval, userId: string): Promise<Artwork> {
   const artwork = await updateDraft(id, {
     status: 'approved',
@@ -248,8 +253,10 @@ export async function approve(id: string, approval: Approval, userId: string): P
     reviewed_by: userId,
     reviewed_at: new Date().toISOString(),
   });
-  if (!artwork) throw notADraft();
-  return artwork;
+  if (artwork) return artwork;
+  const decided = await findArtwork(id);
+  if (decided?.status === 'approved' && decided.asset_id === approval.assetId) return decided;
+  throw notADraft();
 }
 
 export async function discard(id: string, userId: string): Promise<Artwork> {
