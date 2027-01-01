@@ -11,6 +11,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { channelAssetsApi } from '../api';
+import type { ChannelAssetDetails } from '../api/channelAssetsApi';
 import type {
   ChannelAsset,
   ChannelAssetChannel,
@@ -122,6 +123,26 @@ export function useUploadChannelAssets() {
     },
     onError: (error: unknown) => {
       toast.error(error instanceof Error ? error.message : 'Upload failed');
+    },
+  });
+}
+
+/** Put a picture made here on a channel's shelf, with what is known about it. */
+export function useSaveToShelf() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: {
+      channel: ChannelAssetChannel;
+      file: File;
+      details: ChannelAssetDetails;
+    }) => channelAssetsApi.upload(input.channel, input.file, input.details),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: socialMediaKeys.channelAssets.all });
+      toast.success('Saved to Assets, ready to be published');
+    },
+    onError: (error: unknown) => {
+      toast.error(error instanceof Error ? error.message : 'Could not save to Assets');
     },
   });
 }

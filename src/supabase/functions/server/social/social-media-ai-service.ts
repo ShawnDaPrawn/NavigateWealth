@@ -24,7 +24,12 @@ export type {
   AIGenerationRecord,
 } from './social-media-ai-text.ts';
 
-export { generateImage, refreshImageUrl, getImageHistory } from './social-media-ai-images.ts';
+export {
+  generateImage,
+  getImageHistory,
+  keepFinishedImage,
+  refreshImageUrl,
+} from './social-media-ai-images.ts';
 export type {
   ImageStyle,
   GenerateImageInput,

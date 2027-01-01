@@ -4,7 +4,7 @@
  * social-media-ai-service.ts.
  */
 import * as kv from '../kv_store.tsx';
-import { APIError, NotFoundError } from '../error.middleware.ts';
+import { APIError, NotFoundError, ValidationError } from '../error.middleware.ts';
 import { createModuleLogger } from '../stderr-logger.ts';
 import { getSupabase } from './social-media-ai-shared.ts';
 import { changeImage, drawImage, type DrawnPicture } from './social-image-client.ts';
@@ -251,7 +251,7 @@ async function ensureImageBucket(): Promise<void> {
 
 /** Keep a picture in the private bucket, and answer with a link to it. */
 async function uploadImageToStorage(
-  picture: DrawnPicture,
+  picture: Omit<DrawnPicture, 'model'>,
   storagePath: string,
 ): Promise<{ storagePath: string; signedUrl: string }> {
   const supabase = getSupabase();
@@ -405,6 +405,28 @@ export async function generateImage(
   });
 
   return result;
+}
+
+/** A finished picture is under 1 MB; this only keeps out what is not one. */
+const MAX_FINISHED_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Keep a picture the person's browser set words over, so that a post can be
+ * made with it. It goes where their drawn pictures are, and is not a generation.
+ */
+export async function keepFinishedImage(
+  bytes: Uint8Array<ArrayBuffer>,
+  platform: SocialImageFormatId,
+  userId: string,
+): Promise<{ storagePath: string; signedUrl: string }> {
+  const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (!isJpeg) throw new ValidationError('The picture must be a JPEG.');
+  if (bytes.length > MAX_FINISHED_BYTES) throw new ValidationError('The picture is too large.');
+  await ensureImageBucket();
+  return uploadImageToStorage(
+    { bytes, contentType: 'image/jpeg', extension: 'jpg' },
+    `${userId}/${crypto.randomUUID()}_${platform}_finished.jpg`,
+  );
 }
 
 /**
