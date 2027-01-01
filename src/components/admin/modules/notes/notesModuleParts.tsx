@@ -26,7 +26,7 @@ export function NoteGrid({
     onPin: (note: Note) => void;
     onArchive: (note: Note) => void;
     onDelete: (note: Note) => void;
-    onConvertToTask: (note: Note) => void;
+    onConvertToTask?: (note: Note) => void;
   };
   isSelecting: boolean;
   selectedIds: Set<string>;

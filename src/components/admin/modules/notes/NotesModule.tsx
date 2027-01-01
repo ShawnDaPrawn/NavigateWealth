@@ -69,6 +69,7 @@ import {
   useRecordInUrl,
   useUrlState,
 } from '../../layout/page';
+import { useCurrentUserPermissions } from '../personnel/shell';
 import { taskAddress } from '../tasks/shell';
 
 const NOTE_TABS = ['active', 'archived', 'all'] as const;
@@ -96,6 +97,7 @@ export function NotesModule() {
     [setSearchParams],
   );
   const convertToTask = useConvertNoteToTask({ onOpenTask: openTask });
+  const mayMakeTask = useCurrentUserPermissions().canDo('tasks', 'create');
 
   // ── Colour Labels (personnel-scoped custom descriptions) ─────────────────
   const colourLabels = useColourLabels(personnelId);
@@ -511,9 +513,9 @@ export function NotesModule() {
       onPin: handlePin,
       onArchive: handleArchive,
       onDelete: handleDelete,
-      onConvertToTask: handleConvertToTask,
+      onConvertToTask: mayMakeTask ? handleConvertToTask : undefined,
     }),
-    [handleOpenNote, handlePin, handleArchive, handleDelete, handleConvertToTask],
+    [handleOpenNote, handlePin, handleArchive, handleDelete, handleConvertToTask, mayMakeTask],
   );
 
   // ── The open note (or a new one) lives in the address (?note=<id>) ────────
@@ -588,9 +590,7 @@ export function NotesModule() {
         onDelete={(id) => {
           deleteNote.mutate(id);
         }}
-        onConvertToTask={(id) => {
-          convertToTask.mutate(id);
-        }}
+        onConvertToTask={mayMakeTask ? (id) => convertToTask.mutate(id) : undefined}
         onTogglePin={handlePin}
         onToggleArchive={handleArchive}
         customColourLabels={colourLabels.customLabels}

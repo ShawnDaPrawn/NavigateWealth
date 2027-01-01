@@ -21,6 +21,7 @@ import {
   useRecordInUrl,
   useUrlState,
 } from '../../layout/page';
+import { useCurrentUserPermissions } from '../personnel/shell';
 import { submissionsApi } from './api';
 import { SubmissionInviteModal } from './components/SubmissionInviteModal';
 import { SubmissionPage } from './components/SubmissionPage';
@@ -129,6 +130,7 @@ export function SubmissionsModule() {
     setSelectedSubmission((open) => (open?.id === made.id ? made : open)),
   );
   const { mutateAsync: makeTask } = making;
+  const mayMakeTask = useCurrentUserPermissions().canDo('tasks', 'create');
   const handleMakeTask = useCallback(
     // The toast has already said why it failed.
     (id: string) => makeTask(id).catch(() => undefined),
@@ -176,7 +178,7 @@ export function SubmissionsModule() {
         onClose={() => setSelectedSubmission(null)}
         onStatusChange={handleStatusChange}
         onNotesChange={handleNotesChange}
-        onMakeTask={handleMakeTask}
+        onMakeTask={mayMakeTask ? handleMakeTask : undefined}
         onDelete={deleteNow}
       />
     );
@@ -237,7 +239,7 @@ export function SubmissionsModule() {
           onType={setType}
           makingId={making.isPending ? making.variables : null}
           onView={setSelectedSubmission}
-          onMakeTask={(id) => void handleMakeTask(id)}
+          onMakeTask={mayMakeTask ? (id) => void handleMakeTask(id) : undefined}
           onStatusChange={(id, status) => void handleStatusChange(id, status)}
           onDelete={(submission) => void handleDeleteFromList(submission)}
         />

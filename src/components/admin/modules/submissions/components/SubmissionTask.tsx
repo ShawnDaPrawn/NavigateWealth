@@ -25,10 +25,12 @@ const day = (at: string | null | undefined) => {
 };
 const on = (at?: string) => (day(at) ? ' on ' + day(at) : '');
 
-function withoutTask({ status, completedAt }: Submission): string {
+function withoutTask({ status, completedAt }: Submission, mayMakeOne: boolean): string {
   if (status === 'completed') return `Handled without a task${on(completedAt)}.`;
   if (status === 'archived') return 'Archived without a task.';
-  return 'No task yet. When you make one, it goes into To do with your name on it.';
+  return mayMakeOne
+    ? 'No task yet. When you make one, it goes into To do with your name on it.'
+    : 'No task yet.';
 }
 
 function ending({ status }: Submission, { completedAt, reviewer }: Task): string {
@@ -63,9 +65,11 @@ function ChecklistFact({ done, total }: { done: number; total: number }) {
 
 export function SubmissionTask({
   submission,
+  mayMakeOne,
   glance,
 }: {
   submission: Submission;
+  mayMakeOne: boolean;
   glance: ReturnType<typeof useTaskGlance>;
 }) {
   const { task } = submission;
@@ -74,7 +78,7 @@ export function SubmissionTask({
       <DsCard>
         <DsCardHead title="Task" />
         <DsCardBody>
-          <p className="text-sm text-nw-text-2">{withoutTask(submission)}</p>
+          <p className="text-sm text-nw-text-2">{withoutTask(submission, mayMakeOne)}</p>
         </DsCardBody>
       </DsCard>
     );
