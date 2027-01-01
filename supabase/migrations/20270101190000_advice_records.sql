@@ -120,8 +120,7 @@ $fn$;
 
 revoke all on function public.advice_records_frozen() from public, anon, authenticated;
 
-drop trigger if exists advice_records_frozen on public.advice_records;
-create trigger advice_records_frozen
+create or replace trigger advice_records_frozen
   before update or delete on public.advice_records
   for each row execute function public.advice_records_frozen();
 
@@ -209,8 +208,7 @@ $fn$;
 
 revoke all on function public.advice_record_files_frozen() from public, anon, authenticated;
 
-drop trigger if exists advice_record_files_frozen on public.advice_record_files;
-create trigger advice_record_files_frozen
+create or replace trigger advice_record_files_frozen
   before update or delete on public.advice_record_files
   for each row execute function public.advice_record_files_frozen();
 
