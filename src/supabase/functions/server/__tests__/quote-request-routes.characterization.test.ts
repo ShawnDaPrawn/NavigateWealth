@@ -25,8 +25,8 @@
  * neither.
  */
 import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest';
+import { kvStore } from './helpers/contract-harness.ts';
 
-const kvStore = vi.hoisted(() => new Map<string, unknown>());
 const sendEmail = vi.hoisted(() => vi.fn());
 const generateContactPdf = vi.hoisted(() => vi.fn());
 const createSubmission = vi.hoisted(() => vi.fn());
@@ -36,20 +36,9 @@ beforeAll(() => {
   vi.stubGlobal('Deno', { env: { get: () => 'test' } });
 });
 
-vi.mock('../kv_store.tsx', () => ({
-  get: vi.fn(async (k: string) => kvStore.get(k) ?? null),
-  set: vi.fn(async (k: string, v: unknown) => {
-    kvStore.set(k, v);
-  }),
-  del: vi.fn(async (k: string) => {
-    kvStore.delete(k);
-  }),
-  getByPrefix: vi.fn(async () => []),
-  listByPrefix: vi.fn(async () => []),
-  mget: vi.fn(),
-  mset: vi.fn(),
-  mdel: vi.fn(),
-}));
+vi.mock('../kv_store.tsx', async () =>
+  (await import('./helpers/contract-harness.ts')).makeKvMock(),
+);
 
 vi.mock('../email-service.ts', () => ({
   sendEmail: (...a: unknown[]) => sendEmail(...a),
@@ -68,6 +57,7 @@ vi.mock('../submissions-service.ts', () => ({
   },
 }));
 
+import { EMAIL_LIMIT_PER_HOUR } from '../public-form-rate-limit.ts';
 import app from '../quote-request-routes.ts';
 
 const post = (body: unknown, headers: Record<string, string> = {}) =>
@@ -190,14 +180,12 @@ describe('blocked senders are refused before storage', () => {
 describe('the rate limit holds', () => {
   it('refuses a burst from one email address', async () => {
     const email = 'burst@example.co.za';
-    const codes: number[] = [];
-    for (let i = 0; i < 8; i += 1) {
-      codes.push((await post(validBody({ email }))).status);
-    }
+    // All at once: none of them may pass because the others are not counted yet.
+    const answers = await Promise.all(Array.from({ length: 8 }, () => post(validBody({ email }))));
 
-    // Whatever the exact allowance, a burst of eight must not all succeed.
-    expect(codes.filter((c) => c === 200).length).toBeLessThan(8);
-    expect(codes).toContain(429);
+    const codes = answers.map(({ status }) => status);
+    expect(codes.filter((c) => c === 200)).toHaveLength(EMAIL_LIMIT_PER_HOUR);
+    expect(codes.filter((c) => c === 429)).toHaveLength(8 - EMAIL_LIMIT_PER_HOUR);
   });
 
   it('does not penalise a different address', async () => {

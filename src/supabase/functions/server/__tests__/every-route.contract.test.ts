@@ -124,6 +124,10 @@ vi.mock('../kv_store.tsx', () => {
     setIfFieldEquals: write('setIfFieldEquals'),
     delIfFieldEquals: write('delIfFieldEquals'),
     mdelUnlessFieldEquals: write('mdelUnlessFieldEquals', []),
+    takeFromLimits: async (limits: { key: string }[]) => {
+      for (const limit of limits) h.wrote('takeFromLimits', limit.key, limit);
+      return { full: null, used: limits.map(() => 0) };
+    },
   };
 });
 vi.mock('../supabase-sdk.ts', () => {

@@ -1,62 +1,42 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../kv_store.tsx', async () =>
+  (await import('./helpers/contract-harness.ts')).makeKvMock(),
+);
+
+import * as kv from '../kv_store.tsx';
+import { kvStore } from './helpers/contract-harness.ts';
 import {
   evaluateVascoPublicGuardrails,
   isVascoPublicTopicAllowed,
   VASCO_PUBLIC_LIMITS,
-  type VascoGuardrailStore,
+  type VascoPublicGuardrailInput,
 } from '../vasco-guardrails.ts';
 import faqs from '../../../../components/seo/faqs.json';
 
-const raw = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));
-vi.mock('../kv_store.tsx', () => raw);
-
-function createMemoryStore(seed: Record<string, unknown> = {}): VascoGuardrailStore {
-  const values = new Map<string, unknown>(Object.entries(seed));
-  return {
-    get: async (key: string) => values.get(key),
-    set: async (key: string, value: unknown) => {
-      values.set(key, value);
-    },
-  };
-}
-
-const now = Date.UTC(2026, 4, 23, 9, 0, 0);
+const MINUTE = 60 * 1000;
 const financeMessages = [{ role: 'user', content: 'How does estate duty work in South Africa?' }];
 
-describe('Vasco public guardrails', () => {
-  it('updates the existing public quotas through the default repository', async () => {
-    raw.get.mockImplementation(async (key: string) => {
-      if (key === 'vasco:guardrails:usage:2026-05-23:visitor:ivp66r') return 3;
-      if (key === 'vasco:guardrails:budget:2026-05-23') return { estimatedTokens: 31 };
-      return null;
-    });
-    const result = await evaluateVascoPublicGuardrails({
-      ip: '203.0.113.10',
-      visitorId: 'visitor-a',
-      messages: financeMessages,
-      now,
-    });
-    expect(result.allowed).toBe(true);
-    const updatedAt = new Date(now).toISOString();
-    expect(raw.set.mock.calls).toEqual([
-      ['vasco:guardrails:usage:2026-05-23:visitor:ivp66r', { count: 4, updatedAt }],
-      ['vasco:guardrails:usage:2026-05-23:ip:1m270j1', { count: 1, updatedAt }],
-      ['vasco:guardrails:usage:2026-05-23:burst:5931756:ivp66r:1m270j1', { count: 1, updatedAt }],
-      [
-        'vasco:guardrails:budget:2026-05-23',
-        { estimatedTokens: 31 + result.estimatedTokens, updatedAt },
-      ],
-    ]);
+const ask = (given: Partial<VascoPublicGuardrailInput> = {}) =>
+  evaluateVascoPublicGuardrails({
+    ip: '203.0.113.10',
+    visitorId: 'visitor-a',
+    messages: financeMessages,
+    ...given,
   });
+const wait = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
+beforeEach(() => {
+  kvStore.clear();
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 4, 23, 9, 0, 0) });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('Vasco public guardrails', () => {
   it('allows valid financial questions within quota', async () => {
-    const result = await evaluateVascoPublicGuardrails({
-      ip: '203.0.113.10',
-      visitorId: 'visitor-a',
-      messages: financeMessages,
-      now,
-      store: createMemoryStore(),
-    });
+    const result = await ask();
 
     expect(result.allowed).toBe(true);
     expect(result.remaining).toBe(VASCO_PUBLIC_LIMITS.visitorDaily - 1);
@@ -66,12 +46,8 @@ describe('Vasco public guardrails', () => {
   it('blocks obvious general ChatGPT-style prompts before OpenAI', async () => {
     expect(isVascoPublicTopicAllowed('Write Python code for a snake game')).toBe(false);
 
-    const result = await evaluateVascoPublicGuardrails({
-      ip: '203.0.113.10',
-      visitorId: 'visitor-a',
+    const result = await ask({
       messages: [{ role: 'user', content: 'Write Python code for a snake game' }],
-      now,
-      store: createMemoryStore(),
     });
 
     expect(result.allowed).toBe(false);
@@ -171,97 +147,55 @@ describe('Vasco public guardrails', () => {
   });
 
   it('enforces the daily visitor cap', async () => {
-    const store = createMemoryStore();
-
     for (let i = 0; i < VASCO_PUBLIC_LIMITS.visitorDaily; i++) {
-      const result = await evaluateVascoPublicGuardrails({
-        ip: '203.0.113.10',
-        visitorId: 'visitor-a',
-        messages: financeMessages,
-        now: now + i * 6 * 60 * 1000,
-        store,
-      });
-      expect(result.allowed).toBe(true);
+      expect((await ask()).allowed).toBe(true);
+      wait(6 * MINUTE);
     }
 
-    const blocked = await evaluateVascoPublicGuardrails({
-      ip: '203.0.113.10',
-      visitorId: 'visitor-a',
-      messages: financeMessages,
-      now: now + 11 * 6 * 60 * 1000,
-      store,
-    });
-
-    expect(blocked.allowed).toBe(false);
-    expect(blocked.code).toBe('rate_limited');
+    expect(await ask()).toMatchObject({ allowed: false, code: 'rate_limited', remaining: 0 });
+    expect((await ask({ visitorId: 'visitor-b' })).allowed).toBe(true);
+    wait(24 * 60 * MINUTE);
+    expect((await ask()).allowed).toBe(true);
   });
 
   it('enforces the daily IP cap across visitors', async () => {
-    const store = createMemoryStore();
-
     for (let i = 0; i < VASCO_PUBLIC_LIMITS.ipDaily; i++) {
-      const result = await evaluateVascoPublicGuardrails({
-        ip: '203.0.113.10',
-        visitorId: `visitor-${i}`,
-        messages: financeMessages,
-        now: now + i * 6 * 60 * 1000,
-        store,
-      });
-      expect(result.allowed).toBe(true);
+      expect((await ask({ visitorId: `visitor-${i}` })).allowed).toBe(true);
     }
 
-    const blocked = await evaluateVascoPublicGuardrails({
-      ip: '203.0.113.10',
-      visitorId: 'visitor-over-ip',
-      messages: financeMessages,
-      now: now + 26 * 6 * 60 * 1000,
-      store,
-    });
-
-    expect(blocked.allowed).toBe(false);
-    expect(blocked.code).toBe('rate_limited');
+    const blocked = await ask({ visitorId: 'visitor-over-ip' });
+    expect(blocked).toMatchObject({ allowed: false, code: 'rate_limited', remaining: 0 });
   });
 
   it('enforces the five-minute burst cap', async () => {
-    const store = createMemoryStore();
-
     for (let i = 0; i < VASCO_PUBLIC_LIMITS.burst; i++) {
-      const result = await evaluateVascoPublicGuardrails({
-        ip: '203.0.113.10',
-        visitorId: 'visitor-a',
-        messages: financeMessages,
-        now: now + i * 30 * 1000,
-        store,
-      });
-      expect(result.allowed).toBe(true);
+      expect((await ask()).allowed).toBe(true);
+      wait(MINUTE / 2);
     }
 
-    const blocked = await evaluateVascoPublicGuardrails({
-      ip: '203.0.113.10',
-      visitorId: 'visitor-a',
-      messages: financeMessages,
-      now: now + 90 * 1000,
-      store,
+    expect(await ask()).toMatchObject({
+      allowed: false,
+      code: 'rate_limited',
+      remaining: VASCO_PUBLIC_LIMITS.visitorDaily - VASCO_PUBLIC_LIMITS.burst,
     });
+  });
 
-    expect(blocked.allowed).toBe(false);
-    expect(blocked.code).toBe('rate_limited');
-    expect(blocked.remaining).toBeGreaterThan(0);
+  // Each question is paid for. They used to be counted after all of them had read the
+  // same number, so a script that sent a hundred at once had a hundred answered.
+  it('lets no more questions through when they arrive at the same moment', async () => {
+    const answers = await Promise.all(
+      Array.from({ length: 100 }, (_, i) => ask({ visitorId: `visitor-${i}` })),
+    );
+    expect(answers.filter(({ allowed }) => allowed)).toHaveLength(VASCO_PUBLIC_LIMITS.ipDaily);
+
+    const burst = await Promise.all(Array.from({ length: 10 }, () => ask({ ip: '203.0.113.11' })));
+    expect(burst.filter(({ allowed }) => allowed)).toHaveLength(VASCO_PUBLIC_LIMITS.burst);
   });
 
   it('fails closed when the guardrail store is unavailable', async () => {
-    const result = await evaluateVascoPublicGuardrails({
-      ip: '203.0.113.10',
-      visitorId: 'visitor-a',
-      messages: financeMessages,
-      now,
-      store: {
-        get: async () => {
-          throw new Error('KV unavailable');
-        },
-        set: async () => undefined,
-      },
-    });
+    vi.mocked(kv.takeFromLimits).mockRejectedValueOnce(new Error('KV unavailable'));
+
+    const result = await ask();
 
     expect(result.allowed).toBe(false);
     expect(result.code).toBe('guardrail_unavailable');
@@ -269,17 +203,11 @@ describe('Vasco public guardrails', () => {
   });
 
   it('opens the public daily circuit breaker before a paid call', async () => {
-    const result = await evaluateVascoPublicGuardrails({
-      ip: '203.0.113.10',
-      visitorId: 'visitor-a',
-      messages: financeMessages,
-      now,
-      store: createMemoryStore({
-        'vasco:guardrails:budget:2026-05-23': {
-          estimatedTokens: VASCO_PUBLIC_LIMITS.dailyEstimatedTokens - 100,
-        },
-      }),
+    kvStore.set('vasco:guardrails:budget', {
+      uses: [[Date.now(), VASCO_PUBLIC_LIMITS.dailyEstimatedTokens - 100]],
     });
+
+    const result = await ask();
 
     expect(result.allowed).toBe(false);
     expect(result.code).toBe('circuit_breaker');

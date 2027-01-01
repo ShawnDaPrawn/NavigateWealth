@@ -370,17 +370,4 @@ describe('a hand-off from Ask Vasco on the website', () => {
     }
     expect(stored('submission:')).toEqual([]);
   });
-
-  it('is not taken for staff when the public form says so', async () => {
-    const body = { type: 'contact', sourceChannel: 'admin', payload: { message: 'Hi' } };
-    const { data } = await call('/', { method: 'POST', auth: false, body }, 201);
-    await call(`/${data.id}/task`, { method: 'POST' }, 201);
-    expect(taskRows()[0].description).toMatch(/^Sent on the website .*\nThey were not signed in/);
-  });
-
-  it('cannot be claimed through the public form', async () => {
-    const body = { type: 'contact', sourceChannel: 'ask_vasco', payload: {} };
-    await call('/', { method: 'POST', auth: false, body }, 400);
-    expect(stored('submission:')).toEqual([]);
-  });
 });

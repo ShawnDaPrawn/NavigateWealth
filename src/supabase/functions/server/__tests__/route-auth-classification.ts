@@ -110,7 +110,6 @@ export const ROUTE_AUTH_GROUPS: RouteAuthGroup[] = [
       'risk-planning-fna-routes.ts GET /',
       'security.ts GET /',
       'social/social-media-ai-routes.ts GET /',
-      'submissions-routes.ts POST /',
       'tax-agent-routes.ts GET /',
       'tax-planning-fna-routes.ts GET /',
       'will-chat-routes.ts GET /',

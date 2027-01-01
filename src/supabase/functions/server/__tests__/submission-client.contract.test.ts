@@ -278,19 +278,6 @@ describe('someone who was signed in', () => {
     expect(getAllClients).not.toHaveBeenCalled();
   });
 
-  it.each(['client_portal', 'ask_vasco'])(
-    'cannot be claimed by sending that channel to the public form (%s)',
-    async (sourceChannel) => {
-      const body = { type: 'contact', sourceChannel, payload: { clientId: thandi.id } };
-      await call(
-        '/',
-        { method: 'POST', auth: false, body },
-        sourceChannel === 'ask_vasco' ? 400 : 401,
-      );
-      expect([...kvStore.keys()].filter((key) => key.startsWith('submission:'))).toEqual([]);
-    },
-  );
-
   it('is not someone who says so on the public form', async () => {
     const lead = { submitterName: 'L', submitterEmail: 'l@example.com' };
     const { id } = await send({ ...lead, payload: { clientId: thandi.id, userId: thandi.id } });
