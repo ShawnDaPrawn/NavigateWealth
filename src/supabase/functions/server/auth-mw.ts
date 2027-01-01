@@ -15,7 +15,14 @@ import * as kv from './kv_store.tsx';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
 import { noteRequestActor } from './request-context.ts';
 import { isStaffRole } from '../../../shared/personnel-permissions.ts';
-import { EVERY_ADMIN, modulesFor, namesAFunction } from './admin-modules.ts';
+import {
+  actionFor,
+  allows,
+  EVERY_ADMIN,
+  modulesFor,
+  namesAFunction,
+  type Needed,
+} from './admin-modules.ts';
 import { wholeAddress } from './mounted-address.ts';
 import {
   permissionRecords,
@@ -179,6 +186,8 @@ export async function enforceAccountSecurity(
  * account-state gate, so its result is not a full verification.
  */
 const VERIFIED_AUTH = 'verifiedAuth';
+/** Where the sign-in check leaves what the caller may do on this route (`callerMay`). */
+const MAY = 'callerMay';
 
 interface VerifiedAuth {
   user: any;
@@ -252,25 +261,37 @@ function alreadyVerified(c: Context, authHeader: string | undefined): VerifiedAu
 }
 
 /**
- * What a colleague's role is on a route of a module they were not given: none. No check of a
- * role knows this word, so every one of them says no.
+ * What a colleague's role is on a route of a module they were not given, or for an action
+ * they were not given in it: none. No check of a role knows these words, so every one of
+ * them says no.
  */
 export const WITHOUT_MODULE = 'without-module';
+export const WITHOUT_ACTION = 'without-action';
 
-const NO_ACCESS = {
-  error: 'You do not have access to this part of the admin. Ask a super admin if you need it.',
-  code: 'FORBIDDEN_MODULE',
+/** The answer to an action that a colleague was not given. */
+export const NOT_GIVEN = {
+  error: 'Your access to this part of the admin does not include this. Ask a super admin.',
+  code: 'FORBIDDEN_ACTION',
+};
+
+const NO_ACCESS: Record<string, { error: string; code: string } | undefined> = {
+  [WITHOUT_MODULE]: {
+    error: 'You do not have access to this part of the admin. Ask a super admin if you need it.',
+    code: 'FORBIDDEN_MODULE',
+  },
+  [WITHOUT_ACTION]: NOT_GIVEN,
 };
 
 /**
  * The role this person has on this route.
  *
- * A super admin decides per colleague which modules they may open. On the routes of those
- * (`admin-modules.ts`) a colleague has the role of their account. On any other they are
- * somebody who is signed in, and no more: what is their own stays open to them, as it does
- * to a client.
+ * A super admin decides per colleague which modules they may open, and what they may do in
+ * each. For that (`admin-modules.ts`) a colleague has the role of their account. For anything
+ * else they are somebody who is signed in, and no more: what is their own stays open to them,
+ * as it does to a client.
  */
 async function roleHere(c: Context, { userId, role }: VerifiedAuth): Promise<string> {
+  if (role === 'super_admin') c.set(MAY, () => true);
   if (!isStaffRole(role) || role === 'super_admin') return role;
   const address = wholeAddress(c);
   const needs = namesAFunction(address) ? modulesFor(c.req.method, address) : EVERY_ADMIN;
@@ -287,8 +308,19 @@ async function roleHere(c: Context, { userId, role }: VerifiedAuth): Promise<str
       'MODULE_ACCESS_UNAVAILABLE',
     );
   }
-  return needs?.some((module) => modules?.[module]?.access === true) ? role : WITHOUT_MODULE;
+  const open = (needs ?? []).filter((module) => modules?.[module]?.access === true);
+  if (!modules || open.length === 0) return WITHOUT_MODULE;
+  const may = (needed: Needed) => allows(open, modules, needed);
+  c.set(MAY, may);
+  return may(actionFor(c.req.method, address)) ? role : WITHOUT_ACTION;
 }
+
+/**
+ * Whether the caller may also do this, for a route that does more than one thing: saving an
+ * article can publish it. Only after `requireAdmin`.
+ */
+export const callerMay = (c: Context, needed: Needed): boolean =>
+  (c.get(MAY) as ((needed: Needed) => boolean) | undefined)?.(needed) ?? false;
 
 /**
  * Who sent this request, and which role they have on this route. Throws AuthError on
@@ -367,7 +399,8 @@ export async function requireAdmin(c: Context, next: Next) {
   const result = await resolveAuthUser(c);
   if (result instanceof Response) return result;
 
-  if (result.role === WITHOUT_MODULE) return c.json(NO_ACCESS, 403);
+  const refusal = NO_ACCESS[result.role];
+  if (refusal) return c.json(refusal, 403);
   if (!['admin', 'super_admin', 'super-admin'].includes(result.role)) {
     return c.json({ error: 'Forbidden: Admin access required', code: 'FORBIDDEN_ADMIN' }, 403);
   }

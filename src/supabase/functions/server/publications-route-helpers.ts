@@ -10,7 +10,9 @@
  * article-tracking helpers. Behaviour-preserving; the publications route
  * contract suite + `deno check` guard the move.
  */
+import type { Context } from 'npm:hono';
 import * as kv from './kv_store.tsx';
+import { callerMay } from './auth-mw.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { constantTimeEqual } from './crypto-utils.ts';
 import {
@@ -108,6 +110,18 @@ export interface ArticleTagLink {
 // ============================================================================
 // HELPER FUNCTIONS
 // ============================================================================
+
+const ON_THE_SITE = ['published', 'scheduled'];
+
+/**
+ * Whether an article would come on the website or go off it with this status, and the caller
+ * may not publish. For the routes that do it on the side: saving and archiving.
+ */
+export const mayNotPublish = (c: Context, before: string | undefined, after: string | undefined) =>
+  after !== undefined &&
+  after !== before &&
+  (ON_THE_SITE.includes(after) || ON_THE_SITE.includes(before ?? '')) &&
+  !callerMay(c, 'publish');
 
 export function generateSlug(text: string): string {
   return text

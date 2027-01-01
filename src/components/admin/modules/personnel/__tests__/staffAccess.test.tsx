@@ -6,7 +6,9 @@ import { PersonnelTable } from '../components/PersonnelTable';
 import { TabPermissions } from '../components/drawer/TabPermissions';
 import type { Personnel } from '../types';
 
-const { access, save } = vi.hoisted(() => ({
+const { access, asked, mine, save } = vi.hoisted(() => ({
+  asked: vi.fn(),
+  mine: { manages: true },
   access: {
     personnelId: 'staff-1',
     updatedAt: '2026-02-03T08:00:00Z',
@@ -18,7 +20,11 @@ const { access, save } = vi.hoisted(() => ({
   save: vi.fn(),
 }));
 vi.mock('../hooks', () => ({
-  useAllPermissions: () => ({ data: [access] }),
+  useAllPermissions: (enabled: boolean) => {
+    asked(enabled);
+    return { data: enabled ? [access] : undefined };
+  },
+  useCurrentUserPermissions: () => ({ canDo: () => mine.manages }),
   usePermissions: () => ({ data: access }),
   useUpdatePermissions: () => ({ mutate: save, isPending: false }),
   usePermissionAudit: () => ({ data: [] }),
@@ -63,6 +69,22 @@ it('associates access counts with staff IDs and opens the selected row', () => {
   ).toBeTruthy();
   fireEvent.click(within(configured).getByText('Ari Kay'));
   expect(onRowClick).toHaveBeenCalledWith(staff);
+});
+
+it('has no column for access, and asks for none, if the colleague may not manage it', () => {
+  mine.manages = false;
+  render(
+    <PersonnelTable
+      data={[staff]}
+      onRowClick={vi.fn()}
+      roles={{ admin: { label: 'Administrator', color: '' } }}
+    />,
+  );
+  mine.manages = true;
+  expect(asked).toHaveBeenLastCalledWith(false);
+  expect(screen.getByText('Commission')).toBeTruthy();
+  expect(screen.queryByText('Permissions')).toBeNull();
+  expect(screen.queryByText('1 module')).toBeNull();
 });
 
 it('clears capabilities on revocation and clears dirty state only after the save succeeds', () => {

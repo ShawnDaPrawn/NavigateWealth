@@ -202,11 +202,14 @@ export async function bulkDeleteArticles(
   return { deleted: deletedIds, kept, notFound };
 }
 
+/** Null, and nothing archived, if the caller may not archive one of them. */
 export async function bulkArchiveArticles(
   ids: readonly string[],
   actorId: string,
-): Promise<BulkArchiveArticlesResult> {
+  mayNot: (article: Article) => boolean,
+): Promise<BulkArchiveArticlesResult | null> {
   const { found, notFound } = await readArticles(ids);
+  if (found.some(({ article }) => mayNot(article))) return null;
 
   const alreadyArchived = found.filter((f) => f.article.status === 'archived').map((f) => f.id);
   const toArchive = found.filter((f) => f.article.status !== 'archived');

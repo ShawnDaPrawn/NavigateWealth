@@ -7,27 +7,9 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Button } from '../../../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui/card';
-import {
-  ChevronLeft,
-  MoreHorizontal,
-  Send,
-  Save,
-  Loader2,
-  AlertCircle,
-  CheckCircle,
-  X,
-  Clock,
-  History,
-} from 'lucide-react';
+import { ChevronLeft, Loader2, AlertCircle, CheckCircle, X } from 'lucide-react';
 import { VersionHistory } from './components/VersionHistory';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../../../ui/dropdown-menu';
 import { Tabs } from '../../../ui/tabs';
 import { NavTabsList, NavTabsTrigger, PageHeader, useUrlState } from '../../layout/page';
 import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../../../shared/unsaved-changes';
@@ -52,6 +34,7 @@ import type { ArticleNotificationCampaign, ArticleNotificationJob } from './type
 import type { Article, ArticleFormData, ContentTemplate, GenerateArticleResult } from './types';
 
 import { toast } from 'sonner';
+import { ArticleActions } from './editor/ArticleActions';
 import { PublishProgressDialog } from './editor/PublishProgressDialog';
 import { ScheduleDialog } from './editor/ScheduleDialog';
 import { EditorTabContent } from './editor/EditorTabContent';
@@ -69,6 +52,8 @@ interface ArticleEditorProps {
   onSaved: () => void;
   /** Set to what "Back to articles" does, so the breadcrumb asks about unsaved edits too. */
   backRef?: React.MutableRefObject<() => void>;
+  /** Whether this colleague may put an article on the website. */
+  canPublish?: boolean;
 }
 
 export function ArticleEditor({
@@ -78,6 +63,7 @@ export function ArticleEditor({
   onBack,
   onSaved,
   backRef,
+  canPublish = true,
 }: ArticleEditorProps) {
   const isEditMode = !!article;
 
@@ -552,44 +538,18 @@ export function ArticleEditor({
           </span>
         }
         actions={
-          <>
-            {isEditMode && article?.id && (
-              <Button variant="outline" onClick={() => setShowVersionHistory(true)}>
-                <History className="h-4 w-4" aria-hidden="true" />
-                History
-              </Button>
-            )}
-            {article?.status !== 'published' ? (
-              <>
-                <Button variant="outline" onClick={handleSave} disabled={busy || !unsaved}>
-                  <Save className="h-4 w-4" aria-hidden="true" />
-                  {saveLabel}
-                </Button>
-                <Button onClick={handlePublishClick} disabled={busy}>
-                  <Send className="h-4 w-4" aria-hidden="true" />
-                  {imageUploadInProgress ? 'Uploading image' : 'Publish'}
-                </Button>
-              </>
-            ) : (
-              <Button onClick={handleSave} disabled={busy || !isDirty}>
-                <Save className="h-4 w-4" aria-hidden="true" />
-                {saveLabel}
-              </Button>
-            )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" aria-label="More article actions">
-                  <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={handleScheduleClick} disabled={busy}>
-                  <Clock className="h-4 w-4" aria-hidden="true" />
-                  Schedule
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>
+          <ArticleActions
+            isLive={article?.status === 'published'}
+            busy={busy}
+            canSave={article?.status === 'published' ? isDirty : unsaved}
+            saveLabel={saveLabel}
+            publishLabel={imageUploadInProgress ? 'Uploading image' : 'Publish'}
+            canPublish={canPublish}
+            onHistory={article?.id ? () => setShowVersionHistory(true) : undefined}
+            onSave={handleSave}
+            onPublish={handlePublishClick}
+            onSchedule={handleScheduleClick}
+          />
         }
       />
 

@@ -39,6 +39,7 @@ const { stubModule, objStub, audit, vasco, rebuild } = vi.hoisted(() => {
 const kvStore = new Map<string, unknown>();
 const clone = <T>(v: T): T => (v == null ? v : JSON.parse(JSON.stringify(v)));
 type Fn = ReturnType<typeof vi.fn>;
+const may = vi.hoisted(() => ({ publish: true }));
 const kvMock = vi.hoisted(() => ({
   mget: null as unknown as Fn,
   mset: null as unknown as Fn,
@@ -106,7 +107,12 @@ vi.mock('../auth-mw.ts', () => {
     c.set('userRole', 'admin');
     await next();
   };
-  return { requireAuth: guard, requireAdmin: guard };
+  return {
+    callerMay: () => may.publish,
+    NOT_GIVEN: { error: 'Not given', code: 'FORBIDDEN_ACTION' },
+    requireAuth: guard,
+    requireAdmin: guard,
+  };
 });
 
 vi.mock('../error.middleware.ts', () => ({ asyncHandler: (fn: any) => fn }));
@@ -324,6 +330,20 @@ describe('POST /articles/bulk-archive', () => {
     const res = await bulkArchive(body);
     expect(res.status).toBe(400);
     expect(kvStore.get('article:d1')).toMatchObject({ status: 'draft' });
+  });
+
+  it('takes nothing off the website for who may not publish', async () => {
+    may.publish = false;
+    kvStore.set('article:d1', article('d1', 'draft'));
+    kvStore.set('article:p1', article('p1', 'published'));
+    const refused = await bulkArchive({ ids: ['d1', 'p1'] });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: 'FORBIDDEN_ACTION' });
+    expect(kvStore.get('article:d1')).toMatchObject({ status: 'draft' });
+    expect(kvStore.get('article:p1')).toMatchObject({ status: 'published' });
+    expect((await bulkArchive({ ids: ['d1'] })).status).toBe(200);
+    may.publish = true;
+    expect(kvStore.get('article:d1')).toMatchObject({ status: 'archived' });
   });
 
   it('archives drafts and published articles, keeping the rest of each record', async () => {

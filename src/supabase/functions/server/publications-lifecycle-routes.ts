@@ -26,12 +26,13 @@ import {
 } from './publications-email-engagement-service.ts';
 import {
   generateSlug,
+  mayNotPublish,
   type Article,
   type DeletedArticleRecord,
 } from './publications-route-helpers.ts';
 import { articles, freeArticleSlug, replaceArticle } from './repositories/articles-repository.ts';
 import { triggerSiteRebuild } from './site-rebuild-trigger.ts';
-import { requireAdmin } from './auth-mw.ts';
+import { NOT_GIVEN, requireAdmin } from './auth-mw.ts';
 import {
   removeArticleFromIndexInBackground,
   syncArticleIndexInBackground,
@@ -60,6 +61,7 @@ lifecycleRoutes.post('/articles/:id/archive', async (c) => {
     if (!article) {
       return c.json({ success: false, error: 'Article not found' }, 404);
     }
+    if (mayNotPublish(c, article.status, 'archived')) return c.json(NOT_GIVEN, 403);
 
     const now = new Date().toISOString();
 
@@ -226,7 +228,10 @@ lifecycleRoutes.post('/articles/bulk-archive', requireAdmin, async (c) => {
 
   try {
     const actorId = (c.get('userId') as string | undefined) || 'system';
-    const result = await bulkArchiveArticles(parsed.data.ids, actorId);
+    const result = await bulkArchiveArticles(parsed.data.ids, actorId, (article) =>
+      mayNotPublish(c, article.status, 'archived'),
+    );
+    if (!result) return c.json(NOT_GIVEN, 403);
     return c.json({ success: true, data: result });
   } catch (error) {
     log.error('Error bulk archiving articles', error);
