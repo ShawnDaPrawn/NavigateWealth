@@ -43,6 +43,33 @@ contract — see [`social-channel-assets.md`](social-channel-assets.md). That is
 what the **Assets** tab shows; this pipeline's candidate posts moved to the
 **Weekly pipeline** tab beside it.
 
+## Market artwork: pictures made every two weeks
+
+**Social Media → AI generator → Market artwork.** Every 14 days the server looks up what
+moved South African markets and household finances (OpenAI with web search), chooses three
+events, and writes a headline, a line under it and a caption per channel. It then has nine
+pictures drawn: LinkedIn, Instagram and X for each event.
+
+- **Nothing is published by it.** Each picture is a draft until a person presses **Save to
+  Assets**. That sets the words and the logo over the picture and puts it on the channel's
+  shelf as `available`, where the publishing routine and Compose pick from. So approving is
+  the moment from which it can go out.
+- **An event needs a source.** One is kept only when a page that the search really opened
+  stands behind it. The links are shown beside the event: check the figures there.
+- **The job** is `social-market-artwork`, hourly at :25, `POST /social-artwork/jobs/fortnightly`.
+  It is hourly because a run takes longer than one request may: an hour with nothing to do
+  costs two small queries. Whether 14 days have passed is decided in the database
+  (`social_artwork_start_run`), so a missed hour or a failed run is made up for. A failed run
+  is tried again after 6 hours, a failed picture three times in all.
+- **Look for events now** starts a run by hand, and the next one is then due 14 days later.
+- **Switch it off** on the same screen (`social_automation_settings.market_artwork_enabled`).
+  This is not the kill switch of the weekly pipeline, and that one does not stop this.
+- **Cost:** about $0.30 to $0.50 a run: nine pictures and one search.
+
+Tables: `social_artwork_runs` (one per look, with the reason when it failed) and
+`social_artworks` (one per picture). Pictures wait in the private AI bucket under
+`market-artwork/`; only an approved one is copied to the public bucket.
+
 ## Posting by hand
 
 **Social Media → Compose** posts straight into Buffer: pick the channels, write
@@ -194,6 +221,7 @@ from public.social_assets where week_key = '2026-W38' order by channel, selectio
 | Batch `failed` after scheduling                    | Nothing could be scheduled — read `run_report.selection`.                 | Usually Buffer unreachable or all channels skipped.                                                           |
 | `scheduled` never becomes `published`              | `social-automation-sync-buffer` not running.                              | Query C on the cron; "Sync Buffer now" as a stopgap.                                                          |
 | Asset shows `Removed` with Buffer status `deleted` | The post was deleted directly in Buffer (the documented way to stop one). | Nothing — that is the sync reconciling it. Restore the asset from its card if it should be a candidate again. |
+| Market artwork: "The last run did not finish"      | OpenAI did not answer, or no event could be confirmed by a source.        | It is tried again after 6 hours; "Look for events now" does it at once.                                       |
 
 ## Costs
 

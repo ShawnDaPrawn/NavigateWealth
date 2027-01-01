@@ -352,6 +352,13 @@ export const ROUTE_AUTH_GROUPS: RouteAuthGroup[] = [
       'social/social-assets-routes.ts POST /jobs/sync-buffer',
     ],
   },
+  {
+    kind: 'cron-or-admin',
+    classification: 'guarded',
+    reason:
+      'The same file-local `requireCronOrAdmin` gate as the group above. Pinned by social-artwork.contract.test.ts.',
+    routes: ['social/social-artwork-routes.ts POST /jobs/fortnightly'],
+  },
 ];
 
 /** Flattened "<file> <METHOD> <path>" -> its group. */

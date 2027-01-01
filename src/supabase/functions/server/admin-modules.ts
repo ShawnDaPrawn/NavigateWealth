@@ -97,6 +97,7 @@ const ROUTES: Record<string, Needs> = {
   'GET /retirement-fna/client/:clientId/auto-populate': ['clients', 'resources'],
   '/risk-planning-fna': ['clients'],
   '/security': ['clients', 'personnel'],
+  '/social-artwork': MARKETING,
   '/social-assets': MARKETING,
   '/social-library': MARKETING,
   '/social-marketing': MARKETING,

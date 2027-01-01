@@ -117,3 +117,75 @@ test('every scheduled job runs', async () => {
     });
   }
 });
+
+// Market artwork: whether a run may start and who draws a picture are decided in
+// the database, so they are asked of the real functions.
+const startArtwork = async (trigger) =>
+  (await list(`select public.social_artwork_start_run('${trigger}')`))[0];
+
+test('market artwork starts once a fortnight, one run at a time', async () => {
+  await db.exec('truncate public.social_artwork_runs cascade');
+  await db.exec(
+    `insert into public.social_automation_settings (id) values ('default') on conflict do nothing`,
+  );
+  const first = await startArtwork('scheduled');
+  assert.ok(first);
+  assert.equal(await startArtwork('scheduled'), null);
+  assert.equal(await startArtwork('manual'), null, 'a person waits for the run under way too');
+
+  await db.exec(`update public.social_artwork_runs set status = 'ready', finished_at = now()`);
+  assert.equal(await startArtwork('scheduled'), null, 'a fortnight has not passed');
+  await db.exec(`update public.social_artwork_runs set
+    started_at = started_at - interval '14 days', period_to = period_to - 14`);
+  await db.exec(`update public.social_automation_settings set market_artwork_enabled = false`);
+  assert.equal(await startArtwork('scheduled'), null, 'it is switched off');
+  await db.exec(`update public.social_automation_settings set market_artwork_enabled = true`);
+  const second = await startArtwork('scheduled');
+  assert.ok(second);
+  const [days] = await list(
+    `select period_to - period_from from public.social_artwork_runs where id = '${second}'`,
+  );
+  assert.equal(days, 14, 'it picks up where the last one stopped');
+});
+
+test('a market artwork run that died is given up, and not tried again every hour', async () => {
+  await db.exec('truncate public.social_artwork_runs cascade');
+  const died = await startArtwork('scheduled');
+  await db.exec(
+    `update public.social_artwork_runs set started_at = started_at - interval '20 minutes'`,
+  );
+  assert.equal(await startArtwork('scheduled'), null);
+  // The answer null leaves the record of what happened.
+  const [status] = await list(`select status from public.social_artwork_runs where id = '${died}'`);
+  assert.equal(status, 'failed');
+  await db.exec(
+    `update public.social_artwork_runs set started_at = started_at - interval '6 hours'`,
+  );
+  assert.ok(await startArtwork('scheduled'));
+});
+
+test('each market picture is drawn by one caller, three times at most', async () => {
+  await db.exec('truncate public.social_artwork_runs cascade');
+  const run = await startArtwork('manual');
+  await db.exec(`insert into public.social_artworks
+    (run_id, event_no, event_title, event_summary, channel, headline, caption, image_brief)
+    select '${run}', 1, 'Rates', 'Cut', channel, 'Calm', 'Post', 'A veranda'
+    from unnest(array['linkedin', 'instagram', 'x']) channel`);
+  const claim = (n) => list(`select id from public.social_artwork_claim(${n})`);
+  const taken = [...(await claim(2)), ...(await claim(2))];
+  assert.equal(new Set(taken).size, 3);
+  assert.deepEqual(await claim(2), []);
+
+  for (const attempt of [2, 3]) {
+    await db.exec(`update public.social_artworks set image_status = 'failed'`);
+    assert.equal((await claim(3)).length, 3, `attempt ${attempt}`);
+  }
+  await db.exec(`update public.social_artworks set image_status = 'failed'`);
+  assert.deepEqual(await claim(3), []);
+
+  // One whose caller died is free again; one decided on is left alone.
+  await db.exec(`update public.social_artworks set image_attempts = 1, image_status = 'drawing',
+    image_claimed_at = now() - interval '11 minutes'`);
+  await db.exec(`update public.social_artworks set status = 'discarded' where channel = 'x'`);
+  assert.equal((await claim(3)).length, 2);
+});

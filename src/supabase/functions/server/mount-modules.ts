@@ -58,6 +58,7 @@ export function mountModuleRoutes(app: Hono) {
   lazy(app, '/product-management', () => import('./product-management-routes.ts'));
   lazy(app, '/social-marketing', () => import('./social/social-marketing-routes.ts'));
   lazy(app, '/social-media-ai', () => import('./social/social-media-ai-routes.ts'));
+  lazy(app, '/social-artwork', () => import('./social/social-artwork-routes.ts'));
   lazy(app, '/social-assets', () => import('./social/social-assets-routes.ts'));
   lazy(app, '/social-library', () => import('./social/social-channel-assets-routes.ts'));
   lazy(app, '/social-partners', () => import('./social/social-partners-routes.ts'));
