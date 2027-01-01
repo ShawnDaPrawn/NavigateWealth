@@ -213,8 +213,10 @@ describe('closing a window that a state opened', () => {
       );
     }
     render(<Page />);
-    // A tab opens as soon as the keyboard is on it.
-    act(() => screen.getByRole('tab', { name: 'Preview' }).focus());
+    // A tab opens as soon as the arrow keys reach it.
+    const text = screen.getByRole('tab', { name: 'Text' });
+    act(() => text.focus());
+    fireEvent.keyDown(text, { key: 'ArrowRight' });
     expect(await screen.findByRole('dialog')).toBeTruthy();
     escape();
     await waitFor(() =>

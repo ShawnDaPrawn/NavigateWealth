@@ -587,7 +587,7 @@ Dependencies: `npm audit` is held at zero (`quality/baselines/npm-audit-baseline
 `pdfjs-dist` stays on `~5.5.207`: 5.6.83 to 6.2.107 can run code from a malicious
 PDF (GHSA-hq66), and the way forward is a deliberate move to 6.2.108 or later.
 GHSA-86w9 (`node-forge`) and the seven advisories of 28 December 2026 are fixed:
-both lock files hold 1.5.0. A bump touches five places: `package.json`, its lock file,
+both lock files hold 1.6.0. A bump touches five places: `package.json`, its lock file,
 the import in `esign-pdf-protect.ts`, the server's `deno.lock` and two aliases in
 `vitest.config.ts`.
 
