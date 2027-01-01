@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Every route of all eight functions, asked while the database does not answer.
+ * Every route of all nine functions, asked while the database does not answer.
  *
  * WHY THIS EXISTS. In December 2026 asking them that way showed 35 routes that
  * answered a failed read with "none", with a zero or with "not found": the
@@ -143,7 +143,7 @@ beforeAll(async () => {
   routes.push(...(await everyRoute(h.mounted)));
 }, 120_000);
 
-describe('every route of all eight functions, while the database fails', () => {
+describe('every route of all nine functions, while the database fails', () => {
   it('says that it failed, in words that are not the database’s', async () => {
     const hidden: string[] = [];
     const passedOn: string[] = [];

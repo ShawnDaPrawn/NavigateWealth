@@ -163,6 +163,7 @@ describe('the interceptor pins Edge Function requests', () => {
     'calculators',
     'reports',
     'agent-hub',
+    'advice-records',
   ])('pins the %s function as well', async (name) => {
     installFunctionRegionInterceptor();
     await fetch(`https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/${name}/health`);

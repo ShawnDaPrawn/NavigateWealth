@@ -118,6 +118,7 @@ const ROUTES: Record<string, Needs> = {
 
 /** The functions beside the main one, by their own name. Nothing else of theirs is for staff. */
 const SMALL_FUNCTIONS: Record<string, Needs> = {
+  '/advice-records': ['advice-engine'],
   '/funds': ['product-management'],
   '/notifications': ['clients'],
   '/operating-manual': ['tasks'],
@@ -130,8 +131,8 @@ const MAIN = '/make-server-91ed8379';
 const parts = (address: string) => address.split('/').filter(Boolean);
 
 const FUNCTIONS = [
-  ...['make-server-91ed8379', 'agent-hub', 'calculators', 'funds', 'notifications'],
-  ...['operating-manual', 'reports', 'wills'],
+  ...['make-server-91ed8379', 'advice-records', 'agent-hub', 'calculators', 'funds'],
+  ...['notifications', 'operating-manual', 'reports', 'wills'],
 ];
 
 /** Every request names its function first. Only a test asks a router by itself. */

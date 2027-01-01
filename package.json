@@ -168,7 +168,7 @@
     "provider:worker": "node ./scripts/provider-portal-worker.mjs --poll",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "typecheck:middleware": "tsc --noEmit -p tsconfig.middleware.json",
-    "typecheck:deno": "deno check --config src/supabase/functions/server/deno.json src/supabase/functions/server/index.tsx && deno check --config supabase/functions/wills/deno.json supabase/functions/wills/index.ts && deno check --config supabase/functions/notifications/deno.json supabase/functions/notifications/index.ts && deno check --config supabase/functions/funds/deno.json supabase/functions/funds/index.ts && deno check --config supabase/functions/operating-manual/deno.json supabase/functions/operating-manual/index.ts && deno check --config supabase/functions/calculators/deno.json supabase/functions/calculators/index.ts && deno check --config supabase/functions/reports/deno.json supabase/functions/reports/index.ts && deno check --config supabase/functions/agent-hub/deno.json supabase/functions/agent-hub/index.ts",
+    "typecheck:deno": "deno check --config src/supabase/functions/server/deno.json src/supabase/functions/server/index.tsx && deno check --config supabase/functions/wills/deno.json supabase/functions/wills/index.ts && deno check --config supabase/functions/notifications/deno.json supabase/functions/notifications/index.ts && deno check --config supabase/functions/funds/deno.json supabase/functions/funds/index.ts && deno check --config supabase/functions/operating-manual/deno.json supabase/functions/operating-manual/index.ts && deno check --config supabase/functions/calculators/deno.json supabase/functions/calculators/index.ts && deno check --config supabase/functions/reports/deno.json supabase/functions/reports/index.ts && deno check --config supabase/functions/agent-hub/deno.json supabase/functions/agent-hub/index.ts && deno check --config supabase/functions/advice-records/deno.json supabase/functions/advice-records/index.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
@@ -203,7 +203,7 @@
     "share:versions": "node ./scripts/seo/share-image-versions.mjs",
     "mobile:assets": "node ./scripts/brand/generate-native-app-assets.mjs",
     "figma:webp": "node ./scripts/build/generate-figma-webp.mjs",
-    "test:database": "node --test quality/database-policies.test.mjs quality/migrations-from-empty.test.mjs quality/request-limits.test.mjs quality/task-client-link.test.mjs",
+    "test:database": "node --test quality/advice-records.test.mjs quality/database-policies.test.mjs quality/migrations-from-empty.test.mjs quality/request-limits.test.mjs quality/task-client-link.test.mjs",
     "test:edge-auth": "deno test --frozen --allow-env=WS_NO_BUFFER_UTIL,WS_NO_UTF_8_VALIDATE --config src/supabase/functions/server/deno.json quality/edge-auth.test.ts"
   },
   "lint-staged": {

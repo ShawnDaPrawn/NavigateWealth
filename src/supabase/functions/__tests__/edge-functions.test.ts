@@ -5,6 +5,11 @@ import { afterAll, afterEach, expect, it, vi } from 'vitest';
 
 const entries = [
   {
+    service: 'advice-records',
+    boot: () => import('../../../../supabase/functions/advice-records/index.ts'),
+    route: '/contracts',
+  },
+  {
     service: 'agent-hub',
     boot: () => import('../../../../supabase/functions/agent-hub/index.ts'),
     route: '/mcp',

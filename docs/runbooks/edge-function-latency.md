@@ -111,7 +111,7 @@ pipelines, so a client that sent the header before the function allowed it
 would have failed every CORS preflight in between.
 
 Until 27 December 2026 the interceptor matched the main function only, so calls
-to the seven small ones (`wills`, `funds`, `notifications` and so on) still ran
+to the small ones (`wills`, `funds`, `notifications` and so on) still ran
 near the caller. It now matches every function of the project. That day's log
 held just two such calls from Paris, at 1,213 and 2,384 ms, against a median of
 238 and 232 ms for the same functions in `us-east-1`. Measure it again before

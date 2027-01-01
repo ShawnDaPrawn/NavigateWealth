@@ -231,7 +231,7 @@ server/
   payload is imagined to be.
 - Services may call other services. They never import route handlers.
 
-The seven small functions live beside it, in `src/supabase/functions/<name>/`.
+The eight small functions live beside it, in `src/supabase/functions/<name>/`.
 Each builds its app with `createFunctionShell`
 (`server/function-shell.ts`: CORS, body limit, request id, error handler and
 health probe) and imports from `server/` only what it needs. A new server
@@ -882,7 +882,7 @@ screen needs no app version, and must not get one.
 ### 9.1 Type safety
 
 `strict` is on in `tsconfig.json`. **Enforced** — `npm run typecheck` (SPA) and
-`npm run typecheck:deno` (the eight Edge Functions), both at a zero-error
+`npm run typecheck:deno` (the nine Edge Functions), both at a zero-error
 baseline.
 
 - `any` is forbidden in new code except a documented edge case. Prefer
@@ -1146,7 +1146,7 @@ point. Its text was missing from v5 and v6.
   a client's data also checks that the caller may see that client.
   **Enforced** — `auth-without-authz.test.ts` finds a handler that signs a caller
   in and then ignores who it is, and `every-route.contract.test.ts` asks every
-  route of the eight functions for somebody else's record, as each kind of caller.
+  route of the nine functions for somebody else's record, as each kind of caller.
 - **Being staff is not enough either.** A super admin gives each colleague the modules
   they may open. On a route of another module the sign-in check gives them no role, so
   `requireAdmin` and every other check by role refuses them, and only what is their own

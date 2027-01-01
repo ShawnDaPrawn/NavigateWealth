@@ -473,6 +473,45 @@ jobs:
           fi
           node ./scripts/ops/post-deploy-smoke.mjs --function agent-hub
 
+      # Records of Advice. Small and separate for the same reason as `wills`,
+      # and deployed last: a problem here leaves every other function deployed
+      # and checked. A rollback to a revision from before this function existed
+      # skips both steps.
+      - name: Deploy advice-records
+        if: success()
+        env:
+          SUPABASE_ACCESS_TOKEN_SECRET: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ACCESS_TOKEN_VAR: ${{ vars.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ ! -f supabase/functions/advice-records/index.ts ]; then
+            echo "This revision has no advice-records function. Nothing to deploy."
+            exit 0
+          fi
+          export SUPABASE_ACCESS_TOKEN="${SUPABASE_ACCESS_TOKEN_SECRET:-$SUPABASE_ACCESS_TOKEN_VAR}"
+          max=6
+          status=0
+          for attempt in $(seq 1 "$max"); do
+            echo "Deploy attempt $attempt of $max"
+            supabase functions deploy advice-records --project-ref vpjmdsltwrnpefzcgdmz --use-api --workdir . --yes && exit 0
+            status=$?
+            if [ "$attempt" -lt "$max" ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::The advice-records function did not deploy after $max attempts. The other functions are deployed and checked; only Records of Advice are behind."
+          exit "$status"
+
+      # Health must be 200 and the records 401 without a session. A red result
+      # here means Records of Advice are broken or open; nothing else is affected.
+      - name: Check the deployed advice-records function
+        if: success()
+        run: |
+          if [ ! -f supabase/functions/advice-records/index.ts ]; then
+            echo "This revision has no advice-records function. Nothing to check."
+            exit 0
+          fi
+          node ./scripts/ops/post-deploy-smoke.mjs --function advice-records
+
       - name: Post-deploy form prefill API smoke
         if: success()
         continue-on-error: true

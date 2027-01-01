@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Every route for staff of all eight functions, asked at the door by a colleague who was
+ * Every route for staff of all nine functions, asked at the door by a colleague who was
  * given no module, and by one who was given them all.
  *
  * WHY THIS EXISTS. A super admin decides per colleague which modules they may open. For a

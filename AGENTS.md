@@ -97,15 +97,16 @@ needed before the code is safe, do not open the PR yet: ask first.
 
 Merging to `main` deploys. Nothing else does.
 
-- **Edge Functions** (project `vpjmdsltwrnpefzcgdmz`): there are eight, and
+- **Edge Functions** (project `vpjmdsltwrnpefzcgdmz`): there are nine, and
   `.github/workflows/deploy-supabase-function.yml` deploys all of them on every
   push to `main` that touches `src/supabase/functions/**` or the shared code
   they import.
   - The main one is `make-server-91ed8379`. Its entrypoint,
     `supabase/functions/make-server-91ed8379/index.ts`, imports
     `src/supabase/functions/server/index.tsx`.
-  - The seven small ones are `wills`, `notifications`, `funds`,
-    `operating-manual`, `calculators`, `reports` and `agent-hub`. Each has its
+  - The eight small ones are `wills`, `notifications`, `funds`,
+    `operating-manual`, `calculators`, `reports`, `agent-hub` and
+    `advice-records`. Each has its
     entrypoint in `supabase/functions/<name>/` and its code in
     `src/supabase/functions/<name>/`.
 - **Frontend**: Vercel deploys `main`.
@@ -166,7 +167,7 @@ boundary. `docs/STATUS.md` lists this and the other deliberate fallbacks.
 - The Vite dev server opens on port 3000, not 5173.
 - `npm test` runs the backend suites too.
 - `tsconfig.typecheck.json` excludes the Edge Functions, so only
-  `npm run typecheck:deno` type-checks them, all eight.
+  `npm run typecheck:deno` type-checks them, all nine.
 
 `@` maps to `./src`. Section numbers in `docs/GUIDELINES.md` are cited across
 the source and are permanent; never renumber them. `docs/README.md` indexes
