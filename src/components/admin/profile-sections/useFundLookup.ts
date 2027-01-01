@@ -1,12 +1,15 @@
 /**
  * The fund library as a lookup by id, for the policy form's fund picker and
- * the schedule's Funds blocks. It shares its cache with the Fund library tab
- * (`productKeys.funds()`), archived funds included, so a policy holding an
- * archived fund still reads its figures.
+ * the schedule's Funds blocks. Archived funds are included, so a policy holding
+ * an archived fund still reads its figures.
  *
  * The list stops at 500 funds (`truncated`). Pass the ids a policy holds, and
  * any of them the list lacks are fetched by id, so a fund beyond the first
  * page is never taken for one that is not in the library.
+ *
+ * It is kept under a name of its own. The Fund library tab keeps every page,
+ * without `truncated`, so neither can read the other's list. A change to a fund
+ * renews both.
  */
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -19,7 +22,7 @@ const NO_IDS: readonly string[] = [];
 
 export function useFundLookup(heldIds: readonly (string | null)[] = NO_IDS) {
   const query = useQuery({
-    queryKey: productKeys.funds(),
+    queryKey: productKeys.fundsFirstPage(),
     queryFn: () => fundsApi.list({ includeArchived: true }),
     staleTime: 5 * 60 * 1000,
   });
