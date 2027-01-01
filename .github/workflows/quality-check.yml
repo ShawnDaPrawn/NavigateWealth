@@ -17,8 +17,8 @@ concurrency:
   group: quality-check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The gates run as three parallel jobs, and `quality-check` — the job branch
-# protection requires — waits for all three and decides. Each job writes the
+# The gates run as parallel jobs, and `quality-check` — the job branch
+# protection requires — waits for all of them and decides. Each job writes the
 # same quality-*.exit / *.count files the single job used to, exports them as
 # job outputs, and `quality-check` writes them back and runs the unchanged
 # "Enforce quality gates" script. A job that dies before exporting leaves its
@@ -349,13 +349,16 @@ jobs:
           path: quality-*
           if-no-files-found: ignore
 
-  vitest:
+  tests:
+    # The whole suite with coverage, in four parts side by side. On one runner it had
+    # grown to between 22 and 38 minutes, near the limit it had of 45.
     runs-on: ubuntu-latest
-    # The longest job: the whole suite with coverage takes about ten minutes.
-    timeout-minutes: 45
-
-    outputs:
-      test: ${{ steps.results.outputs.test }}
+    timeout-minutes: 30
+    strategy:
+      # Each part says what it found, also when another one has failed already.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -376,7 +379,59 @@ jobs:
       - name: Build (for the tests' fixtures; gated in static-checks)
         # Some tests read what the build generates: figma-asset-weight.test.ts
         # requires the WebP cache in CI. The build is GATED in static-checks;
-        # here it only has to exist, and its log feeds the issue snapshot.
+        # here it only has to exist.
+        continue-on-error: true
+        env:
+          SEO_REQUIRE_ARTICLES: 'false'
+        run: npm run build
+
+      - name: Run a quarter of Vitest (with coverage)
+        # `default` prints failures and unhandled errors to this log. `blob` keeps
+        # the results and the coverage for the job below.
+        run: npm test -- --coverage --shard=${{ matrix.part }}/4 --reporter=default --reporter=blob
+
+      - name: Hand on the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-part-${{ matrix.part }}
+          path: .vitest-reports/
+          include-hidden-files: true
+          if-no-files-found: error
+          # A part that is run again replaces what it handed on the first time.
+          overwrite: true
+          retention-days: 1
+
+  vitest:
+    # Puts the four parts together and holds the coverage limits, which are only
+    # true of the whole. It runs after a failed part too, so that the failure is
+    # reported once and in full.
+    needs: tests
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # To fetch what the parts handed on.
+      actions: read
+    outputs:
+      test: ${{ steps.results.outputs.test }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          # .nvmrc is the one place the PR gates' Node version is set.
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build (for the issue snapshot; gated in static-checks)
+        if: ${{ github.event_name != 'pull_request' }}
         shell: bash
         env:
           SEO_REQUIRE_ARTICLES: 'false'
@@ -386,13 +441,11 @@ jobs:
           echo "${PIPESTATUS[0]}" > quality-build.exit
           exit 0
 
-      - name: Run Vitest (with coverage gate)
-        # Runs the suite WITH coverage so the regression floor in
-        # vitest.config.ts is enforced: if coverage drops below the configured
-        # thresholds, Vitest exits non-zero and this step's exit code (gated in
-        # "Enforce quality gates") fails the job. Local `npm test` stays
-        # coverage-free for speed. Floors are intentionally set just below the
-        # current (low) coverage and ratchet up as characterization tests grow.
+      - name: Put the parts together (with coverage gate)
+        # Enforces the regression floor in vitest.config.ts: if coverage drops
+        # below the configured thresholds, or a test failed in any part, Vitest
+        # exits non-zero and this step's exit code (gated in "Enforce quality
+        # gates") fails the job. A part that is missing fails it as well.
         #
         # Two reporters: json writes quality-vitest-report.json for the issue
         # snapshot, and default prints failures and unhandled errors to this log.
@@ -400,29 +453,20 @@ jobs:
         # an unhandled error looked clean apart from the exit code (PR #536), and
         # a failing test on main could only be found in the snapshot.
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set +e
           {
-            npm test -- --coverage --reporter=default --reporter=json --outputFile=quality-vitest-report.json &&
+            for part in 1 2 3 4; do
+              gh run download ${{ github.run_id }} --name "test-part-$part" --dir .vitest-reports
+            done
+            ls -l .vitest-reports/blob-{1,2,3,4}-4.json &&
+              npm test -- --merge-reports --coverage --reporter=default --reporter=json --outputFile=quality-vitest-report.json &&
               node scripts/ops/check-file-coverage.mjs frontend coverage/coverage-summary.json
           } 2>&1 | tee quality-test.log
           echo "${PIPESTATUS[0]}" > quality-test.exit
-          exit 0
-
-      - name: Run FNA intake test suite
-        shell: bash
-        run: |
-          set +e
-          npm test -- src/supabase/functions/server/__tests__/fna-intake- src/components/client/fna-intake/__tests__/ src/shared/fna-intake/__tests__/ 2>&1 | tee quality-fna-intake-test.log
-          echo "${PIPESTATUS[0]}" > quality-fna-intake-test.exit
-          exit 0
-
-      - name: Run form prefill test suite
-        shell: bash
-        run: |
-          set +e
-          npm test -- src/supabase/functions/server/__tests__/form-prefill- src/supabase/functions/server/__tests__/esign-prefill.test.ts src/components/admin/modules/risk-planning-fna/components/__tests__/Step1InformationGathering.prefill-guard.test.ts 2>&1 | tee quality-form-prefill-test.log
-          echo "${PIPESTATUS[0]}" > quality-form-prefill-test.exit
           exit 0
 
       - name: Run dependency audit (for the issue snapshot; gated in static-checks)
@@ -573,7 +617,7 @@ jobs:
   quality-check:
     # The required check. Runs even when a gate job failed, so a red gate
     # reports here as a failure rather than as a skipped check.
-    needs: [static-checks, vitest, backend-coverage]
+    needs: [static-checks, tests, vitest, backend-coverage]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -713,11 +757,12 @@ jobs:
         shell: bash
         env:
           STATIC_CHECKS_RESULT: ${{ needs.static-checks.result }}
+          TESTS_RESULT: ${{ needs.tests.result }}
           VITEST_RESULT: ${{ needs.vitest.result }}
           BACKEND_COVERAGE_RESULT: ${{ needs.backend-coverage.result }}
         run: |
           failed=0
-          for pair in "static-checks:$STATIC_CHECKS_RESULT" "vitest:$VITEST_RESULT" "backend-coverage:$BACKEND_COVERAGE_RESULT"; do
+          for pair in "static-checks:$STATIC_CHECKS_RESULT" "tests:$TESTS_RESULT" "vitest:$VITEST_RESULT" "backend-coverage:$BACKEND_COVERAGE_RESULT"; do
             job="${pair%%:*}"
             result="${pair#*:}"
             if [ "$result" != "success" ]; then

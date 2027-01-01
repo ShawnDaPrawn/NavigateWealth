@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { expect, it } from 'vitest';
 import type { LegalDocumentDetailResponse, LegalDocumentVersionResponse } from '../../types';
 import {

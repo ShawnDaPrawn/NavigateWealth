@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Tests for useIsMobile hook.
  * Mocks window.matchMedia and window.innerWidth.

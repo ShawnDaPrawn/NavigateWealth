@@ -170,9 +170,7 @@ Sequenced after WS0; runs in parallel with WS1/WS2. The order inside matters:
    an old route gets one when you touch it.
 3. Browser journeys in CI (A9): done. `e2e-smoke` runs sign-in, quote and signing on
    every pull request ([`e2e/README.md`](../e2e/README.md)).
-4. **Two CI steps that nothing reads (A11).** The FNA intake and form prefill steps in
-   `quality-check.yml` write an `.exit` file that no job checks, and their suites also run
-   in the main test step. Delete the steps, or make the job fail on them.
+4. Two CI steps that nothing read (A11): done, 2027-01-01. They ran suites a second time.
 
 ---
 

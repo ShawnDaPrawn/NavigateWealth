@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Tests for the shared PWA display-mode detection.
  *

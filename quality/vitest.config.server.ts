@@ -50,7 +50,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: baseConfig.resolve,
   test: {
-    environment: 'jsdom',
+    environment: 'node',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
