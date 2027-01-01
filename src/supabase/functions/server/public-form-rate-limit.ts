@@ -41,17 +41,14 @@
  * and loud rather than closed and quiet. Revisit if spam volume ever makes the
  * other side of that trade cheaper.
  *
- * STILL OUTSTANDING (the other half of S11)
- * ------------------------------------------
- * Each check is a read-modify-write and is NOT atomic, so simultaneous requests
- * can both read the same count and both be admitted. Auth already has the
- * atomic path (`check_auth_rate_limit_91ed8379`, migration 20260821000001);
- * extending a Postgres-backed counter to these forms is a separate change with
- * its own migration, and is tracked as WS0.2's remaining half in
- * `docs/ROADMAP.md`. The race admits a small burst — it does not
- * restore the unlimited-by-rotation hole this module closes.
+ * REQUESTS THAT ARRIVE TOGETHER
+ * -----------------------------
+ * The count is made in the database, in one step for both dimensions (migration
+ * `take_from_limits`), so a script that sends a hundred at once gets no more of them
+ * through than one that sends them in a row. A refused request is not counted: an
+ * over-limit caller cannot extend their own window by continuing to hammer the endpoint.
  */
-import { createKvRepository } from './repositories/kv-repository.ts';
+import { fullHourlyLimit } from './repositories/request-limits.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import {
   extractClientIp,
@@ -60,25 +57,19 @@ import {
 
 const log = createModuleLogger('public-form-rate-limit');
 
-/**
- * Every public form that is limited, also the KV namespace segment. The nightly
- * cleanup goes by this list, so a scope added here is cleared there too.
- */
-export const PUBLIC_FORM_SCOPES = [
-  'contact',
-  'quote',
-  'quote-details',
-  'consultation',
-  'csp-report',
-  'runtime-client',
-  'newsletter-subscribe',
-  'newsletter-unsubscribe',
-  'form-request',
-  'vasco-handoff',
-  'vasco-chat',
-] as const;
-
-export type PublicFormScope = (typeof PUBLIC_FORM_SCOPES)[number];
+/** Every public form that is limited, also the KV namespace segment. */
+export type PublicFormScope =
+  | 'contact'
+  | 'quote'
+  | 'quote-details'
+  | 'consultation'
+  | 'csp-report'
+  | 'runtime-client'
+  | 'newsletter-subscribe'
+  | 'newsletter-unsubscribe'
+  | 'form-request'
+  | 'vasco-handoff'
+  | 'vasco-chat';
 
 /** Submissions per email address per window. Matches the previous behaviour. */
 export const EMAIL_LIMIT_PER_HOUR = 5;
@@ -134,47 +125,16 @@ export const FORM_REQUEST_IP_LIMIT_PER_HOUR = 30;
  */
 export const VASCO_CHAT_IP_LIMIT_PER_HOUR = 60;
 
-const WINDOW_MS = 60 * 60 * 1000;
-
-interface RateBucket {
-  timestamps: number[];
-}
-
-/**
- * Namespace keeps the historical `rate_limit:<scope>:<id>` key shape. That is a
- * contract, not a detail: `kv-cleanup-service.ts` sweeps expired entries by that
- * prefix, so changing the shape here would orphan every bucket this module
- * writes and leak KV rows forever.
- */
-const buckets = createKvRepository<RateBucket>('rate_limit:');
-
 export interface PublicFormRateLimitResult {
   allowed: boolean;
   /** Which dimension rejected the request. Absent when allowed. */
   limitedBy?: 'email' | 'ip';
 }
 
-/**
- * Record an attempt against one dimension and report whether it is over budget.
- *
- * Returns `null` when the store could not be consulted, which the caller treats
- * as "allow" per the fail posture documented above.
- */
-async function consume(id: string, limit: number, now: number): Promise<boolean | null> {
+/** Fail-open, for the reasons above: a store that does not answer refuses nobody. */
+async function fullLimit(limits: { id: string; most: number }[]): Promise<string | null> {
   try {
-    const existing = await buckets.get(id);
-    const recent = Array.isArray(existing?.timestamps)
-      ? existing.timestamps.filter((t) => now - t < WINDOW_MS)
-      : [];
-
-    if (recent.length >= limit) {
-      // Deliberately NOT re-persisted: an over-limit caller must not be able to
-      // extend their own window by continuing to hammer the endpoint.
-      return false;
-    }
-
-    await buckets.put(id, { timestamps: [...recent, now] });
-    return true;
+    return await fullHourlyLimit(limits);
   } catch (error) {
     log.error('Rate limit store unavailable; allowing submission (fail-open)', error);
     return null;
@@ -193,29 +153,21 @@ export async function checkPublicFormRateLimit(
   email: string,
   getHeader: HeaderGetter,
 ): Promise<PublicFormRateLimitResult> {
-  const now = Date.now();
-  const normalizedEmail = email.trim().toLowerCase();
-
-  const emailAllowed = await consume(`${scope}:${normalizedEmail}`, EMAIL_LIMIT_PER_HOUR, now);
-  if (emailAllowed === false) {
-    log.info('Public form rate limit exceeded (email)', { scope, email: normalizedEmail });
+  const emailId = `${scope}:${email.trim().toLowerCase()}`;
+  const clientIp = extractClientIp(getHeader);
+  // No resolvable IP (local dev, or a proxy that strips the headers): the email
+  // dimension still applies.
+  const full = await fullLimit([
+    { id: emailId, most: EMAIL_LIMIT_PER_HOUR },
+    ...(clientIp ? [{ id: `${scope}:ip:${clientIp}`, most: IP_LIMIT_PER_HOUR }] : []),
+  ]);
+  if (full === null) return { allowed: true };
+  if (full === emailId) {
+    log.info('Public form rate limit exceeded (email)', { scope });
     return { allowed: false, limitedBy: 'email' };
   }
-
-  const clientIp = extractClientIp(getHeader);
-  if (!clientIp) {
-    // No resolvable IP (local dev, or a proxy that strips the headers). The
-    // email dimension still applied above; there is nothing further to check.
-    return { allowed: true };
-  }
-
-  const ipAllowed = await consume(`${scope}:ip:${clientIp}`, IP_LIMIT_PER_HOUR, now);
-  if (ipAllowed === false) {
-    log.warn('Public form rate limit exceeded (ip)', { scope, clientIp });
-    return { allowed: false, limitedBy: 'ip' };
-  }
-
-  return { allowed: true };
+  log.warn('Public form rate limit exceeded (ip)', { scope, clientIp });
+  return { allowed: false, limitedBy: 'ip' };
 }
 
 /**
@@ -227,7 +179,7 @@ export async function checkPublicFormRateLimit(
  * empty email there would bucket every caller under one key and let a single
  * bot exhaust the budget for everyone, so this takes the IP dimension alone.
  *
- * Fail-open, like `consume`: if the bucket store cannot be reached the request
+ * Fail-open as well: if the bucket store cannot be reached the request
  * proceeds. A store that is down will fail the subsequent write anyway, and
  * refusing all reports on a transient hiccup loses the evidence this endpoint
  * exists to collect.
@@ -244,8 +196,7 @@ export async function checkIpOnlyRateLimit(
     return { allowed: true };
   }
 
-  const allowed = await consume(`${scope}:ip:${clientIp}`, limit, Date.now());
-  if (allowed === false) {
+  if (await fullLimit([{ id: `${scope}:ip:${clientIp}`, most: limit }])) {
     log.warn('IP rate limit exceeded', { scope, clientIp, limit });
     return { allowed: false, limitedBy: 'ip' };
   }

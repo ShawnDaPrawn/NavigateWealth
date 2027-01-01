@@ -5,13 +5,7 @@
  * It keeps public use bounded without changing authenticated Vasco flows.
  */
 
-import {
-  guardrailKeys,
-  guardrailStore,
-  type VascoGuardrailStore,
-  type UsageKey,
-} from './repositories/vasco-guardrails-repository.ts';
-export type { VascoGuardrailStore } from './repositories/vasco-guardrails-repository.ts';
+import { takeFromLimits } from './repositories/request-limits.ts';
 import { VASCO_PUBLIC_MAX_MESSAGES } from '../../../shared/vasco-public-limits.ts';
 
 export const VASCO_PUBLIC_LIMITS = {
@@ -48,8 +42,6 @@ export interface VascoPublicGuardrailInput {
   ip: string;
   visitorId?: string;
   messages: VascoPublicGuardrailMessage[];
-  now?: number;
-  store?: VascoGuardrailStore;
 }
 
 export interface VascoPublicGuardrailResult {
@@ -63,11 +55,7 @@ export interface VascoPublicGuardrailResult {
   safetyIdentifier: string;
 }
 
-interface CounterEntry {
-  count?: number;
-  estimatedTokens?: number;
-  updatedAt?: string;
-}
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const FINANCE_ALLOW_PATTERNS = [
   /\b(finance|financial|money|wealth|advisor|adviser|advice|planning|plan)\b/i,
@@ -134,14 +122,6 @@ const REQUEST_OPENING = /^(can you|please)\b((\s+\w+){1,3}?\s+me\b)?/i;
 const FOLLOW_ON =
   /^((who|what|when|where|why|how( much| many| long| soon)?)( \w+)?|(what|how) about .+|what happens next|.*\b(explain|example|more)( please)?)\W*$/i;
 
-function dayStamp(now: number): string {
-  return new Date(now).toISOString().slice(0, 10);
-}
-
-function burstStamp(now: number): string {
-  return String(Math.floor(now / VASCO_PUBLIC_LIMITS.burstWindowMs));
-}
-
 function stableHash(value: string): string {
   let hash = 2166136261;
   for (let i = 0; i < value.length; i++) {
@@ -154,33 +134,6 @@ function stableHash(value: string): string {
 function normalizeIdentifier(value: string | undefined, fallback: string): string {
   const cleaned = typeof value === 'string' ? value.trim().slice(0, 128) : '';
   return cleaned || fallback;
-}
-
-function getCount(value: unknown): number {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (!value || typeof value !== 'object') return 0;
-  const entry = value as CounterEntry;
-  return typeof entry.count === 'number' && Number.isFinite(entry.count) ? entry.count : 0;
-}
-
-function getEstimatedTokens(value: unknown): number {
-  if (!value || typeof value !== 'object') return 0;
-  const entry = value as CounterEntry;
-  return typeof entry.estimatedTokens === 'number' && Number.isFinite(entry.estimatedTokens)
-    ? entry.estimatedTokens
-    : 0;
-}
-
-async function setCount(
-  store: VascoGuardrailStore,
-  key: UsageKey,
-  count: number,
-  now: number,
-): Promise<void> {
-  await store.set(key, {
-    count,
-    updatedAt: new Date(now).toISOString(),
-  });
 }
 
 function latestUserMessage(messages: VascoPublicGuardrailMessage[]): string {
@@ -252,8 +205,6 @@ export async function evaluateVascoPublicGuardrails({
   ip,
   visitorId,
   messages,
-  now = Date.now(),
-  store = guardrailStore,
 }: VascoPublicGuardrailInput): Promise<VascoPublicGuardrailResult> {
   const normalizedIp = normalizeIdentifier(ip, 'unknown');
   const normalizedVisitorId = normalizeIdentifier(visitorId, FALLBACK_VISITOR_ID);
@@ -326,26 +277,33 @@ export async function evaluateVascoPublicGuardrails({
       });
     }
 
-    const { visitorKey, ipKey, burstKey, budgetKey } = guardrailKeys(
-      dayStamp(now),
-      visitorHash,
-      ipHash,
-      burstStamp(now),
-    );
+    // Counted in the database in one step, and only when all four have room: each
+    // question that gets through is paid for, also when a script sends a hundred at once.
+    const budget = {
+      key: 'vasco:guardrails:budget',
+      most: VASCO_PUBLIC_LIMITS.dailyEstimatedTokens,
+      windowMs: DAY_MS,
+      amount: estimatedTokens,
+    };
+    const burst = {
+      key: `vasco:guardrails:burst:${visitorHash}:${ipHash}`,
+      most: VASCO_PUBLIC_LIMITS.burst,
+      windowMs: VASCO_PUBLIC_LIMITS.burstWindowMs,
+    };
+    const visitor = {
+      key: `vasco:guardrails:visitor:${visitorHash}`,
+      most: VASCO_PUBLIC_LIMITS.visitorDaily,
+      windowMs: DAY_MS,
+    };
+    const address = {
+      key: `vasco:guardrails:ip:${ipHash}`,
+      most: VASCO_PUBLIC_LIMITS.ipDaily,
+      windowMs: DAY_MS,
+    };
+    const { full, used } = await takeFromLimits([budget, burst, visitor, address]);
+    const left = Math.max(0, Math.min(visitor.most - used[2], address.most - used[3]));
 
-    const [visitorEntry, ipEntry, burstEntry, budgetEntry] = await Promise.all([
-      store.get(visitorKey),
-      store.get(ipKey),
-      store.get(burstKey),
-      store.get(budgetKey),
-    ]);
-
-    const visitorCount = getCount(visitorEntry);
-    const ipCount = getCount(ipEntry);
-    const burstCount = getCount(burstEntry);
-    const dailyEstimatedTokens = getEstimatedTokens(budgetEntry);
-
-    if (dailyEstimatedTokens + estimatedTokens > VASCO_PUBLIC_LIMITS.dailyEstimatedTokens) {
+    if (full === budget) {
       return denied({
         status: 429,
         code: 'circuit_breaker',
@@ -356,28 +314,19 @@ export async function evaluateVascoPublicGuardrails({
       });
     }
 
-    if (burstCount >= VASCO_PUBLIC_LIMITS.burst) {
+    if (full === burst) {
       return denied({
         status: 429,
         code: 'rate_limited',
         analyticsEvent: 'rate_limited',
         reason: 'Please wait a few minutes before asking Vasco another question.',
-        remaining: Math.max(
-          0,
-          Math.min(
-            VASCO_PUBLIC_LIMITS.visitorDaily - visitorCount,
-            VASCO_PUBLIC_LIMITS.ipDaily - ipCount,
-          ),
-        ),
+        remaining: left,
         estimatedTokens,
         safetyIdentifier,
       });
     }
 
-    if (
-      visitorCount >= VASCO_PUBLIC_LIMITS.visitorDaily ||
-      ipCount >= VASCO_PUBLIC_LIMITS.ipDaily
-    ) {
+    if (full) {
       return denied({
         status: 429,
         code: 'rate_limited',
@@ -389,33 +338,7 @@ export async function evaluateVascoPublicGuardrails({
       });
     }
 
-    const nextVisitorCount = visitorCount + 1;
-    const nextIpCount = ipCount + 1;
-    const nextBurstCount = burstCount + 1;
-
-    await Promise.all([
-      setCount(store, visitorKey, nextVisitorCount, now),
-      setCount(store, ipKey, nextIpCount, now),
-      setCount(store, burstKey, nextBurstCount, now),
-      store.set(budgetKey, {
-        estimatedTokens: dailyEstimatedTokens + estimatedTokens,
-        updatedAt: new Date(now).toISOString(),
-      }),
-    ]);
-
-    return {
-      allowed: true,
-      status: 200,
-      remaining: Math.max(
-        0,
-        Math.min(
-          VASCO_PUBLIC_LIMITS.visitorDaily - nextVisitorCount,
-          VASCO_PUBLIC_LIMITS.ipDaily - nextIpCount,
-        ),
-      ),
-      estimatedTokens,
-      safetyIdentifier,
-    };
+    return { allowed: true, status: 200, remaining: left - 1, estimatedTokens, safetyIdentifier };
   } catch {
     return denied({
       status: 503,

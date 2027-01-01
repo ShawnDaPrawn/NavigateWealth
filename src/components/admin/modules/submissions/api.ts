@@ -11,7 +11,6 @@ import type {
   InboxClients,
   SubmissionClient,
   Submission,
-  CreateSubmissionInput,
   UpdateSubmissionInput,
   SubmissionsFilters,
 } from './types';
@@ -36,15 +35,6 @@ export const submissionsApi = {
    */
   async getById(id: string): Promise<Submission> {
     const response = await api.get<{ success: boolean; data: Submission }>(`/submissions/${id}`);
-    return response.data;
-  },
-
-  /**
-   * Create a new submission.
-   * Called by website form components once they are complete.
-   */
-  async create(input: CreateSubmissionInput): Promise<Submission> {
-    const response = await api.post<{ success: boolean; data: Submission }>('/submissions', input);
     return response.data;
   },
 

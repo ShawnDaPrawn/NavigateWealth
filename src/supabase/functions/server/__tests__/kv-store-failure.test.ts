@@ -55,6 +55,7 @@ const everyRequest: [name: string, words: string, ask: () => Promise<unknown>][]
   ['mdel', WRITE, () => kv.mdel(['a'])],
   ['delIfFieldEquals', WRITE, () => kv.delIfFieldEquals('a', 'f', '1')],
   ['mdelUnlessFieldEquals', WRITE, () => kv.mdelUnlessFieldEquals(['a'], 'f', '1')],
+  ['takeFromLimits', WRITE, () => kv.takeFromLimits([{ key: 'a', most: 1, windowMs: 60_000 }])],
 ];
 
 describe('a request the database did not answer', () => {

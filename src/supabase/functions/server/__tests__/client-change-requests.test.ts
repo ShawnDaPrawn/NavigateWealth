@@ -4,12 +4,9 @@
  *
  * "Make a Change" used to post to the public POST /submissions with the anon
  * key, carrying a client id the browser chose. Anyone could file a change
- * request against any client. Now:
- *
- *   - POST /client-portal/change-requests takes the client from the session,
- *     and only for one of the client's own active policies;
- *   - the public POST /submissions refuses a change request, or anything that
- *     claims the client portal as its channel.
+ * request against any client. Now POST /client-portal/change-requests takes the
+ * client from the session, and only for one of the client's own active
+ * policies. The public address is gone.
  *
  * Real: route wiring, validation, the in-memory KV, the submissions service.
  * Stubbed: the auth guard (role-aware stand-in) and the logger.
@@ -58,7 +55,6 @@ const { kvStore, request } = await import('./helpers/contract-harness.ts');
 const portal = (await import('../client-portal-routes.ts')).default;
 const { CHANGE_REQUESTS_PER_HOUR, changeRequestIndexKey } =
   await import('../client-portal-routes.ts');
-const submissions = (await import('../submissions-routes.ts')).default;
 
 const submissionsStored = () =>
   [...kvStore.entries()]
@@ -202,45 +198,6 @@ describe('POST /client-portal/change-requests', () => {
       retirement_planning: [{ id: 'p1' }],
     });
     expect((await send('client-a', body())).status).toBe(201);
-  });
-});
-
-describe('POST /submissions (public) no longer takes change requests', () => {
-  const publicPost = (payload: unknown) =>
-    request(submissions, '/', { method: 'POST', body: payload, auth: false });
-
-  it('refuses a change request', async () => {
-    const res = await publicPost({
-      type: 'change_request',
-      sourceChannel: 'website_form',
-      submitterEmail: 'someone@example.com',
-      payload: { clientId: 'client-a', changeType: 'bank_account_change' },
-    });
-    expect(res.status).toBe(401);
-    expect(await res.json()).toMatchObject({ code: 'SIGN_IN_REQUIRED' });
-    expect(submissionsStored()).toHaveLength(0);
-  });
-
-  it('refuses anything that claims the client portal as its channel', async () => {
-    const res = await publicPost({
-      type: 'contact',
-      sourceChannel: 'client_portal',
-      submitterEmail: 'someone@example.com',
-      payload: { message: 'hi' },
-    });
-    expect(res.status).toBe(401);
-    expect(submissionsStored()).toHaveLength(0);
-  });
-
-  it('still takes a website contact form', async () => {
-    const res = await publicPost({
-      type: 'contact',
-      sourceChannel: 'website_form',
-      submitterEmail: 'someone@example.com',
-      payload: { message: 'hi' },
-    });
-    expect(res.status).toBe(201);
-    expect(submissionsStored()).toHaveLength(1);
   });
 });
 
