@@ -4,7 +4,7 @@ import { Personnel, PermissionSet } from '../types';
 import { Avatar, AvatarFallback, AvatarImage } from '../../../../ui/avatar';
 import { PermissionSummaryBadge } from './PermissionSummaryBadge';
 import { StatusPill } from './StatusPill';
-import { useAllPermissions } from '../hooks';
+import { useAllPermissions, useCurrentUserPermissions } from '../hooks';
 
 interface PersonnelTableProps {
   data: Personnel[];
@@ -13,12 +13,14 @@ interface PersonnelTableProps {
 }
 
 export function PersonnelTable({ data, onRowClick, roles }: PersonnelTableProps) {
-  // Bulk-fetch all permission sets for the summary column
+  // Bulk-fetch all permission sets for the summary column. Who may not manage permissions
+  // may not read them either, and gets no such column.
+  const seesPermissions = useCurrentUserPermissions().canDo('personnel', 'manage_permissions');
   const {
     data: allPermissions = [],
     isLoading: permissionsLoading,
     isError: permissionsFailed,
-  } = useAllPermissions();
+  } = useAllPermissions(seesPermissions);
 
   // Build a lookup map: personnelId → PermissionSet
   const permissionsMap = useMemo(() => {
@@ -31,7 +33,7 @@ export function PersonnelTable({ data, onRowClick, roles }: PersonnelTableProps)
     return map;
   }, [allPermissions]);
 
-  const columns: Column<Personnel>[] = [
+  const all: Column<Personnel>[] = [
     {
       key: 'name',
       title: 'Name',
@@ -119,6 +121,7 @@ export function PersonnelTable({ data, onRowClick, roles }: PersonnelTableProps)
       width: '100px',
     },
   ];
+  const columns = all.filter(({ title }) => seesPermissions || title !== 'Permissions');
 
   return (
     <DataTable

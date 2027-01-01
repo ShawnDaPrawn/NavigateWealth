@@ -13,18 +13,12 @@
  */
 
 import { useState, useMemo, useCallback } from 'react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '../../../ui/dropdown-menu';
 import { ArticleReshareDialog } from './components/ArticleReshareDialog';
+import { ArticleRowMenu } from './components/ArticleRowMenu';
 
 import { Badge } from '../../../ui/badge';
 import { Card, CardContent } from '../../../ui/card';
-import { Mail, MoreHorizontal, Eye, Copy, Archive, Trash2, Clock, Star, X } from 'lucide-react';
+import { Eye, Clock, Star, X } from 'lucide-react';
 import { cn } from '../../../ui/utils';
 import { DsButton, DsSegmented, DsState, useConfirm } from '../../layout/page';
 
@@ -48,13 +42,19 @@ import { toast } from 'sonner';
 interface ArticlesListViewProps {
   onCreateNew: () => void;
   onEditArticle: (article: Article) => void;
+  /** Whether this colleague may email an article to subscribers again. */
+  canPublish?: boolean;
 }
 
 type ViewMode = 'table' | 'cards';
 type SortField = 'updated_at' | 'created_at' | 'title' | 'view_count' | 'published_at';
 type SortDir = 'asc' | 'desc';
 
-export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListViewProps) {
+export function ArticlesListView({
+  onCreateNew,
+  onEditArticle,
+  canPublish = true,
+}: ArticlesListViewProps) {
   const [resendArticle, setResendArticle] = useState<Article | null>(null);
   // ── Data ─────────────────────────────────────────────────────────────
   const { articles, isLoading, error, refetch } = useArticles();
@@ -540,65 +540,33 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
                         <DsButton size="sm" onClick={() => onEditArticle(article)}>
                           Edit
                         </DsButton>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <DsButton
-                              size="sm"
-                              variant="ghost"
-                              aria-label={`More actions for ${article.title}`}
-                              disabled={isBusy}
-                            >
-                              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                            </DsButton>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {article.status === 'published' && (
-                              <DropdownMenuItem onSelect={() => setResendArticle(article)}>
-                                <Mail className="h-4 w-4" aria-hidden="true" />
-                                Resend by email
-                              </DropdownMenuItem>
-                            )}
-                            <DropdownMenuItem onSelect={() => handleDuplicate(article.id)}>
-                              <Copy className="h-4 w-4" aria-hidden="true" />
-                              Duplicate
-                            </DropdownMenuItem>
-                            {article.status !== 'archived' && (
-                              <DropdownMenuItem
-                                onSelect={async () => {
-                                  const ok = await confirm({
-                                    title: 'Archive article',
-                                    description:
-                                      article.status === 'published'
-                                        ? `Archive "${article.title}"? It is published and will be taken off the live site.`
-                                        : `Archive "${article.title}"?`,
-                                    confirmLabel: 'Archive',
-                                    destructive: true,
-                                  });
-                                  if (ok) archiveArticles({ ids: [article.id], mode: 'single' });
-                                }}
-                              >
-                                <Archive className="h-4 w-4" aria-hidden="true" />
-                                Archive
-                              </DropdownMenuItem>
-                            )}
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              className="text-red-600 focus:text-red-700"
-                              onSelect={async () => {
-                                const ok = await confirm({
-                                  title: 'Delete article',
-                                  description: `Permanently delete "${article.title}"? This cannot be undone.`,
-                                  confirmLabel: 'Delete',
-                                  destructive: true,
-                                });
-                                if (ok) deleteArticles({ ids: [article.id], mode: 'single' });
-                              }}
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        <ArticleRowMenu
+                          article={article}
+                          disabled={isBusy}
+                          onResend={canPublish ? () => setResendArticle(article) : undefined}
+                          onDuplicate={() => handleDuplicate(article.id)}
+                          onArchive={async () => {
+                            const ok = await confirm({
+                              title: 'Archive article',
+                              description:
+                                article.status === 'published'
+                                  ? `Archive "${article.title}"? It is published and will be taken off the live site.`
+                                  : `Archive "${article.title}"?`,
+                              confirmLabel: 'Archive',
+                              destructive: true,
+                            });
+                            if (ok) archiveArticles({ ids: [article.id], mode: 'single' });
+                          }}
+                          onDelete={async () => {
+                            const ok = await confirm({
+                              title: 'Delete article',
+                              description: `Permanently delete "${article.title}"? This cannot be undone.`,
+                              confirmLabel: 'Delete',
+                              destructive: true,
+                            });
+                            if (ok) deleteArticles({ ids: [article.id], mode: 'single' });
+                          }}
+                        />
                       </div>
                     </td>
                   </tr>

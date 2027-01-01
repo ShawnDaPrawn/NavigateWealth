@@ -474,8 +474,9 @@ them but cannot complete them.
 - **Decide whether other staff roles may work in the admin.** Only administrators can
   open it (`requireAdmin`, `canOpenAdmin`). A colleague invited as adviser,
   paraplanner or compliance officer reads that their account is ready and that the
-  admin is not open to them yet. Opening it needs a permission check for each module
-  on the server, and an adviser may see only their own clients.
+  admin is not open to them yet. The server already goes by the modules and actions a
+  super admin gave a colleague (`admin-modules.ts`). Opening the admin to another role
+  still needs the checks by role changed, and an adviser may see only their own clients.
 - **Decide how a client gets an adviser.** The data, the portal's "My adviser" page and
   the access rules are there. No screen assigns the first one.
 - **Decide whether staff close a client's account themselves.** The server can close one

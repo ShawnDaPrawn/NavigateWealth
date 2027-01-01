@@ -11,7 +11,7 @@
 import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
-import { requireAdmin } from './auth-mw.ts';
+import { NOT_GIVEN, requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { ArticleReshareSchema } from './publications-validation.ts';
@@ -26,6 +26,7 @@ import {
 import {
   generateSlug,
   kickArticleNotificationJob,
+  mayNotPublish,
   type Article,
 } from './publications-route-helpers.ts';
 import { readingMinutes } from '../../../shared/publications/articleText.ts';
@@ -77,6 +78,8 @@ articlesRoutes.post('/articles', requireAdmin, async (c) => {
         400,
       );
     }
+
+    if (mayNotPublish(c, undefined, status)) return c.json(NOT_GIVEN, 403);
 
     const id = crypto.randomUUID();
     const slug = customSlug || generateSlug(title);
@@ -183,6 +186,7 @@ articlesRoutes.put('/articles/:id', requireAdmin, async (c) => {
     if (opened && opened !== existing.updated_at) {
       return c.json({ success: false, error: ARTICLE_CHANGED }, 409);
     }
+    if (mayNotPublish(c, existing.status, body.status)) return c.json(NOT_GIVEN, 403);
 
     // With two articles on one slug the public page shows only the first one stored, and
     // "not found" when that one is a draft.

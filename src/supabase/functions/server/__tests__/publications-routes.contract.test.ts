@@ -47,6 +47,7 @@ vi.mock('../stderr-logger.ts', async () =>
 vi.mock('../auth-mw.ts', async () => {
   const { makeRoleGate } = await import('./helpers/contract-harness.ts');
   return {
+    callerMay: () => true,
     requireAdmin: makeRoleGate(['admin'], 'FORBIDDEN'),
     requireAuth: makeRoleGate(['admin', 'client'], 'FORBIDDEN'),
   };

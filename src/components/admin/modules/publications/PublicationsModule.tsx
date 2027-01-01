@@ -429,6 +429,7 @@ export function PublicationsModule() {
           onBack={handleBackToList}
           onSaved={handleArticleSaved}
           backRef={leaveEditorRef}
+          canPublish={canPublish}
         />
       </div>
     );
@@ -516,7 +517,11 @@ export function PublicationsModule() {
 
         {/* Articles Tab */}
         <TabsContent value="articles" className="mt-6">
-          <ArticlesListView onCreateNew={handleCreateNew} onEditArticle={handleEditArticle} />
+          <ArticlesListView
+            onCreateNew={handleCreateNew}
+            onEditArticle={handleEditArticle}
+            canPublish={canPublish}
+          />
         </TabsContent>
 
         {/* Pipeline Tab */}
