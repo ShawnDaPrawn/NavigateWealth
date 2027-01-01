@@ -118,6 +118,26 @@ it('defers registration until load and keeps the admin screen usable if registra
   expect(screen.getByRole('main').textContent).toBe('Ready');
 });
 
+// An error here is outside every error screen: until January 2027 it left a blank page.
+it.each([
+  ['has nothing behind the name', { value: undefined }],
+  [
+    'refuses it',
+    {
+      get: () => {
+        throw new DOMException('Service worker is disabled', 'SecurityError');
+      },
+    },
+  ],
+])('opens in a browser that knows service workers but %s', async (_, serviceWorker) => {
+  vi.stubGlobal('navigator', Object.create(navigator, { serviceWorker }));
+  render(<App />);
+  expect(screen.getByRole('main').textContent).toBe('Ready');
+  await waitFor(() =>
+    expect(io.info).toHaveBeenCalledWith('SW registration failed', expect.anything()),
+  );
+});
+
 // Deliver events to just the app listeners. Global dispatch would also reach the test runner.
 it('reloads missing bundles, reports ambiguous React errors and ignores injected script failures', () => {
   const add = vi.spyOn(window, 'addEventListener');

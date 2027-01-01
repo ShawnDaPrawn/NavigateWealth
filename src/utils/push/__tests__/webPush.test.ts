@@ -111,6 +111,24 @@ describe('webPushSupport', () => {
     expect(webPushSupport()).toBe('unsupported');
   });
 
+  it.each([
+    ['nothing behind the name', { value: undefined }],
+    [
+      'service workers refused',
+      {
+        get: () => {
+          throw new DOMException('Service worker is disabled', 'SecurityError');
+        },
+      },
+    ],
+  ])('says unsupported with %s', (_, serviceWorker) => {
+    Object.defineProperty(window.navigator, 'serviceWorker', {
+      configurable: true,
+      ...serviceWorker,
+    });
+    expect(webPushSupport()).toBe('unsupported');
+  });
+
   it('says supported for a desktop browser with push', () => {
     expect(webPushSupport()).toBe('supported');
   });

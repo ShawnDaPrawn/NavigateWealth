@@ -21,9 +21,7 @@ import { authenticateUser, fnaErrorResponse } from '../fna-auth.ts';
 const app = new Hono();
 app.get('/guard', requireAuth, (c) => c.json({ ok: true }));
 app.get('/context', async (c) => c.json({ userId: (await getAuthContext(c)).userId }));
-app.get('/analysis', async (c) =>
-  c.json({ userId: (await authenticateUser(c.req.header('Authorization'))).id }),
-);
+app.get('/analysis', async (c) => c.json({ userId: (await authenticateUser(c)).id }));
 app.onError((error, c) =>
   error instanceof AuthError
     ? c.json({ error: error.message, code: error.code }, error.statusCode as 401)

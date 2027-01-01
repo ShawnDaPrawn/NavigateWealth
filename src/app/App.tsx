@@ -207,24 +207,22 @@ export default function App() {
       // offer one to the shell's `capacitor://` address at all.
       if (isNativeApp()) return;
 
-      // 1. Register Service Worker (All environments to allow install testing)
-      if ('serviceWorker' in navigator) {
-        const registerSW = () => {
-          navigator.serviceWorker
-            .register('/service-worker.js')
-            .then((registration) => {
-              logger.info('SW registered', { registration });
-            })
-            .catch((registrationError) => {
-              logger.info('SW registration failed', { error: registrationError });
-            });
-        };
-
-        if (document.readyState === 'complete') {
-          registerSW();
-        } else {
-          window.addEventListener('load', registerSW);
+      // 1. Register Service Worker (All environments to allow install testing).
+      // The site needs none. Some browsers have nothing behind the name, or
+      // refuse it, and an error out here leaves the whole page blank.
+      const registerSW = async () => {
+        try {
+          const registration = await navigator.serviceWorker.register('/service-worker.js');
+          logger.info('SW registered', { registration });
+        } catch (error) {
+          logger.info('SW registration failed', { error });
         }
+      };
+
+      if (document.readyState === 'complete') {
+        void registerSW();
+      } else {
+        window.addEventListener('load', registerSW);
       }
     };
 

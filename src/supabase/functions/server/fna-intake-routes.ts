@@ -2,7 +2,7 @@
  * FNA Intake Routes — client-led financial discovery API
  */
 
-import { Hono } from 'npm:hono';
+import { Hono, type Context } from 'npm:hono';
 import {
   authenticateUser,
   fnaErrorResponse,
@@ -39,9 +39,7 @@ import {
 const fnaIntakeRoutes = new Hono();
 const log = createModuleLogger('fna-intake-routes');
 
-async function requireAuth(c: { req: { header: (name: string) => string | undefined } }) {
-  return authenticateUser(c.req.header('Authorization'), 'fna-intake');
-}
+const requireAuth = (c: Context) => authenticateUser(c, 'fna-intake');
 
 // Client scoping goes through the one shared policy in client-access.ts (self,
 // platform admin, or the client's ASSIGNED adviser). This file used to carry

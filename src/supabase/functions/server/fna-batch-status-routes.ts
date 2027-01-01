@@ -157,7 +157,7 @@ fnaBatchStatusRoutes.get('/client/:clientId', async (c) => {
     log.info('📥 GET /fna/batch-status/client/:clientId');
     const clientId = c.req.param('clientId')!;
 
-    const user = await authenticateUser(c.req.header('Authorization'), 'fna-batch-status');
+    const user = await authenticateUser(c, 'fna-batch-status');
     // The single client-scope policy: the client themself, a platform admin, or
     // the adviser ASSIGNED to this client. This checked `isFnaAdminRole`, which
     // counts every adviser as an admin — so any adviser could read the FNA

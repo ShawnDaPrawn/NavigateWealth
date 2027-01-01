@@ -110,6 +110,25 @@ for (const route of ROUTES) {
   });
 }
 
+// The first showed "Something went wrong" on every page to a visitor who blocks cookies, and
+// the second a blank page to one on 31 December 2026.
+test('the website opens in a browser that refuses storage and has no service worker', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    for (const name of ['localStorage', 'sessionStorage'])
+      Object.defineProperty(window, name, {
+        configurable: true,
+        get() {
+          throw new DOMException('Access is denied for this document.', 'SecurityError');
+        },
+      });
+    Object.defineProperty(Navigator.prototype, 'serviceWorker', { get: () => undefined });
+  });
+  await page.goto('/get-quote', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Personalised Quote/);
+});
+
 test('risk management providers occupy their own section between business cover and FAQs', async ({
   page,
 }) => {

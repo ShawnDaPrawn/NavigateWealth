@@ -36,7 +36,7 @@ app.get('', (c) => c.json({ service: 'estate-planning-fna', status: 'active' }))
 app.get('/client/:clientId/auto-populate', async (c) => {
   try {
     log.info('📥 GET /estate-planning-fna/client/:clientId/auto-populate');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'estate-planning-fna:auto-populate');
@@ -106,7 +106,7 @@ app.get('/client/:clientId/auto-populate', async (c) => {
 app.post('/save', async (c) => {
   try {
     log.info('POST /estate-planning-fna/save');
-    const authUser = await authenticateUser(c.req.header('Authorization'), 'estate-planning-fna');
+    const authUser = await authenticateUser(c, 'estate-planning-fna');
 
     const body = await c.req.json();
 
@@ -169,7 +169,7 @@ app.post('/save', async (c) => {
 app.get('/client/:clientId/sessions', async (c) => {
   try {
     log.info('📥 GET /estate-planning-fna/client/:clientId/sessions');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'estate-planning-fna:sessions');
@@ -205,7 +205,7 @@ app.get('/client/:clientId/latest-published', async (c) => {
     // portal"), so anyone holding a client id could read that client's
     // published Estate Planning FNA without signing in. Every SPA caller already goes
     // through the shared API client, which sends the session token.
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     await assertClientAccess(user, clientId, 'estate-planning-fna:latest-published');
 
     const sessions = await kv.getByPrefix(`estate-planning-fna:client:${clientId}:`);
@@ -233,7 +233,7 @@ app.get('/client/:clientId/latest-published', async (c) => {
 app.get('/session/:sessionId', async (c) => {
   try {
     log.info('📥 GET /estate-planning-fna/session/:sessionId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
     await assertStaffClientAccess(user, clientId, 'estate-planning-fna:session-read');
@@ -252,7 +252,7 @@ app.get('/session/:sessionId', async (c) => {
 // Publish a session, so the client sees it.
 app.put('/session/:sessionId/publish', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
     await assertStaffClientAccess(user, clientId, 'estate-planning-fna:session-publish');
@@ -275,7 +275,7 @@ app.put('/session/:sessionId/publish', async (c) => {
 // Return a published session to a draft.
 app.put('/session/:sessionId/unpublish', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
     await assertStaffClientAccess(user, clientId, 'estate-planning-fna:session-unpublish');
@@ -301,7 +301,7 @@ app.put('/session/:sessionId/unpublish', async (c) => {
 app.delete('/session/:sessionId', async (c) => {
   try {
     log.info('📥 DELETE /estate-planning-fna/session/:sessionId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
     await assertStaffClientAccess(user, clientId, 'estate-planning-fna:session-delete');

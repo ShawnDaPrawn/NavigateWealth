@@ -108,18 +108,11 @@ const EVERY_ADMIN = [
 /** No screen asks these, so they are in no module. */
 const SUPER_ADMIN_ONLY = ['/requests', '/openclaw', '/auth', '/csp-report', '/sitemap'];
 
-/** Checked by `authenticateUser` (`fna-auth.ts`), which does not know of modules yet. */
-const BY_ROLE_ALONE = [
-  ...['/fna', '/ina', '/fna-intake', '/estate-planning-fna', '/medical-fna', '/retirement-fna'],
-  ...['/risk-planning-fna', '/tax-planning-fna', '/form-templates', '/prefill', '/tax-agent'],
-  '/will-chat',
-];
-
 /** How a route says that it is for a super admin, and for nobody else. */
 const FOR_A_SUPER_ADMIN = /FORBIDDEN_SUPER_ADMIN|\[super_admin\]|(only a|forbidden:) super admin/i;
 
-const familyIn = (families: string[], name: string) =>
-  families.find((family) => `${name.split(' ')[2]}/`.startsWith(`${family}/`));
+const inNoModule = (name: string) =>
+  SUPER_ADMIN_ONLY.some((family) => `${name.split(' ')[2]}/`.startsWith(`${family}/`));
 
 const ALL = Object.fromEntries(Object.keys(moduleActions).map((name) => [name, { access: true }]));
 
@@ -156,17 +149,14 @@ describe('every route for staff', () => {
 
   it('refuses a colleague who was not given its module', async () => {
     h.modules = {};
-    const open = (await answers(forStaff, 'admin'))
-      .filter(({ refused }) => !refused)
-      .map(({ name }) => familyIn(BY_ROLE_ALONE, name) ?? name);
-    expect([...new Set(open)].sort()).toEqual([...EVERY_ADMIN, ...BY_ROLE_ALONE].sort());
+    const open = (await answers(forStaff, 'admin')).filter(({ refused }) => !refused);
+    expect(open.map(({ name }) => name).sort()).toEqual(EVERY_ADMIN.sort());
   }, 60_000);
 
   it('answers one who has every module, unless it is meant for a super admin', async () => {
     h.modules = ALL;
     const unexpected = (await answers(forStaff, 'admin')).filter(
-      ({ name, refused, text }) =>
-        refused && !FOR_A_SUPER_ADMIN.test(text) && !familyIn(SUPER_ADMIN_ONLY, name),
+      ({ name, refused, text }) => refused && !FOR_A_SUPER_ADMIN.test(text) && !inNoModule(name),
     );
     expect(unexpected).toEqual([]);
   }, 60_000);

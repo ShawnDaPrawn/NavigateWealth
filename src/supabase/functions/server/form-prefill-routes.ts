@@ -37,7 +37,7 @@ function handleRouteError(c: Context, error: unknown) {
 
 routes.get('/forms', async (c) => {
   try {
-    requirePrefillUser(await authenticateUser(c.req.header('Authorization')));
+    requirePrefillUser(await authenticateUser(c));
     return c.json({ success: true, data: listFormPrefillIds() });
   } catch (error) {
     return handleRouteError(c, error);
@@ -46,7 +46,7 @@ routes.get('/forms', async (c) => {
 
 routes.post('/resolve', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     requirePrefillUser(user);
     await assertPrefillResolveRateLimit(user.id);
 
@@ -74,7 +74,7 @@ routes.post('/resolve', async (c) => {
 
 routes.post('/apply-audit', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     requirePrefillUser(user);
 
     const body = await c.req.json();
@@ -113,7 +113,7 @@ routes.post('/apply-audit', async (c) => {
 
 routes.get('/audit/:clientId', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     requirePrefillUser(user);
 
     const clientId = c.req.param('clientId')!;
@@ -140,7 +140,7 @@ routes.get('/audit/:clientId', async (c) => {
 
 routes.post('/normalize-intake', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     requirePrefillUser(user);
 
     const body = await c.req.json();
