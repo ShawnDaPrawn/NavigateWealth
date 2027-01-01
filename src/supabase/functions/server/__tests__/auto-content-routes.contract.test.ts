@@ -110,7 +110,7 @@ it('rejects unknown pipelines and passes the requested or default history limit'
 it('validates the feed URL before starting discovery', async () => {
   const discover = (url: unknown) =>
     request(app, '/sources/discover-feeds', { method: 'POST', body: { url } });
-  for (const value of ['', 42, 'missing protocol'])
+  for (const value of ['', 42, 'missing protocol', 'http://169.254.169.254/latest/meta-data/'])
     expect((await discover(value)).status).toBe(400);
   expect(service.discoverFeeds).not.toHaveBeenCalled();
   const url = 'https://example.test';

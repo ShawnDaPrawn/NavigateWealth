@@ -32,6 +32,7 @@ import { aiUsageLimit } from './ai-usage-limit.ts';
 import { isAuthorizedCronRequest } from './cron-auth.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { AutoContentService } from './auto-content-service.ts';
+import { isPublicHttpUrl } from './ssrf-guard.ts';
 import type { PipelineId } from './auto-content-service.ts';
 
 const app = new Hono();
@@ -292,11 +293,8 @@ app.post('/sources/discover-feeds', async (c) => {
       return c.json({ success: false, error: 'url is required' }, 400);
     }
 
-    // Basic URL validation
-    try {
-      new URL(url);
-    } catch {
-      return c.json({ success: false, error: 'Invalid URL format' }, 400);
+    if (!isPublicHttpUrl(url)) {
+      return c.json({ success: false, error: 'That is not the address of a public website.' }, 400);
     }
 
     log.info('Feed discovery requested', { url });

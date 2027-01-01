@@ -36,6 +36,7 @@ import {
   RUN_PREFIX,
   USED_IMAGE_PREFIX,
   configKey,
+  fetchRSSItems,
   processedKey,
   recordTopicHash,
   simpleHash,
@@ -160,6 +161,20 @@ describe('discoverFeeds — the SSRF guard', () => {
       'Invalid URL',
     );
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('finds nothing where a page sends it on to an inner address, and does not go there', async () => {
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } }),
+    );
+    expect(await AutoContentService.discoverFeeds('https://www.example.com/')).toEqual([]);
+    expect(await fetchRSSItems('https://www.example.com/feed')).toEqual([]);
+    expect(await fetchRSSItems('http://10.0.0.5/feed')).toEqual([]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'https://www.example.com/',
+      'https://www.example.com/feed',
+    ]);
   });
 
   it('allows an ordinary public URL through to the fetch', async () => {

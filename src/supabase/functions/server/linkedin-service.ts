@@ -19,6 +19,8 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { APIError } from './error.middleware.ts';
+import { getErrMsg } from './shared-logger-utils.ts';
+import { fetchPublic, readUpTo } from './ssrf-guard.ts';
 import type {
   LinkedInTokenResponse,
   LinkedInStoredToken,
@@ -91,6 +93,27 @@ function restHeaders(token: string): Record<string, string> {
     'LinkedIn-Version': LINKEDIN_API_VERSION,
     'X-Restli-Protocol-Version': '2.0.0',
   };
+}
+
+/** The same limit as for a picture in the social library. */
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+
+/** The picture at an address that the person posting gave. */
+async function downloadImage(imageUrl: string): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    const response = await fetchPublic(imageUrl, { timeoutMs: 30_000 });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await readUpTo(response, MAX_IMAGE_BYTES);
+  } catch (error) {
+    log.warn('The picture for a LinkedIn post could not be downloaded', {
+      reason: getErrMsg(error),
+    });
+    throw new APIError(
+      'Failed to download image from the provided URL',
+      400,
+      'LINKEDIN_IMAGE_DOWNLOAD_ERROR',
+    );
+  }
 }
 
 // ============================================================================
@@ -456,15 +479,7 @@ export class LinkedInService {
     const imageUrn = initData.value.image; // urn:li:image:{id}
 
     // Step 2: Download the image from the provided URL
-    const imageRes = await fetch(imageUrl);
-    if (!imageRes.ok) {
-      throw new APIError(
-        'Failed to download image from the provided URL',
-        400,
-        'LINKEDIN_IMAGE_DOWNLOAD_ERROR',
-      );
-    }
-    const imageBytes = await imageRes.arrayBuffer();
+    const imageBytes = await downloadImage(imageUrl);
 
     // Step 3: Upload image binary to LinkedIn
     const uploadRes = await fetch(uploadUrl, {

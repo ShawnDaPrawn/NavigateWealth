@@ -100,6 +100,14 @@ describe('market news', () => {
     },
   );
 
+  it('does not let the news site send it on to our own network', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, { status: 302, headers: { location: 'http://127.0.0.1:8000/' } }),
+    );
+    expect((await load(FEED)).status).toBe(500);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([FEED]);
+  });
+
   it('passes on that the news site failed', async () => {
     fetchMock.mockResolvedValueOnce(new Response('', { status: 503 }));
     expect((await load(FEED)).status).toBe(503);

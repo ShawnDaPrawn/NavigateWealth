@@ -3,6 +3,7 @@ import type { GenerateArticleResult } from './publications-ai-service.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { officeDayNumber } from './office-time.ts';
 import { freeArticleSlug } from './repositories/articles-repository.ts';
+import { fetchPublic, readText } from './ssrf-guard.ts';
 import type { ContentSource, PipelineId, PipelineTriggerResult } from './auto-content-types.ts';
 
 const log = createModuleLogger('auto-content');
@@ -334,12 +335,11 @@ export interface RSSItem {
 
 export async function fetchRSSItems(url: string): Promise<RSSItem[]> {
   try {
-    const response = await fetch(url, {
+    const response = await fetchPublic(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
         Accept: 'application/rss+xml, application/xml, text/xml, */*',
       },
-      signal: AbortSignal.timeout(15000),
     });
 
     if (!response.ok) {
@@ -347,7 +347,7 @@ export async function fetchRSSItems(url: string): Promise<RSSItem[]> {
       return [];
     }
 
-    const xmlText = await response.text();
+    const xmlText = await readText(response);
     const items: RSSItem[] = [];
     const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
     const matches = xmlText.matchAll(itemRegex);

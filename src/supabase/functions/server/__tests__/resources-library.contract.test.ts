@@ -187,6 +187,17 @@ describe('market news feed', () => {
     expect(fetchFeed).toHaveBeenCalledExactlyOnceWith(url, expect.any(Object));
   });
 
+  it('does not let the news site send it on to our own network', async () => {
+    const fetchFeed = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(null, { status: 302, headers: { location: 'http://127.0.0.1:8000/' } }),
+      );
+    vi.stubGlobal('fetch', fetchFeed);
+    await call(path, { auth: false }, 500);
+    expect(fetchFeed.mock.calls.map(([asked]) => asked)).toEqual([url]);
+  });
+
   it('reports a missing feed before fetching, and distinguishes upstream status from transport failure', async () => {
     const fetchFeed = vi
       .fn()

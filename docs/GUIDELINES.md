@@ -1185,7 +1185,10 @@ point. Its text was missing from v5 and v6.
   [`STATUS.md`](STATUS.md) lists every deliberate fallback and what must be
   true before one is removed.
 - **Request bodies are size-limited** before they are parsed.
-- **Server-side fetches of user-supplied URLs** go through the SSRF guard.
+- **An address that somebody else names is asked for with `fetchPublic`**
+  (`ssrf-guard.ts`), and the answer read with `readUpTo` or `readText`. That
+  refuses one inside our own network, also when a page redirects to it, and
+  stops at a time and a size. **Enforced** — `outgoing-addresses.contract.test.ts`.
 
 ## 13. Performance and bundling
 
@@ -1553,6 +1556,7 @@ are excluded. The warning allowance stays at zero.
 | A route for staff that does not ask for the module (§12.4)            | Enforced — `every-route-module.contract.test.ts`       |
 | A route that changes an account without asking whose it is (§12.4)    | Enforced — `account-of-another.contract.test.ts`       |
 | A route with an unvalidated body (§12.1)                              | Ratcheted — `route-validation-baseline`                |
+| Asking an address somebody else named without `fetchPublic` (§12.4)   | Enforced — `outgoing-addresses.contract.test.ts`       |
 | Authorising on an email literal (§12.2)                               | Reviewed                                               |
 | A native `type="number"` input (§8.3)                                 | Enforced — ESLint                                      |
 | Sending an email without a catalogued kind (§25.1)                    | Enforced — `deno check`                                |

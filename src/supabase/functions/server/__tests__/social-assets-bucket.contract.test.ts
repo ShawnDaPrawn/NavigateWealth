@@ -122,10 +122,13 @@ describe('storage for scheduled posts', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('checks the advertised size before reading and enforces the limit again on the bytes', async () => {
-    const tooBig = new Response(bytes, { headers: { 'content-length': '12' } });
+    const read = vi.fn();
+    const tooBig = new Response(new ReadableStream({ pull: read }, { highWaterMark: 0 }), {
+      headers: { 'content-length': '12' },
+    });
     fetchImage.mockResolvedValueOnce(tooBig).mockResolvedValueOnce(new Response(bytes));
     await expect(downloadForUpload(source, 2)).rejects.toThrow(/larger than the limit/);
-    expect(tooBig.bodyUsed).toBe(false);
+    expect(read).not.toHaveBeenCalled();
     await expect(downloadForUpload(source, 2)).rejects.toThrow(/larger than the limit/);
     expect(upload).not.toHaveBeenCalled();
   });
@@ -139,6 +142,21 @@ describe('storage for scheduled posts', () => {
     );
     expect(await downloadForUpload(source, 3)).toEqual({ bytes, contentType });
   });
+
+  it.each(['http://127.0.0.1:8000/', 'http://169.254.169.254/latest/meta-data/'])(
+    'does not ask for %s, and tells the caller why',
+    async (inner) => {
+      fetchImage.mockResolvedValue(
+        new Response(null, { status: 302, headers: { location: inner } }),
+      );
+      for (const address of [inner, source]) {
+        const refused = downloadForUpload(address, 5);
+        await expect(refused).rejects.toMatchObject({ statusCode: 400 });
+        await expect(refused).rejects.toThrow(/Could not fetch .*private or reserved address/);
+      }
+      expect(fetchImage.mock.calls.map(([asked]) => asked)).toEqual([source]);
+    },
+  );
 
   it('raises provider errors before attempting to write', async () => {
     fetchImage.mockResolvedValue(new Response(null, { status: 404 }));
