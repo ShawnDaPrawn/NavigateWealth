@@ -5,13 +5,11 @@
 
 import { Hono } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
-import type { Context, Next } from 'npm:hono';
+import type { Context } from 'npm:hono';
 import * as kv from './kv_store.tsx';
-import { getAuthContext, AuthError, enforceAccountSecurity } from './auth-mw.ts';
+import { getAuthContext, AuthError, requireAuth } from './auth-mw.ts';
 import { aiUsageLimit, chargeAiUsage } from './ai-usage-limit.ts';
-import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
-import { PERSONNEL_ROLES, resolveTrustedRole } from './constants.ts';
-import { noteRequestActor } from './request-context.ts';
+import { PERSONNEL_ROLES } from './constants.ts';
 import { canAccessClientAs, isPlatformAdminRole } from './client-access.ts';
 import { PROFILE_KEY, getOpenAIKey, getSupabase } from './ai-advisor-shared.ts';
 import {
@@ -44,62 +42,6 @@ const log = createModuleLogger('ai-advisor');
  * Single digits on purpose: the segment is compared as a string.
  */
 const TURN = { user: '0', assistant: '1' } as const;
-
-async function requireAuth(c: Context, next: Next) {
-  try {
-    const authHeader = c.req.header('Authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return c.json({ error: 'Unauthorized: Missing or invalid token' }, 401);
-    }
-
-    const token = authHeader.split(' ')[1];
-    const {
-      data: { user },
-      error,
-    } = await getSupabase().auth.getUser(token);
-
-    if (error || !user) {
-      return c.json({ error: 'Unauthorized: Invalid user session' }, 401);
-    }
-
-    // Same account-security policy as auth-mw (P1.2) — see the note in
-    // ai-intelligence.ts. Without it a suspended account keeps talking to the
-    // advisor until its token expires on its own.
-    try {
-      await enforceAccountSecurity(
-        user.id,
-        readTokenIssuedAt(token),
-        readTokenSessionId(token),
-        resolveTrustedRole(user),
-      );
-    } catch (securityError) {
-      if (securityError instanceof AuthError) {
-        return c.json(
-          { error: securityError.message, code: securityError.code },
-          securityError.statusCode as 403,
-        );
-      }
-      throw securityError;
-    }
-
-    // Attach user info to context. `userId` is what `aiUsageLimit` meters by:
-    // without it the per-user burst and daily caps were skipped and only the
-    // per-IP cap applied.
-    c.set('user', user);
-    c.set('userId', user.id);
-    // The audit trail reads the verified principal from here. Most callers
-    // are clients, whose requests it leaves alone; the role decides that.
-    noteRequestActor({
-      id: user.id,
-      role: resolveTrustedRole(user),
-      email: user.email ?? undefined,
-    });
-    await next();
-  } catch (error) {
-    log.error('Auth middleware error:', error);
-    return c.json({ error: 'Authentication failed' }, 500);
-  }
-}
 
 /**
  * Staff may open the client's portal Ask Vasco (same KV conversation) for oversight.

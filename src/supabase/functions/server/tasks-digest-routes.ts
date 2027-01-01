@@ -20,6 +20,7 @@
  */
 
 import { Hono } from 'npm:hono';
+import type { Context, Next } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
 import { isAuthorizedCronRequest } from './cron-auth.ts';
 import { asyncHandler } from './error.middleware.ts';
@@ -27,13 +28,9 @@ import { digestCandidates } from './repositories/tasks-repository.ts';
 import { digestState, reserveDigest, recordDigest } from './repositories/task-digest-repository.ts';
 import { normaliseTask } from './task-normalisation.ts';
 import { escapeHtml } from './shared-validation-utils.ts';
-import { resolveTrustedRole } from './constants.ts';
-import { enforceAccountSecurity, AuthError } from './auth-mw.ts';
-import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
+import { requireAdmin } from './auth-mw.ts';
 import type { KvTask } from './tasks-types.ts';
 import { sendEmail, createEmailTemplate, getFooterSettings } from './email-service.ts';
-import { stripBearerPrefix } from './bearer-token.ts';
-import { noteRequestActor } from './request-context.ts';
 
 const app = new Hono();
 const log = createModuleLogger('tasks-digest');
@@ -86,88 +83,10 @@ const PRIORITY_COLOURS: Record<string, { bg: string; text: string }> = {
   low: { bg: '#6b7280', text: '#ffffff' },
 };
 
-// ---------------------------------------------------------------------------
-// Auth middleware — cron-only (service-role key or super-admin password)
-// Also accepts admin JWT (for frontend-triggered digest)
-// ---------------------------------------------------------------------------
-
-async function requireCronOrAdminAuth(
-  c: {
-    req: { header: (n: string) => string | undefined };
-    set: (key: string, value: unknown) => void;
-  },
-  next: () => Promise<void>,
-) {
-  const authHeader = c.req.header('Authorization') || '';
-  const token = stripBearerPrefix(authHeader);
-
-  // 1. Cron path — Vault-backed shared token first, service-role/super-admin
-  //    bearer as the fallback. Shared with every other scheduled endpoint so
-  //    the drift that silenced them cannot reappear here alone.
-  if (await isAuthorizedCronRequest(c)) {
-    return next();
-  }
-
-  // 2. Admin JWT (frontend path) — validate via Supabase Auth
-  if (token) {
-    try {
-      const { createClient } = await import('./supabase-sdk.ts');
-      const supabase = createClient(
-        Deno.env.get('SUPABASE_URL')!,
-        Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-      );
-      const {
-        data: { user },
-        error,
-      } = await supabase.auth.getUser(token);
-      if (!error && user?.id) {
-        // Same account-security policy as auth-mw (P1.2). Answered HERE rather
-        // than by throwing: the catch below swallows everything into a generic
-        // 401, and `error.middleware` does not know auth-mw's AuthError, so a
-        // rethrow would surface as an opaque 500. Both outcomes would tell a
-        // suspended admin to log in again — a loop that cannot succeed — so the
-        // status and code are returned directly instead.
-        try {
-          await enforceAccountSecurity(
-            user.id,
-            readTokenIssuedAt(token),
-            readTokenSessionId(token),
-            resolveTrustedRole(user),
-          );
-        } catch (securityError) {
-          if (securityError instanceof AuthError) {
-            return new Response(
-              JSON.stringify({ error: securityError.message, code: securityError.code }),
-              {
-                status: securityError.statusCode,
-                headers: { 'Content-Type': 'application/json' },
-              },
-            );
-          }
-          throw securityError;
-        }
-
-        // Role from TRUSTED sources only (super-admin allowlist, app_metadata,
-        // NW_ADMIN_EMAILS). This previously read
-        // `user.user_metadata?.role || user.user_metadata?.systemRole`, which is
-        // client-editable — any signed-in user could call
-        // `supabase.auth.updateUser({ data: { role: 'admin' } })` and pass this
-        // check. resolveTrustedRole refuses exactly that: it never reads a role
-        // from user_metadata at all (see constants.ts).
-        const role = resolveTrustedRole(user);
-        if (role === 'admin' || role === 'super_admin' || role === 'super-admin') {
-          c.set('userId', user.id);
-          // The audit trail reads the verified principal from here.
-          noteRequestActor({ id: user.id, role, email: user.email ?? undefined });
-          return next();
-        }
-      }
-    } catch {
-      // Fall through to 401
-    }
-  }
-
-  return new Response('Unauthorized — cron or admin auth required', { status: 401 });
+/** The scheduled job has no session and an admin has no cron token: these routes take both. */
+async function requireCronOrAdmin(c: Context, next: Next) {
+  if (await isAuthorizedCronRequest(c)) return next();
+  return requireAdmin(c, next);
 }
 
 // ---------------------------------------------------------------------------
@@ -176,7 +95,7 @@ async function requireCronOrAdminAuth(
 
 app.get(
   '/status',
-  requireCronOrAdminAuth,
+  requireCronOrAdmin,
   asyncHandler(async (c) => {
     const todayKey = dateKey.format(new Date());
     const { lastSent, deliveryUnconfirmed, claim } = await digestState(todayKey);
@@ -197,7 +116,7 @@ app.get(
 
 app.post(
   '/send-overdue',
-  requireCronOrAdminAuth,
+  requireCronOrAdmin,
   asyncHandler(async (c) => {
     log.info('=== Overdue Tasks Digest: Starting ===');
 

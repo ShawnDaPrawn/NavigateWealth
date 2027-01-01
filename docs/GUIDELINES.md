@@ -1137,17 +1137,17 @@ point. Its text was missing from v5 and v6.
   `route-auth-baseline`.
 - **Authentication is not authorisation.** An authenticated route that touches
   a client's data also checks that the caller may see that client.
-  **Ratcheted** — `auth-without-authz-baseline`. **Enforced** —
-  `every-route.contract.test.ts` asks every route of the eight functions for
-  somebody else's record, as each kind of caller.
+  **Enforced** — `auth-without-authz.test.ts` finds a handler that signs a caller
+  in and then ignores who it is, and `every-route.contract.test.ts` asks every
+  route of the eight functions for somebody else's record, as each kind of caller.
 - **About a client is not the same as theirs to change.** The access rule lets the
   client themselves through. What the practice writes (needs analyses, will
   drafts, advice records) uses `assertStaffClientAccess`.
 - **Send a client what the screen shows, no more.** The whole answer is in the
   browser, whatever the page draws. A draft, an adviser's reason or an internal
   note is taken out on the server.
-- **One way to verify a caller.** Do not add another auth implementation.
-  **Ratcheted** — `auth-implementations-baseline`.
+- **One way to verify a caller.** `auth-mw.ts` is the only file that asks whose a
+  token is. Do not add another. **Enforced** — `auth-consolidation.test.ts`.
 - **CORS is not a security boundary.** `NW_ALLOWED_ORIGINS` is a strict
   allow-list when set. When it is unset the server reflects the browser origin
   and logs a warning. That fallback is deliberate: a strict fallback locked
@@ -1496,38 +1496,39 @@ are excluded. The warning allowance stays at zero.
 
 ### 20.3 Banned patterns
 
-| Pattern                                                               | Held by                                                          |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Raw fetch to a Supabase Functions URL from the SPA (§3.2)             | Ratcheted — `raw-fetch-baseline`                                 |
-| Calling an address that no server route answers (§3.2)                | Enforced — `app-calls.contract.test.ts`                          |
-| A source file that nothing running uses                               | Enforced — `unused-source.test.ts`                               |
-| SQL that changes the schema outside a migration (§21)                 | Enforced — `schema-in-migrations.test.ts`                        |
-| Drawing stored HTML without `safeHtml.ts` (§12.2)                     | Enforced — `safeHtml.test.ts`                                    |
-| A field or an icon-only button without a name (§8.3)                  | Enforced — `named-fields.test.ts`                                |
-| Something only a mouse can press (§8.3)                               | Enforced — `keyboard-reach.test.ts`                              |
-| A date or a number in the browser's own language (§8.3)               | Enforced — `format.test.ts`                                      |
-| A link in an email or a push message to a page that does not exist    | Enforced — `server-links.test.ts`                                |
-| An AI request without the instruction not to keep it (§24.2)          | Enforced — `ai-requests-not-stored.test.ts`                      |
-| Code that runs in an admin module's entry file (§13)                  | Enforced — `admin-entry-files.test.ts`                           |
-| SPA importing Edge Function source at runtime (type imports are fine) | Enforced — ESLint `no-restricted-imports`, depcruise             |
-| Importing another module's internals (§4.1)                           | Enforced — depcruise                                             |
-| Direct key-value calls outside a repository (§21.2)                   | Ratcheted — `kv-direct-access-baseline`                          |
-| A route with no auth guard, or no ownership check (§12.4)             | Ratcheted — `route-auth-baseline`, `auth-without-authz-baseline` |
-| A route that answers for another client's record (§12.4)              | Enforced — `every-route.contract.test.ts`                        |
-| A route with an unvalidated body (§12.1)                              | Ratcheted — `route-validation-baseline`                          |
-| Authorising on an email literal (§12.2)                               | Reviewed                                                         |
-| A native `type="number"` input (§8.3)                                 | Enforced — ESLint                                                |
-| Sending an email without a catalogued kind (§25.1)                    | Enforced — `deno check`                                          |
-| New high or critical dependency advisories                            | Ratcheted — `npm-audit-baseline`                                 |
-| `"*"`, `"latest"` or version-suffixed import specifiers               | Reviewed                                                         |
-| `console.log` on the server (§5.1)                                    | Reviewed; `console-override.ts` contains it at runtime           |
-| Personal information in logs (§12.2)                                  | Reviewed                                                         |
-| Reading a chosen text file without `fileText` (§4.4)                  | Enforced — `fileText.test.ts`                                    |
-| Text in a PDF that has not passed `pdfLetters.ts` (§25.4)             | Enforced — `pdf-letters.test.ts`                                 |
-| A `prose` class, or stored HTML without a style for its lists (§19.4) | Enforced — `formatted-text.test.ts`                              |
-| Code the server ships that its deploy workflow does not watch         | Enforced — `deploy-trigger.test.ts`                              |
-| A workflow without named rights, or an action not named by its commit | Enforced — `workflow-rights.test.ts`                             |
-| A side panel in the admin (§8.5)                                      | Reviewed                                                         |
+| Pattern                                                               | Held by                                                |
+| --------------------------------------------------------------------- | ------------------------------------------------------ |
+| Raw fetch to a Supabase Functions URL from the SPA (§3.2)             | Ratcheted — `raw-fetch-baseline`                       |
+| Calling an address that no server route answers (§3.2)                | Enforced — `app-calls.contract.test.ts`                |
+| A source file that nothing running uses                               | Enforced — `unused-source.test.ts`                     |
+| SQL that changes the schema outside a migration (§21)                 | Enforced — `schema-in-migrations.test.ts`              |
+| Drawing stored HTML without `safeHtml.ts` (§12.2)                     | Enforced — `safeHtml.test.ts`                          |
+| A field or an icon-only button without a name (§8.3)                  | Enforced — `named-fields.test.ts`                      |
+| Something only a mouse can press (§8.3)                               | Enforced — `keyboard-reach.test.ts`                    |
+| A date or a number in the browser's own language (§8.3)               | Enforced — `format.test.ts`                            |
+| A link in an email or a push message to a page that does not exist    | Enforced — `server-links.test.ts`                      |
+| An AI request without the instruction not to keep it (§24.2)          | Enforced — `ai-requests-not-stored.test.ts`            |
+| Code that runs in an admin module's entry file (§13)                  | Enforced — `admin-entry-files.test.ts`                 |
+| SPA importing Edge Function source at runtime (type imports are fine) | Enforced — ESLint `no-restricted-imports`, depcruise   |
+| Importing another module's internals (§4.1)                           | Enforced — depcruise                                   |
+| Direct key-value calls outside a repository (§21.2)                   | Ratcheted — `kv-direct-access-baseline`                |
+| A route with no auth guard (§12.4)                                    | Ratcheted — `route-auth-baseline`                      |
+| A second token check, or a caller signed in and then ignored (§12.4)  | Enforced — `auth-consolidation`, `auth-without-authz`  |
+| A route that answers for another client's record (§12.4)              | Enforced — `every-route.contract.test.ts`              |
+| A route with an unvalidated body (§12.1)                              | Ratcheted — `route-validation-baseline`                |
+| Authorising on an email literal (§12.2)                               | Reviewed                                               |
+| A native `type="number"` input (§8.3)                                 | Enforced — ESLint                                      |
+| Sending an email without a catalogued kind (§25.1)                    | Enforced — `deno check`                                |
+| New high or critical dependency advisories                            | Ratcheted — `npm-audit-baseline`                       |
+| `"*"`, `"latest"` or version-suffixed import specifiers               | Reviewed                                               |
+| `console.log` on the server (§5.1)                                    | Reviewed; `console-override.ts` contains it at runtime |
+| Personal information in logs (§12.2)                                  | Reviewed                                               |
+| Reading a chosen text file without `fileText` (§4.4)                  | Enforced — `fileText.test.ts`                          |
+| Text in a PDF that has not passed `pdfLetters.ts` (§25.4)             | Enforced — `pdf-letters.test.ts`                       |
+| A `prose` class, or stored HTML without a style for its lists (§19.4) | Enforced — `formatted-text.test.ts`                    |
+| Code the server ships that its deploy workflow does not watch         | Enforced — `deploy-trigger.test.ts`                    |
+| A workflow without named rights, or an action not named by its commit | Enforced — `workflow-rights.test.ts`                   |
+| A side panel in the admin (§8.5)                                      | Reviewed                                               |
 
 ## 21. Data layer
 

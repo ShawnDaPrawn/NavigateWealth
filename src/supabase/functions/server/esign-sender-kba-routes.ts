@@ -1,5 +1,5 @@
 import { Hono } from 'npm:hono';
-import { getAuthContext, AuthError, requireAdmin } from './auth-mw.ts';
+import { requireAdmin } from './auth-mw.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { rateLimit } from './esign-rate-limit.ts';
@@ -17,18 +17,7 @@ const log = createModuleLogger('esign-sender-kba-routes');
 const app = new Hono();
 
 /** GET /diagnostics/kba — admin: show which provider is wired. */
-app.get('/diagnostics/kba', requireAdmin, async (c) => {
-  try {
-    await getAuthContext(c);
-    return c.json({ success: true, ...getKbaStatus() });
-  } catch (error: unknown) {
-    const status = error instanceof AuthError ? error.statusCode : 500;
-    return new Response(JSON.stringify({ error: getErrMsg(error) }), {
-      status,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-});
+app.get('/diagnostics/kba', requireAdmin, (c) => c.json({ success: true, ...getKbaStatus() }));
 
 /**
  * POST /signer/kba — public; run (or re-run) a KBA check for the signer

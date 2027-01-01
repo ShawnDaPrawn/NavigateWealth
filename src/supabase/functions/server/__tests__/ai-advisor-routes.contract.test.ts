@@ -130,14 +130,14 @@ describe('authentication on the client-facing routes', () => {
     const res = await call(path, { method });
 
     expect(res.status).toBe(401);
-    expect((await json(res)).error).toMatch(/Missing or invalid token/);
+    expect(await json(res)).toMatchObject({ code: 'AUTH_REQUIRED' });
   });
 
   it.each(clientRoutes)('%s %s rejects a token that does not resolve', async (method, path) => {
     const res = await call(path, { method, auth: 'Bearer not-a-real-token' });
 
     expect(res.status).toBe(401);
-    expect((await json(res)).error).toMatch(/Invalid user session/);
+    expect(await json(res)).toMatchObject({ code: 'AUTH_INVALID' });
   });
 
   it('rejects an Authorization header that is not a bearer token', async () => {

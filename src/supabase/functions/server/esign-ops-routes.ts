@@ -44,7 +44,6 @@ const opsRoutes = new Hono();
 // P5.1 — SMS provider health check (Twilio configured / noop dev mode badge).
 opsRoutes.get('/diagnostics/sms', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     return c.json({ success: true, sms: getSmsProviderStatus() });
   } catch (error: unknown) {
     return authErrorResponse(error, 'Failed');

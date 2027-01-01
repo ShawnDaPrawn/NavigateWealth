@@ -87,7 +87,6 @@ firmAdminRoutes.delete('/retention', requireAdmin, async (c) => {
 /** POST /maintenance/retention-sweep — force a sweep. */
 firmAdminRoutes.post('/maintenance/retention-sweep', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const result = await runRetentionSweep();
     return c.json(result);
   } catch (error: unknown) {
@@ -297,7 +296,6 @@ firmAdminRoutes.delete(
 /** POST /maintenance/recovery-sweep — run the retention sweeper on demand. */
 firmAdminRoutes.post('/maintenance/recovery-sweep', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const result = await purgeExpiredDeletedEnvelopes();
     return c.json({ success: true, ...result });
   } catch (error: unknown) {

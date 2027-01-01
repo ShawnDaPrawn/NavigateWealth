@@ -13,9 +13,6 @@ vi.mock('../stderr-logger.ts', async () =>
 vi.mock('../supabase-sdk.ts', async () =>
   (await import('./helpers/fna-routes-harness.ts')).makeFnaSupabaseMock(),
 );
-vi.mock('../auth-mw.ts', async () =>
-  (await import('./helpers/fna-routes-harness.ts')).makeAuthMwMockForFna(),
-);
 vi.mock('../fna-intake-adviser-resolver.ts', async () =>
   (await import('./helpers/fna-routes-harness.ts')).makeAdviserResolverMock(),
 );

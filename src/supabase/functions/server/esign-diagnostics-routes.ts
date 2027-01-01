@@ -26,7 +26,6 @@ const diagnosticsRoutes = new Hono();
 
 diagnosticsRoutes.post('/maintenance/stuck-alert-sweep', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const result = await runStuckAlertSweep();
     return c.json(result);
   } catch (error: unknown) {
@@ -89,7 +88,6 @@ diagnosticsRoutes.get('/audit/search', requireAdmin, async (c) => {
  */
 diagnosticsRoutes.get('/diagnostics/synthetic', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const [latest, history] = await Promise.all([getLatestProbe(), getProbeHistory()]);
     return c.json({ latest, history });
   } catch (error: unknown) {
@@ -104,7 +102,6 @@ diagnosticsRoutes.get('/diagnostics/synthetic', requireAdmin, async (c) => {
  */
 diagnosticsRoutes.post('/diagnostics/synthetic/run', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const result = await runSyntheticProbe();
     return c.json(result);
   } catch (error: unknown) {

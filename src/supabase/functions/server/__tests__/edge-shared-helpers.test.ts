@@ -18,11 +18,15 @@ import { retryAfterSeconds } from '../retry-after.ts';
 import { stripBearerPrefix } from '../bearer-token.ts';
 
 describe('authErrorResponse', () => {
-  it("answers with an AuthError's own status and message", async () => {
-    const res = authErrorResponse(new AuthError('Envelope not found', 404), 'Failed');
-    expect(res.status).toBe(404);
+  it("answers with an AuthError's own status, message and code", async () => {
+    const suspended = new AuthError('Account is suspended', 403, 'ACCOUNT_SUSPENDED');
+    const res = authErrorResponse(suspended, 'Failed');
+    expect(res.status).toBe(403);
     expect(res.headers.get('Content-Type')).toBe('application/json');
-    expect(await res.json()).toEqual({ error: 'Envelope not found' });
+    expect(await res.json()).toEqual({
+      error: 'Account is suspended',
+      code: 'ACCOUNT_SUSPENDED',
+    });
   });
 
   it('answers 500 with the message for any other Error', async () => {

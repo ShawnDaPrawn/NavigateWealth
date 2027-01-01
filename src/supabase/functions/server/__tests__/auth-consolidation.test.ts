@@ -1,9 +1,9 @@
 /**
- * One way to authenticate (Stage B: consolidate auth onto auth-mw)
- * ================================================================
+ * One way to authenticate
+ * =======================
  *
- * WHY THIS RATCHET EXISTS — IT IS NOT ABOUT TIDINESS
- * --------------------------------------------------
+ * WHY THIS RULE EXISTS — IT IS NOT ABOUT TIDINESS
+ * -----------------------------------------------
  * Every module that verifies a bearer token itself is a place the canonical
  * implementation can drift away from, and one of them HAD drifted into a
  * privilege-escalation hole. `tasks-digest-routes.ts` resolved the caller's
@@ -16,30 +16,28 @@
  *
  * The canonical path (`auth-mw.ts`) also applies `enforceAccountSecurity`, so a
  * deleted, suspended or stale-2FA account is rejected. Every hand-rolled copy
- * silently skipped that.
+ * once skipped that: suspending an account does not invalidate a token that was
+ * already issued, so a suspended person kept the assistants and the needs
+ * analyses for as long as theirs stayed valid.
  *
- * So the floor below is a SECURITY ratchet: a new module that verifies tokens
- * itself is a new opportunity to reintroduce exactly this bug.
+ * The last four copies went in January 2027. There are none to count any more.
  *
  * WHEN THIS FAILS
  * ---------------
  * Use `requireAuth` / `requireAdmin` / `requireSuperAdmin` / `getAuthContext`
- * from `auth-mw.ts`. If a module genuinely needs its own scheme (the signer
- * token and the cron shared-secret are legitimately different), say why in the
- * PR and re-baseline.
+ * from `auth-mw.ts`, or `verifyBearer` where there is no request to read the
+ * header from. The signer's token and the scheduled jobs' shared secret are
+ * other schemes, and do not ask Supabase who a token belongs to.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { announceRatchetSlack } from '../../../../test/ratchet-notice';
 
 const SERVER_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/** All eight functions: the code of each, and the small files that start them. */
 const REPO_ROOT = resolve(SERVER_DIR, '../../../..');
-const BASELINE_FILE = join(REPO_ROOT, 'quality/baselines/auth-implementations-baseline');
-
-/** The canonical implementation itself, plus the FNA gateway it fronts. */
-const CANONICAL = new Set(['auth-mw.ts']);
+const FUNCTION_DIRS = ['src/supabase/functions', 'supabase/functions'];
 
 function listServerFiles(dir: string, acc: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -54,57 +52,18 @@ function listServerFiles(dir: string, acc: string[] = []): string[] {
   return acc;
 }
 
-const offenders: string[] = [];
-for (const file of listServerFiles(SERVER_DIR)) {
-  const rel = file.slice(SERVER_DIR.length + 1);
-  if (CANONICAL.has(rel)) continue;
-  const src = readFileSync(file, 'utf8');
-  // Ignore matches inside comments, same guard as the other route analyses.
-  for (const m of src.matchAll(/auth\.getUser\(/g)) {
-    const line = src.slice(src.lastIndexOf('\n', m.index!) + 1, m.index!).trimStart();
-    if (line.startsWith('*') || line.startsWith('//') || line.startsWith('/*')) continue;
-    offenders.push(rel);
-    break;
-  }
-}
+/** Every file that asks Supabase who a token belongs to. */
+const verifiers = FUNCTION_DIRS.flatMap((dir) => listServerFiles(join(REPO_ROOT, dir)))
+  .filter((file) =>
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .some((line) => /auth\.getUser\(/.test(line) && !/^\s*(\*|\/\/|\/\*)/.test(line)),
+  )
+  .map((file) => relative(REPO_ROOT, file));
 
-/** Modules that call `auth.getUser(` — the hand-rolled token verifiers. */
-const verifiers = offenders;
-
-describe('every hand-rolled verifier applies the account-security policy', () => {
-  /**
-   * The count ratchet below caps how many copies exist. It says nothing about
-   * whether a copy is CORRECT, and all five were not: none called
-   * `enforceAccountSecurity`, so a SUSPENDED or DELETED account kept full
-   * access to the AI advisor, the AI intelligence admin routes, the admin
-   * security dashboard and the task digest for as long as its JWT stayed valid.
-   * Suspending an account never invalidates an already-issued token. That is
-   * S14 again, in four more places (P1.2).
-   *
-   * So: as long as a module verifies tokens itself, it must apply the same
-   * account-security policy the canonical path does.
-   */
-  it('names the verifiers it is checking (analysis sanity check)', () => {
-    // If the detector stops finding them, the assertion below passes vacuously.
-    expect(verifiers.length).toBeGreaterThan(0);
-    expect(verifiers).toContain('fna-auth.ts');
-  });
-
-  it('requires enforceAccountSecurity in every module that verifies a token', () => {
-    const missing = verifiers.filter(
-      (rel) => !readFileSync(join(SERVER_DIR, rel), 'utf8').includes('enforceAccountSecurity'),
-    );
-
-    expect(
-      missing,
-      `These modules verify bearer tokens themselves but never check whether the\n` +
-        `account is suspended, deleted or overdue for 2FA. Import\n` +
-        `enforceAccountSecurity from auth-mw.ts and call it with the resolved\n` +
-        `user id, mapping AuthError to its own statusCode and code — flattening\n` +
-        `it into a 401 sends a suspended user round a login loop that cannot\n` +
-        `succeed. Better still, delegate to requireAuth/requireAdmin.\n\n` +
-        `Missing:\n  ${missing.join('\n  ')}`,
-    ).toEqual([]);
+describe('who checks a token', () => {
+  it('is auth-mw.ts, and nobody else', () => {
+    expect(verifiers).toEqual(['src/supabase/functions/server/auth-mw.ts']);
   });
 });
 
@@ -157,50 +116,5 @@ describe('the anon key is not an admin credential (S1)', () => {
     const fnaAuth = readFileSync(join(SERVER_DIR, 'fna-auth.ts'), 'utf8');
     const constructions = fnaAuth.match(/id:\s*'admin'/g) ?? [];
     expect(constructions, "fna-auth must not construct a user with id 'admin'").toEqual([]);
-  });
-});
-
-describe('auth implementations outside auth-mw', () => {
-  it('still finds the canonical implementation (analysis sanity check)', () => {
-    // If the detector stops matching auth-mw's own call, it is broken and the
-    // floor below is meaningless.
-    const canonical = readFileSync(join(SERVER_DIR, 'auth-mw.ts'), 'utf8');
-    expect(/auth\.getUser\(/.test(canonical)).toBe(true);
-  });
-
-  it('confirms the modules migrated in this change no longer verify tokens themselves', () => {
-    for (const migrated of ['applications-routes.ts', 'admin-client-onboarding-routes.ts']) {
-      expect(offenders, `${migrated} should now delegate to auth-mw`).not.toContain(migrated);
-    }
-  });
-
-  it('does not add new hand-rolled auth beyond the committed floor', () => {
-    const raw = existsSync(BASELINE_FILE) ? readFileSync(BASELINE_FILE, 'utf8') : '';
-    const floor = Number.parseInt(raw.trim(), 10);
-    expect(
-      Number.isFinite(floor),
-      `quality/baselines/auth-implementations-baseline missing or unparseable (got "${raw}")`,
-    ).toBe(true);
-
-    if (offenders.length > floor) {
-      expect.fail(
-        `Modules verifying bearer tokens themselves rose to ${offenders.length} (floor ${floor}).\n` +
-          `Use requireAuth / requireAdmin / requireSuperAdmin / getAuthContext from\n` +
-          `auth-mw.ts. A hand-rolled copy skips enforceAccountSecurity and is where\n` +
-          `the user_metadata privilege-escalation bug came from — see this file's\n` +
-          `header. If the module genuinely needs its own scheme, say why in the PR\n` +
-          `and re-baseline to ${offenders.length}.\n\nCurrently: ${offenders.join(', ')}`,
-      );
-    }
-
-    if (offenders.length < floor) {
-      announceRatchetSlack(
-        'auth-consolidation',
-        offenders.length,
-        floor,
-        'quality/baselines/auth-implementations-baseline',
-        'hand-rolled auth implementations',
-      );
-    }
   });
 });

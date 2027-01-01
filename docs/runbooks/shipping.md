@@ -133,11 +133,11 @@ See `quality/baselines/README.md` for what it measures.
 ### Running only the suites you touched
 
 `npm test` runs the backend tests too: `vitest.config.ts` deliberately does not
-exclude `src/supabase/functions/**`. Two of those suites are **global
-ratchets**, `kv-direct-access` and `auth-without-authz`. They count call sites
-across the whole server tree, so one added line anywhere can trip them. On
-2026-08-26 (PR #247) a single `kv.mget` raised the direct-KV count by one and
-failed CI while every suite the commit touched passed.
+exclude `src/supabase/functions/**`. Some of those suites read the **whole
+server tree**, `kv-access` and `auth-without-authz` among them, so one added
+line anywhere can trip them. On 2026-08-26 (PR #247) a single `kv.mget` raised
+the direct-KV count by one and failed CI while every suite the commit touched
+passed.
 
 One backend failure shows in the CI summary twice, as `test exit code: 1` and
 as `backend coverage floor: exit 1`. That is one cause. Do not go looking for a

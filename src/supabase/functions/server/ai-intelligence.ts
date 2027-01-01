@@ -14,20 +14,16 @@
  */
 
 import { Hono } from 'npm:hono';
-import type { Context, Next } from 'npm:hono';
+import type { Context } from 'npm:hono';
 import { createClient } from './supabase-sdk.ts';
 import { z } from 'npm:zod@4.6.7';
 import * as kv from './kv_store.tsx';
-import { enforceAccountSecurity, AuthError } from './auth-mw.ts';
-import { resolveTrustedRole } from './constants.ts';
-import { isPlatformAdminRole } from './client-access.ts';
+import { requireAdmin } from './auth-mw.ts';
 import { resolveClientFirstName, resolveClientLastName } from './client-display-name.ts';
 import { aiUsageLimit } from './ai-usage-limit.ts';
-import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { corsResponseHeaders } from './cors-origin.ts';
-import { noteRequestActor } from './request-context.ts';
 import { validateBody, body as validatedBody } from './validate.ts';
 import {
   VascoEngineError,
@@ -50,88 +46,11 @@ const log = createModuleLogger('ai-intelligence');
  */
 export const INTELLIGENCE_AGENT_ID = SURFACE_AGENT_ID.team;
 
-// Root handlers
-app.get('/', (c) => c.json({ service: 'ai-intelligence', status: 'active' }));
-app.get('', (c) => c.json({ service: 'ai-intelligence', status: 'active' }));
-
 // Lazy Supabase client — must NOT be top-level to avoid deployment crashes in edge functions.
 const getSupabase = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 const getOpenAIKey = () => Deno.env.get('OPENAI_API_KEY');
-
-/**
- * Authentication middleware for admin routes
- */
-async function requireAdmin(c: Context, next: Next) {
-  try {
-    const authHeader = c.req.header('Authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return c.json({ error: 'Unauthorized: Missing or invalid token' }, 401);
-    }
-
-    const token = authHeader.split(' ')[1];
-    const {
-      data: { user },
-      error,
-    } = await getSupabase().auth.getUser(token);
-
-    if (error || !user) {
-      return c.json({ error: 'Unauthorized: Invalid user session' }, 401);
-    }
-
-    // Same account-security policy as auth-mw (P1.2). This middleware verifies
-    // the token itself, and every hand-rolled copy of that had skipped this —
-    // so a SUSPENDED or DELETED account kept full access here for as long as
-    // its JWT stayed valid. Suspending an account does not invalidate an
-    // already-issued token.
-    try {
-      await enforceAccountSecurity(
-        user.id,
-        readTokenIssuedAt(token),
-        readTokenSessionId(token),
-        resolveTrustedRole(user),
-      );
-    } catch (securityError) {
-      if (securityError instanceof AuthError) {
-        return c.json(
-          { error: securityError.message, code: securityError.code },
-          securityError.statusCode as 403,
-        );
-      }
-      throw securityError;
-    }
-
-    // Role from the TRUSTED resolver, as every auth-mw guard does — not from
-    // the KV profile, a second copy that can drift from it. Platform admins
-    // only: this used to admit any adviser, and `/chat` loads the full context
-    // of whatever clientId it is given while `/search-clients` searches every
-    // profile, with no check that the client was theirs. Every caller is in
-    // the admin panel.
-    const role = resolveTrustedRole(user);
-    if (!isPlatformAdminRole(role)) {
-      log.info('❌ AI Intelligence access denied', { role });
-      return c.json({ error: 'Forbidden: Authorized role required' }, 403);
-    }
-
-    // The audit trail reads the verified principal from here (request-context.ts).
-    noteRequestActor({ id: user.id, role, email: user.email ?? undefined });
-
-    const profile = await kv.get(`user_profile:${user.id}:personal_info`);
-
-    // Attach user info to context. `userId` is what aiUsageLimit reads for the
-    // per-user cap; without it only the per-IP cap applied here.
-    c.set('user', user);
-    c.set('userId', user.id);
-    c.set('userRole', role);
-    c.set('profile', profile);
-
-    await next();
-  } catch (error) {
-    log.error('Auth middleware error:', error);
-    return c.json({ error: 'Authentication failed' }, 500);
-  }
-}
 
 /**
  * Search for clients by name or partial identifier
@@ -255,9 +174,12 @@ app.get('/status', requireAdmin, async (c) => {
 // ============================================================================
 
 /** Who is asking, from the verified token and their own profile. */
-function staffMember(c: Context): VascoStaffMember {
+async function staffMember(c: Context): Promise<VascoStaffMember> {
   const user = c.get('user') as { id: string; user_metadata?: Record<string, unknown> };
-  const profile = (c.get('profile') ?? {}) as Record<string, unknown>;
+  const profile = ((await kv.get(`user_profile:${user.id}:personal_info`)) ?? {}) as Record<
+    string,
+    unknown
+  >;
   const metadata = user.user_metadata ?? {};
   const pick = (...values: unknown[]) =>
     values.find((value): value is string => typeof value === 'string' && !!value.trim())?.trim() ??
@@ -347,7 +269,7 @@ app.post('/chat', requireAdmin, aiUsageLimit({ surface: 'ai-intelligence' }), as
 
     const pinned = pinnedClient(clientId);
     const prepared = await prepareTeamTurn({
-      staff: staffMember(c),
+      staff: await staffMember(c),
       messages: conversationOf(conversationHistory, message),
       pinnedClientId: pinned,
     });
@@ -399,7 +321,7 @@ app.post(
 
       const pinned = pinnedClient(clientId);
       const prepared = await prepareTeamTurn({
-        staff: staffMember(c),
+        staff: await staffMember(c),
         messages: conversation,
         pinnedClientId: pinned,
       });

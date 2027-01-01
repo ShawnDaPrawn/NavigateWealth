@@ -18,10 +18,6 @@ vi.mock('../stderr-logger.ts', () => {
   const logger = { info: note, warn: note, error: note, debug: note, success: note };
   return { logger, createModuleLogger: () => logger };
 });
-vi.mock('../auth-mw.ts', () => ({
-  AuthError: class extends Error {},
-  enforceAccountSecurity: async () => undefined,
-}));
 vi.mock('../supabase-sdk.ts', async () => {
   const { kvStore } = await import('./helpers/contract-harness.ts');
   /** The key-value table, as far as these routes ask of it. */
