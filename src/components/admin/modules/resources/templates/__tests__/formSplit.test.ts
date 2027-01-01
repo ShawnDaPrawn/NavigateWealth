@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Where a block may be cut when it runs over a page.
  */

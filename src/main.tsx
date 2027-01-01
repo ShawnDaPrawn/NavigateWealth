@@ -1,5 +1,7 @@
 // FIRST, before anything that could build a Zod schema. See zodJitless.ts.
 import './utils/zodJitless';
+// Next, before anything that reads the browser's storage.
+import './utils/storageStandIn';
 import { createRoot } from 'react-dom/client';
 import App from './app/App.tsx';
 import './index.css';

@@ -1490,6 +1490,10 @@ are excluded. The warning allowance stays at zero.
 
 - Tests sit next to the code in `__tests__/`, named `*.test.ts(x)` or
   `*.spec.ts(x)`. Playwright specs live in `e2e/`.
+- A `.test.tsx` and the test of a hook (`useSomething.test.ts`) run in a page (jsdom), any
+  other `.test.ts` in plain Node: a page costs up to a second for every file. A `.test.ts`
+  that needs one, for `localStorage` or a download, says so in its first line:
+  `// @vitest-environment jsdom`.
 - Edge Function tests live in each function's own `__tests__/` under
   `src/supabase/functions/`. They mock the `npm:`, `jsr:` and `Deno.*`
   specifiers so they run under Node.

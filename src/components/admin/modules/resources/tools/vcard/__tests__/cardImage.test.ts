@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { cardImage } from '../cardImage';

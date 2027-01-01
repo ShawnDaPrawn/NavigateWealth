@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * reportsApi calls the reports function with the session's token, and reads
  * the file name and the stored copy's id from the headers the function

@@ -30,6 +30,7 @@ import { ACCOUNT_ENDED } from '../../../utils/auth/accountRefused';
 import { useAuth } from '../../auth/AuthContext';
 import { getAuthenticatedRedirectPath } from '../../auth/RouteGuards';
 import { safeInternalPath } from '../../../utils/auth/safeRedirect';
+import { storageIsRefused } from '../../../utils/storageStandIn';
 import { visitorWillReturn } from '../../../utils/wills/visitorWill';
 import { projectId } from '../../../utils/supabase/info';
 
@@ -110,6 +111,14 @@ export function useLoginForm() {
     // Validate password
     if (password.length < 8) {
       setError('Password must be at least 8 characters');
+      return;
+    }
+
+    // The next page would find nobody signed in and ask again, without a word.
+    if (storageIsRefused()) {
+      setError(
+        'Your browser blocks cookies for this website, so it cannot keep you signed in. Please allow them in your browser settings and log in again.',
+      );
       return;
     }
 

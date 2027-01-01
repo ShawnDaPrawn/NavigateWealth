@@ -27,6 +27,7 @@ type Design = 'legacy' | 'navigator';
 const state = vi.hoisted(() => ({
   design: 'navigator' as 'legacy' | 'navigator',
   standalone: false,
+  storageRefused: false,
   auth: { isAuthenticated: false, user: null } as {
     isAuthenticated: boolean;
     user: null | { id: string };
@@ -72,6 +73,7 @@ vi.mock('../../components/auth/AuthContext', () => ({ useAuth: () => state.auth 
 const getAuthenticatedRedirectPath = vi.hoisted(() => vi.fn(() => '/dashboard'));
 vi.mock('../../components/auth/RouteGuards', () => ({ getAuthenticatedRedirectPath }));
 vi.mock('../../hooks/useIsStandalone', () => ({ useIsStandalone: () => state.standalone }));
+vi.mock('../../utils/storageStandIn', () => ({ storageIsRefused: () => state.storageRefused }));
 
 // The real challenge owns its own code-entry UI, the same in both designs; this
 // stand-in exposes what the page hands it.
@@ -273,6 +275,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.design = 'navigator';
   state.standalone = false;
+  state.storageRefused = false;
   state.auth = { isAuthenticated: false, user: null };
   authService.authenticateWithPassword.mockResolvedValue(PENDING);
   authService.installSession.mockResolvedValue({ user: { id: 'u-1' }, session: {} });
@@ -448,6 +451,13 @@ describe('Navigator log-in page: the same sign-in as the live page', () => {
     const result = await both(() => submit(email, password));
     expect(result.calls).toEqual([]);
     expect(result.alert).toBe(message);
+  });
+
+  it('a browser that cannot keep the sign-in is told so before anything is sent', async () => {
+    state.storageRefused = true;
+    const result = await both(signIn);
+    expect(result.calls).toEqual([]);
+    expect(result.alert).toMatch(/^Your browser blocks cookies for this website/);
   });
 
   it('"Keep me signed in" is held, as on the live page, and not sent', async () => {

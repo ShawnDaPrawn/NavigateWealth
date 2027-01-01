@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Turning push on and off in the browser, and keeping the token fresh.
  * Firebase and the server are stood in for; the browser's permission,
@@ -108,6 +109,24 @@ describe('webPushSupport', () => {
   it('says unsupported when the browser has no push', () => {
     vi.stubGlobal('PushManager', undefined);
     delete (window as { PushManager?: unknown }).PushManager;
+    expect(webPushSupport()).toBe('unsupported');
+  });
+
+  it.each([
+    ['nothing behind the name', { value: undefined }],
+    [
+      'service workers refused',
+      {
+        get: () => {
+          throw new DOMException('Service worker is disabled', 'SecurityError');
+        },
+      },
+    ],
+  ])('says unsupported with %s', (_, serviceWorker) => {
+    Object.defineProperty(window.navigator, 'serviceWorker', {
+      configurable: true,
+      ...serviceWorker,
+    });
     expect(webPushSupport()).toBe('unsupported');
   });
 

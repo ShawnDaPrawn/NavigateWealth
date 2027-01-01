@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Run: npx vitest run src/utils/platform/__tests__/saveFile.test.ts
  */

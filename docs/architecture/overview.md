@@ -42,6 +42,7 @@ src/main.tsx
 
 Important shell behavior:
 
+- `main.tsx` first puts a store in memory in place of a browser storage that is refused (`utils/storageStandIn.ts`), as happens where cookies are blocked. The public site then works; the log-in page says that the browser cannot keep anyone signed in.
 - `App.tsx` validates/logs environment information, installs global error handlers, reports runtime client issues, handles failed dynamic imports with a one-time reload, registers the PWA service worker (not in the store app), and mounts Vercel Analytics/Speed Insights. The manifest is declared in `index.html`; `App.tsx` removes it on the apex host that serves articles, so a link opened there is not handed back to an installed app.
 - `AppProviders.tsx` owns the global `QueryClient` and its saved cache, authentication provider, router provider, toast system, offline screen, scroll restoration, inactivity management, image optimization, unsaved-changes registry, and nested error boundaries.
 - `AppRoutes.tsx` lazily imports most pages to reduce initial bundle cost. It groups routes into public website routes, auth routes, onboarding/application routes, protected client dashboard routes, admin routes, and standalone functional routes such as request completion, newsletter confirmation, signing, and document verification.

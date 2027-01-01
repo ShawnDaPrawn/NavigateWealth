@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * authService — unit tests (Phase 4 coverage push).
  *

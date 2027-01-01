@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Tests for runtimeIssueReporter.
  * Covers runtimeIssueFromUnknown (pure) and reportRuntimeClientIssue (async, fetch-based).
