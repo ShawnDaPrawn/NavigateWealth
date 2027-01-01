@@ -45,6 +45,8 @@ const h = await vi.hoisted(async () => {
     CALLER,
     mounted: [] as { path: string; load: () => Promise<{ default: unknown }> }[],
     modules: {} as Record<string, { access: boolean }> | null,
+    /** Leaves the table of actions out, so that only a route's own guard is asked. */
+    anyAction: false,
   };
 });
 
@@ -58,6 +60,13 @@ vi.mock('../lazy-router.ts', async (original) => {
       h.mounted.push({ path, load });
       lazy(app, path, load);
     },
+  };
+});
+vi.mock('../admin-modules.ts', async (original) => {
+  const table = await original<typeof import('../admin-modules.ts')>();
+  return {
+    ...table,
+    allows: (...asked: Parameters<typeof table.allows>) => h.anyAction || table.allows(...asked),
   };
 });
 vi.mock('../kv_store.tsx', async () => ({
@@ -134,19 +143,36 @@ const BY_ACTION = {
     ...['POST /communication/send', 'POST /communication/upload', 'POST /esign/campaigns'],
     ...['invites', 'recall', 'remind'].map((act) => `POST /esign/envelopes/:envelopeId/${act}`),
     ...['POST /esign/maintenance/bulk-remind', 'POST /esign/maintenance/bulk-void'],
-    'POST /esign/packet-runs',
+    ...['POST /esign/packet-runs', 'POST /esign/packets', 'DELETE /esign/packets/:id'],
+    ...['POST /esign/webhooks', 'PATCH /esign/webhooks/:id', 'DELETE /esign/webhooks/:id'],
+    ...['POST /esign/webhooks/:id/rotate-secret', 'POST /esign/webhooks/deliveries/:id/replay'],
+    // These name it themselves, and the table has to agree.
+    ...['cancel', 'publish', 'resume', 'schedule', 'send-now', 'test'].map(
+      (act) => `POST /newsletter-studio/campaigns/:id/${act}`,
+    ),
+    ...['DELETE /newsletter-studio/campaigns/:id/publish', 'POST /newsletter-studio/process'],
   ],
 };
 
-/** Their module knows no `delete`: a right to change something in it will do. */
+/** A right to change something will do: their module knows no `delete`, or they take a part
+ * out of something. */
 const DELETED_BY_A_CHANGE = [
   'advice-records DELETE /advice-records/:id',
   ...[
     ...['/advice-engine/roa/drafts/:draftId', '/ai-intelligence/history', '/ai-management/kb/:id'],
+    ...['/compliance/entities/:id', '/compliance/entities/:id/persons/:personId'],
+    ...['/compliance/records/lists/:id', '/compliance/records/lists/:id/entries/:reference'],
+    ...['/compliance/records/lists/:id/uploads/:uploadId', '/compliance/records/obligations/:id'],
+    ...['/compliance/records/registers/:id/:entryId', '/compliance/reports/:id'],
+    '/compliance/rmcp/draft',
+    '/compliance/subjects/:id/requirements/:requirementId/documents/:docId',
+    ...['/esign/branding', '/esign/envelopes/:envelopeId/documents/:documentId'],
+    ...['/esign/envelopes/:envelopeId/fields/:fieldId', '/esign/envelopes/:envelopeId/manifest'],
     ...['/form-packs/:id', '/notes/:id', '/quality-issues/filters/:id'],
+    ...['/profile/avatar/:userId', '/publications/articles/:articleId/tags/:tagId'],
     '/reporting/definitions/:id',
     '/resources/calculators/:calculatorId/scenarios/:clientId/:scenarioId',
-    ...['/submissions/:id', '/vasco/index'],
+    ...['/submissions/:id', '/todo/attachments/:taskId/:fileId', '/vasco/index'],
   ].map((route) => `main DELETE ${route}`),
 ];
 
@@ -188,6 +214,8 @@ beforeAll(async () => {
   const routes = await everyRoute(h.mounted, { throughTheDoor: true });
   const own = routes.map(aboutThemself);
   const toClient = await answers(routes, 'client');
+  // Some routes ask the record of a super admin too: whoever is not in `SUPER_ADMIN_EMAILS`.
+  h.modules = ALL;
   const toSuperAdmin = await answers(routes, 'super_admin');
   const toThemself = await answers(own, 'client');
   forStaff = routes.filter((_, at) => toClient[at].refused && !toSuperAdmin[at].refused);
@@ -269,10 +297,36 @@ describe('every route for staff that changes something', () => {
     const closed = await closedTo((actions) => actions.filter((one) => one !== 'delete'));
     const deletes = changes.map(({ name }) => name).filter((name) => name.includes(' DELETE '));
     expect(closed.filter((name) => !deletes.includes(name)).sort()).toEqual([
-      'main POST /clients/retention/purge',
+      ...['main POST /clients/:id/close', 'main POST /clients/retention/purge'],
+      'main POST /esign/maintenance/recovery-sweep',
+      'main POST /esign/maintenance/retention-sweep',
       'main POST /publications/articles/bulk-delete',
+      'main PUT /esign/retention',
     ]);
-    expect(deletes.filter((name) => !closed.includes(name)).sort()).toEqual(DELETED_BY_A_CHANGE);
+    const sent = BY_ACTION.send.filter((route) => route.startsWith('DELETE '));
+    expect(deletes.filter((name) => !closed.includes(name)).sort()).toEqual(
+      [...DELETED_BY_A_CHANGE, ...sent.map((route) => `main ${route}`)].sort(),
+    );
+  }, 60_000);
+
+  it('asks for no other right than a route that names one itself', async () => {
+    const withOnly = async (action: string, routes: Route[], anyAction: boolean) => {
+      h.modules = every((actions) => actions.filter((one) => one === action));
+      h.anyAction = anyAction;
+      const given = await answers(routes, 'admin').finally(() => (h.anyAction = false));
+      return routes.filter((_, at) => !given[at].refused);
+    };
+    const unnamed = await withOnly('none', changes, true);
+    const named = changes.filter((route) => !unnamed.includes(route));
+    expect(named.length).toBeGreaterThan(50);
+    const refused: string[] = [];
+    for (const action of new Set(Object.values(moduleActions).flat())) {
+      const byItself = await withOnly(action, named, true);
+      const here = await withOnly(action, byItself, false);
+      const lost = byItself.filter((route) => !here.includes(route));
+      refused.push(...lost.map(({ name }) => `${name} with ${action} only`));
+    }
+    expect(refused).toEqual([]);
   }, 60_000);
 
   it.each([

@@ -1154,9 +1154,10 @@ point. Its text was missing from v5 and v6.
   `admin-modules.ts` names the modules for each address; one it does not name answers a
   super admin only. Enter a new router there, and a screen that starts to use another
   module's route. A DELETE asks for `delete`, and any other change for a right to change
-  something; enter there what sends, publishes or approves, and a POST that only reads. A
-  route that does two things asks `callerMay` for the second. **Enforced** —
-  `every-route-module.contract.test.ts`.
+  something. Enter there what does not fit that: what sends, publishes or approves, a POST
+  that only reads, a DELETE that takes a part out of something. It asks for what the
+  button and the route's own guard ask for. A route that does two things asks `callerMay`
+  for the second. **Enforced** — `every-route-module.contract.test.ts`.
 - **About a client is not the same as theirs to change.** The access rule lets the
   client themselves through. What the practice writes (needs analyses, will
   drafts, advice records) uses `assertStaffClientAccess`.

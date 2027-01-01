@@ -152,8 +152,18 @@ const ACTIONS: Record<string, Needed> = {
   'POST /reports/policy-summary/:clientId': 'open',
   'POST /tax-planning-fna/client/:clientId/auto-populate': 'open',
 
+  // They take a part out of something, or put a setting back: a change like any other.
+  'DELETE /esign/branding': 'change',
+  'DELETE /esign/envelopes/:envelopeId/documents/:documentId': 'change',
+  'DELETE /esign/envelopes/:envelopeId/fields/:fieldId': 'change',
+  'DELETE /esign/envelopes/:envelopeId/manifest': 'change',
+  'DELETE /profile/avatar/:userId': 'change',
+  'DELETE /publications/articles/:articleId/tags/:tagId': 'change',
+  'DELETE /todo/attachments/:taskId/:fileId': 'change',
+
   'POST /admin/applications/:applicationId/approve': 'approve',
   'POST /admin/applications/:applicationId/decline': 'approve',
+  'POST /clients/:id/close': 'delete',
   'POST /clients/retention/purge': 'delete',
   'POST /communication/campaigns': 'send',
   'POST /communication/campaigns/:id/cancel': 'send',
@@ -166,8 +176,17 @@ const ACTIONS: Record<string, Needed> = {
   'POST /esign/envelopes/:envelopeId/remind': 'send',
   'POST /esign/maintenance/bulk-remind': 'send',
   'POST /esign/maintenance/bulk-void': 'send',
+  'POST /esign/maintenance/recovery-sweep': 'delete',
+  'POST /esign/maintenance/retention-sweep': 'delete',
   'POST /esign/packet-runs': 'send',
+  'POST /esign/packets': 'send',
+  'DELETE /esign/packets/:id': 'send',
+  // How long envelopes are kept: a short time deletes them.
+  'PUT /esign/retention': 'delete',
+  // They tell another system what happens to every envelope.
+  '/esign/webhooks': 'send',
   '/linkedin/share': 'publish',
+  'DELETE /newsletter-studio/campaigns/:id/publish': 'send',
   'POST /publications/articles/:id/publish': 'publish',
   'POST /publications/articles/:id/reshare': 'publish',
   'POST /publications/articles/:id/retry-undelivered': 'publish',
