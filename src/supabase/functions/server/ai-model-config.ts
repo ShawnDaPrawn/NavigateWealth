@@ -421,7 +421,7 @@ function toChatMessage(message: AiMessage): Record<string, unknown> {
   return { role: message.role, content };
 }
 
-function extractResponsesText(resJson: Record<string, unknown>): string {
+export function extractResponsesText(resJson: Record<string, unknown>): string {
   if (typeof resJson.output_text === 'string' && resJson.output_text) {
     return resJson.output_text;
   }

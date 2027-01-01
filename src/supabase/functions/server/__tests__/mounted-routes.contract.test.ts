@@ -101,6 +101,7 @@ const protectedRoutes = [
   ['/risk-planning-fna', 'GET', '/client/example/latest'],
   ['/security', 'GET', '/example/status'],
   ['/sitemap', 'POST', '/publish'],
+  ['/social-artwork', 'GET', ''],
   ['/social-assets', 'GET', '/batches'],
   ['/social-library', 'GET', '/channels'],
   ['/social-marketing', 'GET', '/channels'],

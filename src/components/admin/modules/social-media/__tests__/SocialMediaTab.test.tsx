@@ -106,6 +106,14 @@ vi.mock('../components/AIGenerationHistory', () => ({
 vi.mock('../components/AIAnalyticsDashboard', () => ({
   AIAnalyticsDashboard: () => <div>AI analytics</div>,
 }));
+vi.mock('../market-artwork/MarketArtworkNotice', () => ({
+  MarketArtworkNotice: ({ onOpen }: { onOpen: () => void }) => (
+    <button onClick={onOpen}>Open market artwork</button>
+  ),
+}));
+vi.mock('../market-artwork/MarketArtworkView', () => ({
+  MarketArtworkView: () => <div>Market artwork body</div>,
+}));
 vi.mock('../LinktreeTab', () => ({ LinktreeTab: () => <div>Link in bio body</div> }));
 vi.mock('../ChannelsPanel', () => ({ ChannelsPanel: () => <div>Channels body</div> }));
 
@@ -198,6 +206,13 @@ describe('SocialMediaTab', () => {
       'Link in bio',
     ]);
     expect(screen.queryByRole('tab', { name: 'Publications' })).toBeNull();
+  });
+
+  it('opens the market artwork that waits for approval from the Assets tab', () => {
+    renderTab('?tab=assets');
+    fireEvent.click(screen.getByRole('button', { name: 'Open market artwork' }));
+    expect(screen.getByText('Market artwork body')).toBeDefined();
+    expect(screen.getByTestId('location').textContent).toBe('?tab=ai-generator&ai=market');
   });
 
   it('keeps the tab in the address and opens on it', () => {

@@ -6,7 +6,7 @@
  * - Weekly pipeline — the post candidates the weekly routines generated
  * - Calendar — Buffer's queue
  * - Compose — a manual post into Buffer (assets and AI content flow in here)
- * - AI generator — text, image, bundle, repurpose, templates, history, analytics
+ * - AI generator — text, image, market artwork, bundle, repurpose, templates, history, analytics
  *   (a segmented control, kept in the address as ?ai=)
  * - Channels — the Buffer connections
  * - Link in bio — the public link page
@@ -38,6 +38,8 @@ import {
   useUrlState,
 } from '../../layout/page';
 import { AutomationSettingsPage } from './assets/AutomationSettingsPage';
+import { MarketArtworkView } from './market-artwork/MarketArtworkView';
+import { MarketArtworkNotice } from './market-artwork/MarketArtworkNotice';
 import { LinktreeTab } from './LinktreeTab';
 import { ChannelAssetsTab } from './channel-assets/ChannelAssetsTab';
 import { WeeklyPipelineTab } from './assets/WeeklyPipelineTab';
@@ -76,6 +78,7 @@ type SocialTab = (typeof SOCIAL_TABS)[number];
 const AI_VIEWS = [
   'text',
   'image',
+  'market',
   'bundle',
   'repurpose',
   'templates',
@@ -86,6 +89,7 @@ type AiView = (typeof AI_VIEWS)[number];
 const AI_VIEW_LABEL: Record<AiView, string> = {
   text: 'Post text',
   image: 'Branded image',
+  market: 'Market artwork',
   bundle: 'Bundle',
   repurpose: 'Repurpose',
   templates: 'Templates',
@@ -116,6 +120,13 @@ export function SocialMediaTab() {
   const [aiSubTab, setAiSubTab] = useUrlState<AiView>('ai', 'text', AI_VIEWS);
   const [, setSearchParams] = useSearchParams();
   const [page, setPage] = useUrlState<(typeof PAGES)[number]>('page', '', PAGES);
+  const openMarketArtwork = () =>
+    setSearchParams((current) => {
+      const params = new URLSearchParams(current);
+      params.set('tab', 'ai-generator');
+      params.set('ai', 'market');
+      return params;
+    });
   const backToWeekly = useCallback(
     () =>
       // One update: two setters in a row would each start from the same
@@ -395,6 +406,7 @@ export function SocialMediaTab() {
         {TABS_WITH_TILES.includes(activeTab) && tiles}
 
         <TabsContent value="assets" className="mt-0">
+          <MarketArtworkNotice onOpen={openMarketArtwork} />
           <ChannelAssetsTab onCreatePost={handleCreatePostFromAsset} />
         </TabsContent>
 
@@ -465,7 +477,9 @@ export function SocialMediaTab() {
         </TabsContent>
 
         <TabsContent value="ai-generator" className="mt-0">
-          <div className={aiSubTab === 'image' ? 'max-w-7xl' : 'max-w-5xl'}>
+          <div
+            className={aiSubTab === 'image' || aiSubTab === 'market' ? 'max-w-7xl' : 'max-w-5xl'}
+          >
             <Tabs
               value={aiSubTab}
               onValueChange={(v) => setAiSubTab(v as AiView)}
@@ -484,6 +498,9 @@ export function SocialMediaTab() {
               </TabsContent>
               <TabsContent value="image">
                 <AIImageGenerator onUseImage={handleUseImage} />
+              </TabsContent>
+              <TabsContent value="market">
+                <MarketArtworkView />
               </TabsContent>
               <TabsContent value="bundle">
                 <AIBundleGenerator

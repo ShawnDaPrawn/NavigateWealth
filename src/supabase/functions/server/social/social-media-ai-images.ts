@@ -235,7 +235,7 @@ function buildImagePrompt(input: GenerateImageInput, brand: BrandContext): strin
 /**
  * Ensure the AI images bucket exists (idempotent).
  */
-async function ensureImageBucket(): Promise<void> {
+export async function ensureImageBucket(): Promise<void> {
   const supabase = getSupabase();
   const { data: buckets } = await supabase.storage.listBuckets();
   const exists = buckets?.some((b: { name: string }) => b.name === AI_IMAGES_BUCKET);
@@ -250,7 +250,7 @@ async function ensureImageBucket(): Promise<void> {
 }
 
 /** Keep a picture in the private bucket, and answer with a link to it. */
-async function uploadImageToStorage(
+export async function uploadImageToStorage(
   picture: Omit<DrawnPicture, 'model'>,
   storagePath: string,
 ): Promise<{ storagePath: string; signedUrl: string }> {
@@ -445,6 +445,23 @@ export async function refreshImageUrl(storagePath: string): Promise<string | nul
   return data.signedUrl;
 }
 
+/** Links that work for an hour, by path. Empty when storage does not answer. */
+export async function signImages(paths: string[]): Promise<Map<string, string>> {
+  const fresh = new Map<string, string>();
+  if (paths.length === 0) return fresh;
+  const { data, error } = await getSupabase()
+    .storage.from(AI_IMAGES_BUCKET)
+    .createSignedUrls(paths, 3600);
+  if (error || !data) {
+    log.error('Could not renew the links of pictures', undefined, { reason: error?.message });
+    return fresh;
+  }
+  for (const entry of data) {
+    if (entry.path && entry.signedUrl) fresh.set(entry.path, entry.signedUrl);
+  }
+  return fresh;
+}
+
 /**
  * The person's own pictures, newest first, each with a link that works now.
  *
@@ -461,18 +478,7 @@ export async function getImageHistory(userId: string, limit = 20): Promise<AIIma
     .slice(0, limit);
 
   const paths = records.flatMap((r) => (r.result?.images ?? []).map((i) => i.storagePath));
-  if (paths.length === 0) return records;
-  const { data, error } = await getSupabase()
-    .storage.from(AI_IMAGES_BUCKET)
-    .createSignedUrls(paths, 3600);
-  if (error || !data) {
-    log.error('Could not renew the links of earlier pictures', undefined, {
-      reason: error?.message,
-    });
-    return records;
-  }
-  const fresh = new Map<string | null, string>();
-  for (const entry of data) if (entry.signedUrl) fresh.set(entry.path, entry.signedUrl);
+  const fresh = await signImages(paths);
   return records.map((record) => ({
     ...record,
     result: {

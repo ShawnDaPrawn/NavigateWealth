@@ -179,7 +179,7 @@ Include CTA: ${input.includeCTA ? 'Yes' : 'No'}`;
 // ---------------------------------------------------------------------------
 
 /** Best first; the first one the account serves writes the post. */
-const SOCIAL_TEXT_MODEL_PREFERENCES = [
+export const SOCIAL_TEXT_MODEL_PREFERENCES = [
   'gpt-6.2-sol',
   'gpt-6.1-sol',
   'gpt-6-sol',

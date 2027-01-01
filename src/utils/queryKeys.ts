@@ -445,6 +445,8 @@ export const socialMediaKeys = {
     topPosts: (limit?: number) =>
       [...socialMediaKeys.analytics.all, 'top-posts', limit ?? 10] as const,
   },
+  /** Pictures about the fortnight's market events (`/social-artwork`). */
+  marketArtwork: () => ['social-media', 'market-artwork'] as const,
   /** Per-channel media in the Assets tab (`/social-library`). */
   channelAssets: {
     all: ['social-media', 'channel-assets'] as const,

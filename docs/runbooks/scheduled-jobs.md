@@ -659,6 +659,19 @@ only once the Edge Function carrying `/social-assets` is live — a job pointing
 finding 2 of the 2026-08-25 audit all over again — and confirm with query C that the paths
 answer 200.
 
+### `social-market-artwork` (installed by migration `social_market_artwork`)
+
+Hourly at :25, `POST /social-artwork/jobs/fortnightly`, guarded by the Vault cron token (or an
+admin session). It does something once a fortnight, so queries A and C say little: what it
+wrote is the evidence.
+
+```sql
+select status, trigger, period_from, period_to, error, started_at
+from public.social_artwork_runs order by started_at desc limit 5;
+```
+
+[`social-automation.md`](social-automation.md) describes what it makes.
+
 ### `kv-cleanup-nightly` (installed 2026-10-12, jobid 38)
 
 The KV store cleanup (`kv-cleanup-service.ts`): counts against a limit once their

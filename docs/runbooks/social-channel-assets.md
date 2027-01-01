@@ -39,6 +39,10 @@ are worth keeping straight.
 | `used`      | Published. `buffer_post_id` records which Buffer post consumed it. |
 | `archived`  | Taken out of circulation without deleting the file.                |
 
+Besides uploads, two screens of the AI generator put pictures here: **Branded image**
+(`source` `branded-image`) and **Market artwork** (`market-artwork`, once a person has approved
+it; see [`social-automation.md`](social-automation.md)).
+
 Marking an asset `used` is what stops it going out twice, so a routine must do
 it immediately after Buffer accepts the post — not at the end of a batch.
 
