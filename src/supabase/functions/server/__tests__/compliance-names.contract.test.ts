@@ -54,9 +54,11 @@ vi.mock('../personnel-permissions-service.ts', () => ({
   },
 }));
 
-import { kvStore, request } from './helpers/contract-harness.ts';
-import reports from '../compliance-routes.ts';
+import { byItself, kvStore, request } from './helpers/contract-harness.ts';
+import compliance from '../compliance-routes.ts';
 import records from '../compliance-records-routes.ts';
+
+const reports = byItself(compliance);
 
 beforeEach(() => {
   kvStore.clear();

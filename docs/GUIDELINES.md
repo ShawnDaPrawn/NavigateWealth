@@ -1140,6 +1140,12 @@ point. Its text was missing from v5 and v6.
   **Enforced** — `auth-without-authz.test.ts` finds a handler that signs a caller
   in and then ignores who it is, and `every-route.contract.test.ts` asks every
   route of the eight functions for somebody else's record, as each kind of caller.
+- **Being staff is not enough either.** A super admin gives each colleague the modules
+  they may open. On a route of another module the sign-in check gives them no role, so
+  `requireAdmin` and every other check by role refuses them, and only what is their own
+  stays open. `admin-modules.ts` names the modules for each address; one it does not
+  name answers a super admin only. Enter a new router there, and a screen that starts to
+  use another module's route. **Enforced** — `every-route-module.contract.test.ts`.
 - **About a client is not the same as theirs to change.** The access rule lets the
   client themselves through. What the practice writes (needs analyses, will
   drafts, advice records) uses `assertStaffClientAccess`.
@@ -1515,6 +1521,7 @@ are excluded. The warning allowance stays at zero.
 | A route with no auth guard (§12.4)                                    | Ratcheted — `route-auth-baseline`                      |
 | A second token check, or a caller signed in and then ignored (§12.4)  | Enforced — `auth-consolidation`, `auth-without-authz`  |
 | A route that answers for another client's record (§12.4)              | Enforced — `every-route.contract.test.ts`              |
+| A route for staff that does not ask for the module (§12.4)            | Enforced — `every-route-module.contract.test.ts`       |
 | A route with an unvalidated body (§12.1)                              | Ratcheted — `route-validation-baseline`                |
 | Authorising on an email literal (§12.2)                               | Reviewed                                               |
 | A native `type="number"` input (§8.3)                                 | Enforced — ESLint                                      |

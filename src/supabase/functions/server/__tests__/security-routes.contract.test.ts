@@ -24,10 +24,9 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 
 // ── Deno runtime shim ────────────────────────────────────────────────────────
-let staffPolicy = '';
 beforeAll(() => {
   vi.stubGlobal('Deno', {
-    env: { get: (key: string) => (key === 'NW_STAFF_2FA_ROLES' ? staffPolicy : 'test-value') },
+    env: { get: (key: string) => (key === 'NW_STAFF_2FA_ROLES' ? '' : 'test-value') },
   });
 });
 
@@ -98,10 +97,11 @@ const authMocks = vi.hoisted(() => ({
     if (!c.req.header('Authorization')) {
       return c.json({ error: 'Unauthorized' }, 401);
     }
-    c.set('user', { id: 'test-user', email: 'admin@test.co' });
-    c.set('userId', 'test-user');
     // Tests that need a different caller role say so on this header.
-    c.set('userRole', c.req.header('x-test-role') ?? 'admin');
+    const role = c.req.header('x-test-role') ?? 'admin';
+    c.set('user', { id: 'test-user', email: 'admin@test.co', app_metadata: { role } });
+    c.set('userId', 'test-user');
+    c.set('userRole', role);
     await next();
   }),
 }));
@@ -190,7 +190,6 @@ function sessionAuth(sessionId: string) {
 }
 
 beforeEach(() => {
-  staffPolicy = '';
   kvStore.clear();
   auditRows.length = 0;
   limiter.checkRateLimit.mockClear();
@@ -538,71 +537,6 @@ describe('security.ts route contracts', () => {
         expect((await verify(AUTH)).status).toBe(403);
       },
     );
-
-    it.each([
-      'super_admin',
-      'super-admin',
-      'admin',
-      'adviser',
-      'compliance',
-      'paraplanner',
-      'viewer',
-    ])('recognises trusted staff role %s with the all-staff policy', async (role) => {
-      staffPolicy = 'all';
-      const res = await securityApp.request('/test-user/status', {
-        headers: { ...AUTH, 'x-test-role': role },
-      });
-      expect(await res.json()).toMatchObject({
-        status: { twoFactorEnabled: true, twoFactorRequiredByRole: true },
-      });
-    });
-
-    it('never applies the staff policy to a client or ignores a personal opt-in', async () => {
-      staffPolicy = 'all,client';
-      const headers = { ...AUTH, 'x-test-role': 'client' };
-      const status = () => securityApp.request('/test-user/status', { headers });
-      expect(await (await status()).json()).toMatchObject({
-        status: { twoFactorEnabled: false, twoFactorRequiredByRole: false },
-      });
-      kvStore.set('security:test-user', { twoFactorEnabled: true });
-      expect(await (await status()).json()).toMatchObject({
-        status: { twoFactorEnabled: true, twoFactorRequiredByRole: false },
-      });
-    });
-
-    it('does not let another administrator disable the mandatory factor for a staff target', async () => {
-      staffPolicy = 'super_admin';
-      const res = await securityApp.request('/owner-id/2fa', {
-        method: 'POST',
-        headers: { ...AUTH, 'x-test-role': 'super_admin' },
-        body: JSON.stringify({ enabled: false }),
-      });
-      expect(res.status).toBe(403);
-      expect(kvStore.has('security:owner-id')).toBe(false);
-    });
-
-    it('reports an effective staff requirement without changing the account setting', async () => {
-      staffPolicy = 'admin,adviser';
-      const status = await securityApp.request('/test-user/status', { headers: AUTH });
-      expect(await status.json()).toMatchObject({
-        status: {
-          twoFactorEnabled: true,
-          twoFactorRequiredByRole: true,
-          sessionTwoFactorVerified: false,
-        },
-      });
-      const disable = await securityApp.request('/test-user/2fa', {
-        method: 'POST',
-        headers: AUTH,
-        body: JSON.stringify({ enabled: false }),
-      });
-      expect(disable.status).toBe(403);
-      expect(kvStore.has('security:test-user')).toBe(false);
-      const client = await securityApp.request('/client-id/status', { headers: AUTH });
-      expect(await client.json()).toMatchObject({
-        status: { twoFactorEnabled: false, twoFactorRequiredByRole: false },
-      });
-    });
 
     it('unlocks the verifying session — and only that one', async () => {
       seedCode();

@@ -83,11 +83,12 @@ vi.mock('../compliance-screening-subjects.ts', async (original) => {
   };
 });
 
-import { kvStore, multipart } from './helpers/contract-harness.ts';
-import app from '../compliance-routes.ts';
+import { byItself, kvStore, multipart } from './helpers/contract-harness.ts';
 import records from '../compliance-records-routes.ts';
 import jobs from '../compliance-jobs-routes.ts';
 import { rescreenSlice } from '../compliance-rescreen-service.ts';
+
+const app = byItself((await import('../compliance-routes.ts')).default);
 
 const ALL = ['view', 'create', 'edit', 'approve', 'export'];
 const staff = (id: string, firstName: string, lastName: string, extra = {}) =>

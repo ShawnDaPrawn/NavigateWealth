@@ -21,7 +21,7 @@ import {
 import { moveApplicationAddress } from './repositories/client-applications.ts';
 import { resolveClientFirstName } from './client-display-name.ts';
 import { requiresStaffFactor } from './staff-two-factor-policy.ts';
-import { resolveTrustedRole } from './constants.ts';
+import { resolveTrustedRole, type RoleResolvableUser } from './constants.ts';
 import { secureRandomDigits } from './crypto-utils.ts';
 import { sha256Hex } from './sha256.ts';
 
@@ -147,7 +147,10 @@ export const EMAIL_CHANGE_MAX_ATTEMPTS = 5;
 /** Only after the caller has passed the self/admin check. Never use an
  * administrator's role to decide whether a client's setting is mandatory. */
 export async function factorRequiredForTarget(c: Context, userId: string): Promise<boolean> {
-  if (c.get('userId') === userId) return requiresStaffFactor(c.get('userRole'));
+  if (c.get('userId') === userId) {
+    // The role of the account: on this route (`userRole`) a colleague can have less.
+    return requiresStaffFactor(resolveTrustedRole(c.get('user') as RoleResolvableUser));
+  }
   if (!Deno.env.get('NW_STAFF_2FA_ROLES')) return false;
   const { data, error } = await getSupabase().auth.admin.getUserById(userId);
   if (error || !data.user) throw new Error('Could not confirm the target role.');

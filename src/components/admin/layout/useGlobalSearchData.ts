@@ -18,7 +18,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchClientList } from '../modules/client-management/shell';
-import { personnelApi } from '../modules/personnel/shell';
+import { personnelApi, useCurrentUserPermissions } from '../modules/personnel/shell';
 import type { Client } from '../modules/client-management';
 import type { Personnel } from '../modules/personnel';
 import { clientKeys, personnelKeys } from '../../../utils/queryKeys';
@@ -96,10 +96,14 @@ const includesSearch = (
 // HOOK
 // ============================================================================
 
+/** Somebody is found only by a colleague who may open the page they are on. */
 export function useGlobalSearchData(enabled: boolean, search: string) {
+  const { can, isLoading: accessUnknown } = useCurrentUserPermissions();
   const normalizedSearch = search.trim().toLowerCase();
   const hasSearchQuery = normalizedSearch.length >= 2;
-  const shouldFetch = enabled && hasSearchQuery;
+  const isAsked = enabled && hasSearchQuery;
+  const findsClients = isAsked && !accessUnknown && can('clients');
+  const findsPersonnel = isAsked && !accessUnknown && can('personnel');
 
   // Same key + queryFn as useClientList — the entry always caches Client[].
   const { data: allClients = [], isLoading: clientsLoading } = useQuery({
@@ -107,7 +111,7 @@ export function useGlobalSearchData(enabled: boolean, search: string) {
     queryFn: fetchClientList,
     select: selectSearchableClients,
     staleTime: 5 * 60 * 1000,
-    enabled: shouldFetch,
+    enabled: findsClients,
   });
 
   // Same key + queryFn as usePersonnel() — the entry always caches Personnel[].
@@ -116,29 +120,27 @@ export function useGlobalSearchData(enabled: boolean, search: string) {
     queryFn: () => personnelApi.fetch(),
     select: selectSearchablePersonnel,
     staleTime: 5 * 60 * 1000,
-    enabled: shouldFetch,
+    enabled: findsPersonnel,
   });
 
   const clients = useMemo(
     () =>
-      hasSearchQuery
-        ? allClients.filter((account) => includesSearch(account, normalizedSearch))
-        : [],
-    [allClients, hasSearchQuery, normalizedSearch],
+      findsClients ? allClients.filter((account) => includesSearch(account, normalizedSearch)) : [],
+    [allClients, findsClients, normalizedSearch],
   );
 
   const personnel = useMemo(
     () =>
-      hasSearchQuery
+      findsPersonnel
         ? allPersonnel.filter((account) => includesSearch(account, normalizedSearch))
         : [],
-    [allPersonnel, hasSearchQuery, normalizedSearch],
+    [allPersonnel, findsPersonnel, normalizedSearch],
   );
 
   return {
     clients,
     personnel,
-    isLoading: shouldFetch && (clientsLoading || personnelLoading),
+    isLoading: isAsked && (accessUnknown || clientsLoading || personnelLoading),
     hasSearchQuery,
   };
 }

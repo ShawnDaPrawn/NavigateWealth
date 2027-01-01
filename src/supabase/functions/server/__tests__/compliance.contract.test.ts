@@ -68,9 +68,11 @@ vi.mock('../compliance-adverse-media.ts', () => ({
   })),
 }));
 
-import { kvStore, multipart } from './helpers/contract-harness.ts';
-import app from '../compliance-routes.ts';
+import { byItself, kvStore, multipart } from './helpers/contract-harness.ts';
+import compliance from '../compliance-routes.ts';
 import records from '../compliance-records-routes.ts';
+
+const app = byItself(compliance);
 
 const ALL = ['view', 'create', 'edit', 'approve', 'export'];
 const asUser = (id: string, role = 'admin', caps = ALL) => {
@@ -95,8 +97,7 @@ const call = async (
     auth?: string;
   } = {},
 ) => {
-  const headers = new Headers();
-  headers.set('Authorization', init.auth ?? asUser('ki'));
+  const headers = new Headers({ Authorization: init.auth ?? asUser('ki') });
   if (init.body !== undefined) headers.set('Content-Type', 'application/json');
   if (init.form) headers.set('Content-Type', init.form.contentType);
   const res = await target.request(path, {

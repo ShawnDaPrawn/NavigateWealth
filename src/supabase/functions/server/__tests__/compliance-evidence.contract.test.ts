@@ -91,14 +91,16 @@ vi.mock('../client-management-utils.ts', async (importOriginal) => ({
   }),
 }));
 
-import { kvStore, multipart } from './helpers/contract-harness.ts';
-import app from '../compliance-routes.ts';
+import { byItself, kvStore, multipart } from './helpers/contract-harness.ts';
+import compliance from '../compliance-routes.ts';
 import records from '../compliance-records-routes.ts';
 import {
   COMPLIANCE_EVIDENCE_BUCKET,
   MAX_EVIDENCE_BYTES,
   safeEvidenceFileName,
 } from '../compliance-evidence-service.ts';
+
+const app = byItself(compliance);
 
 const ALL = ['view', 'create', 'edit', 'approve', 'export'];
 const asUser = (id: string, role = 'admin', caps = ALL) => {

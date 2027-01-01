@@ -52,9 +52,11 @@ vi.mock('../ai-usage-limit.ts', () => ({ chargeAiUsage: async () => null }));
 vi.mock('../compliance-adverse-media.ts', () => ({ runAdverseMedia: vi.fn() }));
 
 import * as kv from '../kv_store.tsx';
-import { kvStore, multipart } from './helpers/contract-harness.ts';
-import app from '../compliance-routes.ts';
+import { byItself, kvStore, multipart } from './helpers/contract-harness.ts';
+import compliance from '../compliance-routes.ts';
 import records from '../compliance-records-routes.ts';
+
+const app = byItself(compliance);
 
 type Target = { request: (path: string, init: RequestInit) => Response | Promise<Response> };
 const call = async (

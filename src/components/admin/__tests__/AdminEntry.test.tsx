@@ -10,6 +10,9 @@ const navigate = vi.hoisted(() => vi.fn());
 vi.mock('../layout/AdminNavigationContext', () => ({
   useAdminNavigation: () => ({ navigateToAccount: navigate }),
 }));
+vi.mock('../modules/personnel/hooks/usePermissions', () => ({
+  useCurrentUserPermissions: () => ({ can: () => true }),
+}));
 vi.mock('../layout/useGlobalSearchData', () => ({
   useGlobalSearchData: (_open: boolean, term: string) => ({
     hasSearchQuery: term.length > 1,

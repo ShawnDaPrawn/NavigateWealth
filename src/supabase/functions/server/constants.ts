@@ -122,7 +122,7 @@ export function isAdminEmail(email: string | null | undefined): boolean {
 }
 
 /** Minimal structural shape of a Supabase Auth user for role resolution. */
-interface RoleResolvableUser {
+export interface RoleResolvableUser {
   email?: string | null;
   user_metadata?: Record<string, unknown> | null;
   app_metadata?: Record<string, unknown> | null;

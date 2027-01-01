@@ -5,7 +5,7 @@
  * mapping to SearchableAccount) + useMemo to filter results.
  */
 
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
@@ -30,6 +30,15 @@ vi.mock('../../modules/personnel/api', () => ({
   personnelApi: {
     fetch: (...args: unknown[]) => mockFetchPersonnel(...args),
   },
+}));
+
+/** The modules this colleague may open; null while the server has not said. */
+let modules: string[] | null = ['clients', 'personnel'];
+vi.mock('../../modules/personnel/hooks/usePermissions', () => ({
+  useCurrentUserPermissions: () => ({
+    can: (module: string) => modules === null || modules.includes(module),
+    isLoading: modules === null,
+  }),
 }));
 
 vi.mock('../../../../utils/queryKeys', () => ({
@@ -84,6 +93,43 @@ function setupBothQueries(clients: unknown[] = [], personnel: unknown[] = []) {
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
+
+describe('useGlobalSearchData, for a colleague who may not open everything', () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => {
+    modules = ['clients', 'personnel'];
+  });
+
+  const alice = { ...{ id: 'c1', firstName: 'Alice', lastName: 'A', email: '' }, type: 'client' };
+  const alina = { ...alice, id: 'p1', firstName: 'Alina', type: 'personnel' };
+  /** What is asked for, and what is found although both lists are still in the cache. */
+  function search() {
+    const asked: boolean[] = [];
+    setupBothQueries([alice], [alina]);
+    const answer = mockUseQuery.getMockImplementation()!;
+    mockUseQuery.mockImplementation((options: { enabled: boolean }) => {
+      asked.push(options.enabled);
+      return answer(options);
+    });
+    const { clients, personnel, isLoading } = renderHook(() => useGlobalSearchData(true, 'ali'))
+      .result.current;
+    return { asked, found: [...clients, ...personnel].map(({ id }) => id), isLoading };
+  }
+
+  it.each([
+    { may: ['clients'], asked: [true, false], found: ['c1'] },
+    { may: ['personnel'], asked: [false, true], found: ['p1'] },
+    { may: ['tasks'], asked: [false, false], found: [] },
+  ])('with $may it finds nobody else, and does not ask', ({ may, asked, found }) => {
+    modules = may;
+    expect(search()).toEqual({ asked, found, isLoading: false });
+  });
+
+  it('waits until the server has said what they may open', () => {
+    modules = null;
+    expect(search()).toEqual({ asked: [false, false], found: [], isLoading: true });
+  });
+});
 
 describe('useGlobalSearchData — query config', () => {
   beforeEach(() => vi.clearAllMocks());

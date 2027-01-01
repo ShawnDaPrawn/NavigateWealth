@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { kvStore, multipart, request, type RequestOptions } from './helpers/contract-harness.ts';
+import {
+  byItself,
+  kvStore,
+  multipart,
+  request,
+  type RequestOptions,
+} from './helpers/contract-harness.ts';
 import { seedAuthUser, USER_ID } from './helpers/auth-routes-harness.ts';
-import app from '../resources-routes.ts';
+import resources from '../resources-routes.ts';
 
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
@@ -14,6 +20,8 @@ vi.mock('../supabase-sdk.ts', async () =>
 );
 const record = vi.hoisted(() => vi.fn());
 vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: { record } }));
+
+const app = byItself(resources);
 
 beforeEach(() => {
   vi.clearAllMocks();

@@ -28,6 +28,7 @@
 
 import { Hono } from 'npm:hono';
 import type { Context } from 'npm:hono';
+import { noteMount } from './mounted-address.ts';
 
 const PREFIX = '/make-server-91ed8379';
 
@@ -179,6 +180,7 @@ export function lazy(app: Hono, path: string, load: () => Promise<{ default: Laz
     url.pathname = url.pathname.substring(base.length) || '/';
 
     const subRequest = new Request(url.toString(), c.req.raw);
+    noteMount(subRequest, base);
 
     // Carry the request id across the dispatch boundary. The sub-router is a
     // separate Hono instance with its own Context, so the `c.set('requestId')`

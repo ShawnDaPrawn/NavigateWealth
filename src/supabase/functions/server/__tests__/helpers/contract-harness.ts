@@ -310,6 +310,20 @@ export function request(
 }
 
 /**
+ * A router under an address that is no function's. For those with routes like `/reports`
+ * (Compliance) or `/calculators` (Resources): asked by itself, the guard takes that for the
+ * Edge Function of the same name and asks for its module (`namesAFunction` in
+ * `admin-modules.ts`). On the server every address starts with the function, so there the
+ * two cannot be mixed up.
+ */
+export function byItself(router: Hono) {
+  const app = new Hono().route('/by-itself', router);
+  // `/` is the router's own address, which has no slash at its end.
+  const under = (path: string) => `/by-itself${path.replace(/^\/(?=$|\?)/, '')}`;
+  return { request: (path: string, init?: RequestInit) => app.request(under(path), init) };
+}
+
+/**
  * Role-aware stand-in for an auth middleware: no credential → 401, a role
  * outside `allowed` → 403 with `code`, otherwise the context is populated the
  * way the real middleware populates it.

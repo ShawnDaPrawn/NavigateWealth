@@ -14,6 +14,13 @@ import { resolveTrustedRole } from './constants.ts';
 import * as kv from './kv_store.tsx';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
 import { noteRequestActor } from './request-context.ts';
+import { isStaffRole } from '../../../shared/personnel-permissions.ts';
+import { EVERY_ADMIN, modulesFor, namesAFunction } from './admin-modules.ts';
+import { wholeAddress } from './mounted-address.ts';
+import {
+  permissionRecords,
+  type PermissionSet,
+} from './repositories/personnel-permissions-repository.ts';
 import {
   TWO_FACTOR_GRACE_MS,
   sessionTwoFactorVerifiedAt,
@@ -245,12 +252,57 @@ function alreadyVerified(c: Context, authHeader: string | undefined): VerifiedAu
 }
 
 /**
- * Get auth context manually (for non-middleware use).
- * Throws AuthError on failure — suitable for try/catch patterns in route handlers.
+ * What a colleague's role is on a route of a module they were not given: none. No check of a
+ * role knows this word, so every one of them says no.
+ */
+export const WITHOUT_MODULE = 'without-module';
+
+const NO_ACCESS = {
+  error: 'You do not have access to this part of the admin. Ask a super admin if you need it.',
+  code: 'FORBIDDEN_MODULE',
+};
+
+/**
+ * The role this person has on this route.
+ *
+ * A super admin decides per colleague which modules they may open. On the routes of those
+ * (`admin-modules.ts`) a colleague has the role of their account. On any other they are
+ * somebody who is signed in, and no more: what is their own stays open to them, as it does
+ * to a client.
+ */
+async function roleHere(c: Context, { userId, role }: VerifiedAuth): Promise<string> {
+  if (!isStaffRole(role) || role === 'super_admin') return role;
+  const address = wholeAddress(c);
+  const needs = namesAFunction(address) ? modulesFor(c.req.method, address) : EVERY_ADMIN;
+  if (needs === EVERY_ADMIN) return role;
+
+  let modules: PermissionSet['modules'] | undefined;
+  try {
+    modules = (await permissionRecords.get(userId))?.modules;
+  } catch (error) {
+    logger.error('Module access lookup failed', error);
+    throw new AuthError(
+      'Your access could not be checked. Please try again in a minute.',
+      503,
+      'MODULE_ACCESS_UNAVAILABLE',
+    );
+  }
+  return needs?.some((module) => modules?.[module]?.access === true) ? role : WITHOUT_MODULE;
+}
+
+/**
+ * Who sent this request, and which role they have on this route. Throws AuthError on
+ * failure: for handlers that answer in their own words.
  */
 export async function getAuthContext(c: Context): Promise<VerifiedAuth> {
   const authHeader = c.req.header('Authorization');
-  return alreadyVerified(c, authHeader) ?? (await verifyBearer(authHeader));
+  const earlier = alreadyVerified(c, authHeader);
+  if (earlier) return earlier;
+
+  const verified = await verifyBearer(authHeader);
+  const found = { ...verified, role: await roleHere(c, verified) };
+  c.set(VERIFIED_AUTH, found);
+  return found;
 }
 
 /**
@@ -262,14 +314,12 @@ export async function getAuthContext(c: Context): Promise<VerifiedAuth> {
  */
 async function resolveAuthUser(c: Context, checkAccount = true): Promise<VerifiedAuth | Response> {
   const authHeader = c.req.header('Authorization');
-
-  // A full verification also satisfies a caller that asked for less.
-  const verified = alreadyVerified(c, authHeader);
-  if (verified) return verified;
-
   let found: VerifiedAuth;
   try {
-    found = await verifyBearer(authHeader, { checkAccount });
+    // A full verification also satisfies a caller that asked for less.
+    found = checkAccount
+      ? await getAuthContext(c)
+      : (alreadyVerified(c, authHeader) ?? (await verifyBearer(authHeader, { checkAccount })));
   } catch (authError) {
     if (authError instanceof AuthError) {
       return c.json(
@@ -285,8 +335,6 @@ async function resolveAuthUser(c: Context, checkAccount = true): Promise<Verifie
   c.set('userId', found.userId);
   c.set('userRole', found.role);
   c.set('userEmail', found.user.email);
-  if (checkAccount) c.set(VERIFIED_AUTH, found);
-
   return found;
 }
 
@@ -312,13 +360,15 @@ export async function requirePrimaryAuth(c: Context, next: Next) {
 }
 
 /**
- * Require admin role
+ * Require admin role, and for an admin who is not a super admin one of the modules the
+ * route belongs to (`roleHere`).
  */
 export async function requireAdmin(c: Context, next: Next) {
   const result = await resolveAuthUser(c);
   if (result instanceof Response) return result;
 
-  if (result.role !== 'admin' && result.role !== 'super_admin' && result.role !== 'super-admin') {
+  if (result.role === WITHOUT_MODULE) return c.json(NO_ACCESS, 403);
+  if (!['admin', 'super_admin', 'super-admin'].includes(result.role)) {
     return c.json({ error: 'Forbidden: Admin access required', code: 'FORBIDDEN_ADMIN' }, 403);
   }
 
