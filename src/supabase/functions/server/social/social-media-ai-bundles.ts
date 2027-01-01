@@ -18,8 +18,13 @@ import {
   type AIImageRecord,
 } from './social-media-ai-images.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
+import { APIError } from '../error.middleware.ts';
 
 const log = createModuleLogger('social-media-ai');
+
+/** Only words written for the person; anything else stays in the log. */
+const problemWords = (reason: unknown) =>
+  reason instanceof APIError ? reason.message : 'Please try again.';
 
 export interface GenerateBundleInput {
   /** Text generation params */
@@ -29,8 +34,10 @@ export interface GenerateBundleInput {
 }
 
 export interface GenerateBundleResult {
-  text: GeneratePostTextResult;
-  image: GenerateImageResult;
+  /** Null when this half failed; `problem` then says why. */
+  text: GeneratePostTextResult | null;
+  image: GenerateImageResult | null;
+  problem?: string;
   bundleId: string;
 }
 
@@ -44,6 +51,9 @@ export interface AIBundleRecord {
 
 /**
  * Generate a full content bundle: post text + branded image in parallel.
+ *
+ * One half failing keeps the other: both are paid for, and a refused picture
+ * used to throw the finished text away with it.
  */
 export async function generateBundle(
   input: GenerateBundleInput,
@@ -56,18 +66,27 @@ export async function generateBundle(
   });
 
   // Run text and image generation in parallel
-  const [textResult, imageResult] = await Promise.all([
+  const [text, image] = await Promise.allSettled([
     generatePostText(input.text, userId),
     generateImage(input.image, userId),
   ]);
 
-  const bundleId = crypto.randomUUID();
+  if (text.status === 'rejected' && image.status === 'rejected') throw text.reason;
 
+  const bundleId = crypto.randomUUID();
   const result: GenerateBundleResult = {
-    text: textResult,
-    image: imageResult,
+    text: text.status === 'fulfilled' ? text.value : null,
+    image: image.status === 'fulfilled' ? image.value : null,
     bundleId,
   };
+  if (text.status === 'rejected') {
+    log.error('The text of a bundle failed', text.reason, { bundleId });
+    result.problem = `The picture is ready, but the text is not. ${problemWords(text.reason)}`;
+  }
+  if (image.status === 'rejected') {
+    log.error('The picture of a bundle failed', image.reason, { bundleId });
+    result.problem = `The text is ready, but the picture is not. ${problemWords(image.reason)}`;
+  }
 
   // Persist bundle record
   const record: AIBundleRecord = {
@@ -90,8 +109,8 @@ export async function generateBundle(
 
   log.success('Content bundle generated', {
     bundleId,
-    textPlatforms: textResult.posts.length,
-    imageCount: imageResult.images.length,
+    textPlatforms: result.text?.posts.length ?? 0,
+    imageCount: result.image?.images.length ?? 0,
   });
 
   return result;
@@ -145,7 +164,8 @@ export async function updateCustomTemplate(
 ): Promise<CustomBrandTemplate | null> {
   const existing = (await kv.get(`social_ai_template:${id}`)) as CustomBrandTemplate | null;
   if (!existing) return null;
-  if (existing.createdBy !== userId) throw new Error('You can only edit templates you created');
+  if (existing.createdBy !== userId)
+    throw new APIError('You can only edit templates you created', 403, 'NOT_TEMPLATE_OWNER');
   const updated: CustomBrandTemplate = {
     ...existing,
     ...updates,
@@ -159,7 +179,8 @@ export async function updateCustomTemplate(
 export async function deleteCustomTemplate(id: string, userId: string): Promise<boolean> {
   const existing = (await kv.get(`social_ai_template:${id}`)) as CustomBrandTemplate | null;
   if (!existing) return false;
-  if (existing.createdBy !== userId) throw new Error('You can only delete templates you created');
+  if (existing.createdBy !== userId)
+    throw new APIError('You can only delete templates you created', 403, 'NOT_TEMPLATE_OWNER');
   await kv.del(`social_ai_template:${id}`);
   log.info('Custom brand template deleted', { id, name: existing.name });
   return true;

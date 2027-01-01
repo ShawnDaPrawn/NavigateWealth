@@ -37,8 +37,10 @@ import type {
   GeneratedPlatformPost,
   AIGenerationRecord,
   AIImageRecord,
+  GeneratedImage,
 } from '../types';
 import { BRAND } from '../constants';
+import { fetchPicture, pictureFilename, saveFile } from '../pictureFile';
 import { Skeleton } from '../../../../ui/skeleton';
 import { ErrorState } from '../../../layout/page';
 
@@ -126,18 +128,12 @@ export function AIGenerationHistory({ onUseText, onUseImage }: AIGenerationHisto
     setTimeout(() => setCopiedId(null), 2000);
   }, []);
 
-  const handleDownloadImage = useCallback(async (signedUrl: string, platform: string) => {
+  const handleDownloadImage = useCallback(async (image: GeneratedImage, platform: string) => {
     try {
-      const response = await fetch(signedUrl);
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `navigate-wealth-${platform}-${Date.now()}.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveFile(
+        await fetchPicture(image.signedUrl),
+        pictureFilename(`${platform}-${Date.now()}`, image.storagePath),
+      );
       toast.success('Image downloaded');
     } catch {
       toast.error('Failed to download image');
@@ -383,7 +379,7 @@ export function AIGenerationHistory({ onUseText, onUseImage }: AIGenerationHisto
                                 variant="secondary"
                                 size="sm"
                                 className="h-6 text-[10px] px-2"
-                                onClick={() => handleDownloadImage(image.signedUrl, platform)}
+                                onClick={() => handleDownloadImage(image, platform)}
                               >
                                 <Download className="h-3 w-3" />
                               </Button>
@@ -476,7 +472,7 @@ export function AIGenerationHistory({ onUseText, onUseImage }: AIGenerationHisto
                                 variant="outline"
                                 size="sm"
                                 className="h-7 text-xs"
-                                onClick={() => handleDownloadImage(image.signedUrl, platform)}
+                                onClick={() => handleDownloadImage(image, platform)}
                               >
                                 <Download className="h-3 w-3 mr-1" />
                                 Download

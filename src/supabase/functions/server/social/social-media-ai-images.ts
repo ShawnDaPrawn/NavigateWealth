@@ -4,59 +4,37 @@
  * social-media-ai-service.ts.
  */
 import * as kv from '../kv_store.tsx';
-import { base64ToBytes } from '../base64.ts';
+import { APIError, NotFoundError } from '../error.middleware.ts';
 import { createModuleLogger } from '../stderr-logger.ts';
-import { getOpenAIKey, getSupabase } from './social-media-ai-shared.ts';
-import type { SocialAIPlatform } from './social-media-ai-text.ts';
+import { getSupabase } from './social-media-ai-shared.ts';
+import { changeImage, drawImage, type DrawnPicture } from './social-image-client.ts';
+import {
+  socialImageFormat,
+  socialImageSize,
+  type SocialImageFormatId,
+} from '../../../../shared/social/imageFormats.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
 
 const log = createModuleLogger('social-media-ai');
 
 export const AI_IMAGES_BUCKET = 'make-91ed8379-social-ai-images';
 
+/**
+ * The look of a Navigate Wealth picture. The same art direction as the website's
+ * photographs (`src/assets/service-cards/README.md`), so a post and the page it
+ * links to belong together. Violet is for the words set over a picture, never
+ * for what is in it.
+ */
 const NW_BRAND_DEFAULTS = {
-  /** Core visual identity description injected into every prompt */
   visualIdentity: [
-    'Navigate Wealth is a premium South African financial advisory brand.',
-    'The visual style is modern, clean, and sophisticated — never cluttered or gimmicky.',
-    'Photography style: high-end editorial, warm natural lighting, real-world settings.',
-    'Colour palette: deep navy blue (#1B2A4A) as the primary brand colour, paired with warm gold (#C9A84C) as an accent.',
-    'Supporting colours: crisp white (#FFFFFF), light grey (#F4F5F7), and soft slate (#64748B).',
-    'Typography feel: clean sans-serif, generous whitespace, strong visual hierarchy.',
-    'Imagery should evoke trust, growth, clarity, and financial confidence.',
-    "South African context: use landscapes, cityscapes, and people that reflect South Africa's diversity.",
-    'Never include specific text, logos, or watermarks in the generated image.',
-    'Avoid stock-photo clichés (e.g., piggy banks, stacked coins, generic handshakes).',
-    'Prefer abstract geometric patterns, real-life lifestyle imagery, or conceptual illustrations.',
+    'Navigate Wealth is an independent financial advisory practice that serves clients across South Africa.',
+    'The pictures are calm, trustworthy, quietly optimistic and grown-up: one clear moment with few elements, so it reads at a glance on a phone.',
+    'Light: soft, warm natural daylight from the side, gentle shadows, never flash.',
+    'People: real South Africans of different ages and backgrounds in understated, smart-casual clothing, candid and unposed; nobody looks into the lens.',
+    'Places: South African homes, workplaces, towns and landscapes that suit the subject. Vary them; do not fall back on Table Mountain or a city skyline.',
   ].join(' '),
-
-  /** Colour hex values for prompt enrichment */
-  colours: {
-    primary: '#1B2A4A', // Deep Navy
-    accent: '#C9A84C', // Warm Gold
-    background: '#FFFFFF', // White
-    surface: '#F4F5F7', // Light Grey
-    muted: '#64748B', // Slate
-  },
-} as const;
-
-/** The model that draws the pictures; `scripts/newsletter/generate-image.mjs` uses the same. */
-const IMAGE_MODEL = 'gpt-image-2';
-
-type ImageSize = '1024x1024' | '1024x1792' | '1792x1024';
-
-/** The size a picture is drawn in for each platform's format. */
-const PLATFORM_DIMENSIONS: Record<string, { size: ImageSize; label: string }> = {
-  // LinkedIn: landscape feed posts (1200×627 → 1792x1024)
-  linkedin: { size: '1792x1024', label: 'LinkedIn landscape' },
-  // Instagram: square feed posts (1080×1080 → 1024x1024)
-  instagram: { size: '1024x1024', label: 'Instagram square' },
-  // Instagram story: portrait (1080×1920 → 1024x1792)
-  instagram_story: { size: '1024x1792', label: 'Instagram story' },
-  // Facebook: landscape feed posts (1200×630 → 1792x1024)
-  facebook: { size: '1792x1024', label: 'Facebook landscape' },
-  // X/Twitter: landscape (1200×675 → 1792x1024)
-  x: { size: '1792x1024', label: 'X landscape' },
+  palette:
+    'Warm cream, oatmeal, sand and stone neutrals with pale natural oak; deep navy blue (#313653) as the one accent colour; muted olive and eucalyptus greens from plants and landscape. No bright saturated colours, no gold, no neon.',
 };
 
 // ---------------------------------------------------------------------------
@@ -68,7 +46,7 @@ export type ImageStyle =
 
 export interface GenerateImageInput {
   /** Target platform(s) — determines the output dimensions */
-  platform: SocialAIPlatform | 'instagram_story';
+  platform: SocialImageFormatId;
   /** Subject / scene description */
   subject: string;
   /** Visual style preference */
@@ -79,6 +57,10 @@ export interface GenerateImageInput {
   additionalInstructions?: string;
   /** Quality: standard or hd */
   quality?: 'standard' | 'hd';
+  /** Keep the lower part calm, for words set over the picture afterwards */
+  spaceForHeadline?: boolean;
+  /** An earlier picture of the caller's to change, in place of a new one */
+  changeOf?: { storagePath: string; instruction: string };
 }
 
 export interface GeneratedImage {
@@ -92,6 +74,8 @@ export interface GeneratedImage {
   dimensions: string;
   /** The prompt it was drawn from (useful for iteration) */
   revisedPrompt: string;
+  /** The model that drew it */
+  model?: string;
 }
 
 export interface GenerateImageResult {
@@ -122,7 +106,7 @@ interface BrandContext {
  * Reads from brand:colours:palette and brand:guidelines:voice (non-blocking).
  */
 async function resolveBrandContext(): Promise<BrandContext> {
-  let colourDescription = `Primary: deep navy blue (${NW_BRAND_DEFAULTS.colours.primary}). Accent: warm gold (${NW_BRAND_DEFAULTS.colours.accent}). Background: white (${NW_BRAND_DEFAULTS.colours.background}). Surface: light grey (${NW_BRAND_DEFAULTS.colours.surface}). Muted: slate (${NW_BRAND_DEFAULTS.colours.muted}).`;
+  let colourDescription = NW_BRAND_DEFAULTS.palette;
   let voiceTone = 'Professional, trustworthy, forward-thinking.';
 
   try {
@@ -193,15 +177,15 @@ const IMAGE_STYLE_DIRECTIVES: Record<ImageStyle, string> = {
  */
 function buildImagePrompt(input: GenerateImageInput, brand: BrandContext): string {
   const styleDirective = IMAGE_STYLE_DIRECTIVES[input.style] || IMAGE_STYLE_DIRECTIVES.editorial;
-  const platformDims = PLATFORM_DIMENSIONS[input.platform];
-  const platformContext = platformDims ? `This image is for a ${platformDims.label} post.` : '';
+  const format = socialImageFormat(input.platform);
+  const platformContext = `This image is for a ${format.purpose} post (${format.shape}). Keep faces, hands and key objects well inside the frame.`;
 
   const parts: string[] = [
     // Core brand identity
     `BRAND CONTEXT: ${brand.visualIdentity}`,
     '',
     // Colour directive
-    `COLOUR PALETTE: ${brand.colourDescription}. The image should harmonise with these brand colours — use them as dominant tones, accents, or background elements where natural.`,
+    `COLOUR PALETTE: ${brand.colourDescription} The image should harmonise with these brand colours — use them as dominant tones, accents, or background elements where natural.`,
     '',
     // Style directive
     `VISUAL STYLE: ${styleDirective}`,
@@ -219,6 +203,12 @@ function buildImagePrompt(input: GenerateImageInput, brand: BrandContext): strin
     );
   }
 
+  if (input.spaceForHeadline) {
+    parts.push(
+      'COMPOSITION: Place the main subject in the upper two thirds. Keep the lower third calm, uncluttered and even in tone: a headline is set there afterwards.',
+    );
+  }
+
   if (input.additionalInstructions) {
     parts.push(`ADDITIONAL REQUIREMENTS: ${input.additionalInstructions}`);
   }
@@ -230,7 +220,8 @@ function buildImagePrompt(input: GenerateImageInput, brand: BrandContext): strin
     '- Do NOT include any text, words, letters, numbers, logos, or watermarks in the image.',
     '- Do NOT render any UI elements, buttons, or interface components.',
     '- The image must be suitable for professional social media use by a financial advisory firm.',
-    '- Avoid clichéd financial imagery (piggy banks, coin stacks, dollar signs).',
+    '- No clichéd financial imagery: no piggy banks, coins, banknotes, handshakes, lightbulbs, arrows or glowing graphs.',
+    '- No real or recognisable person, brand or building. Any paper or screen is blurred or turned away.',
     '- Ensure the image feels premium, trustworthy, and South African in context.',
   );
 
@@ -260,7 +251,7 @@ async function ensureImageBucket(): Promise<void> {
 
 /** Keep a picture in the private bucket, and answer with a link to it. */
 async function uploadImageToStorage(
-  bytes: Uint8Array,
+  picture: DrawnPicture,
   storagePath: string,
 ): Promise<{ storagePath: string; signedUrl: string }> {
   const supabase = getSupabase();
@@ -268,14 +259,18 @@ async function uploadImageToStorage(
   // Upload to Supabase Storage
   const { error: uploadError } = await supabase.storage
     .from(AI_IMAGES_BUCKET)
-    .upload(storagePath, bytes, {
-      contentType: 'image/png',
+    .upload(storagePath, picture.bytes, {
+      contentType: picture.contentType,
       upsert: true,
     });
 
   if (uploadError) {
     log.error('Failed to upload AI image to storage', { error: uploadError.message, storagePath });
-    throw new Error(`Storage upload failed: ${uploadError.message}`);
+    throw new APIError(
+      'The picture was drawn but could not be saved. Please try again.',
+      502,
+      'IMAGE_NOT_SAVED',
+    );
   }
 
   // Create a signed URL (1 hour expiry)
@@ -285,72 +280,14 @@ async function uploadImageToStorage(
 
   if (signedError || !signedData?.signedUrl) {
     log.error('Failed to create signed URL', { error: signedError?.message, storagePath });
-    throw new Error('Failed to create signed URL for uploaded image');
-  }
-
-  return { storagePath, signedUrl: signedData.signedUrl };
-}
-
-// ---------------------------------------------------------------------------
-// Image API Call
-// ---------------------------------------------------------------------------
-
-/** Have one picture drawn. OpenAI answers with the picture itself, a PNG. */
-export async function drawImage(
-  prompt: string,
-  size: ImageSize,
-  quality: 'standard' | 'hd' = 'standard',
-): Promise<Uint8Array<ArrayBuffer>> {
-  const apiKey = getOpenAIKey();
-  if (!apiKey) {
-    throw new Error('OPENAI_API_KEY not configured');
-  }
-
-  log.info('Asking for an image', { size, quality, promptLength: prompt.length });
-
-  const response = await fetch('https://api.openai.com/v1/images/generations', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: IMAGE_MODEL,
-      prompt,
-      n: 1,
-      size,
-      quality: quality === 'hd' ? 'high' : 'medium',
-    }),
-  });
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    log.error('Image API error', { status: response.status, error });
-
-    if (response.status === 429) {
-      throw new Error('Image generation rate limit exceeded. Please wait a moment and try again.');
-    }
-    if (response.status === 400) {
-      const msg = error?.error?.message || 'Invalid request';
-      // A brief the content policy refuses comes as 400
-      if (msg.includes('safety') || msg.includes('policy')) {
-        throw new Error(
-          'The image prompt was rejected by the content safety system. Please adjust the subject or style and try again.',
-        );
-      }
-      throw new Error(`Image generation failed: ${msg}`);
-    }
-    throw new Error(
-      `Image API error: ${response.status} - ${error?.error?.message || 'Unknown error'}`,
+    throw new APIError(
+      'The picture was drawn but could not be opened. Please try again.',
+      502,
+      'IMAGE_NOT_SIGNED',
     );
   }
 
-  const data = await response.json();
-  const picture = data.data?.[0]?.b64_json;
-  if (!picture) {
-    throw new Error('The image service returned no image');
-  }
-  return base64ToBytes(picture);
+  return { storagePath, signedUrl: signedData.signedUrl };
 }
 
 /**
@@ -363,10 +300,24 @@ export async function buildBrandedImagePrompt(input: GenerateImageInput): Promis
   return buildImagePrompt(input, brand);
 }
 
-/** The size to draw in for a platform (falls back to LinkedIn landscape). */
-export function imageSizeForPlatform(platform: string): ImageSize {
-  return (PLATFORM_DIMENSIONS[platform] || PLATFORM_DIMENSIONS.linkedin).size;
+/** An earlier picture, read back to be changed. Only the person's own. */
+async function readOwnPicture(storagePath: string, userId: string): Promise<Blob> {
+  const missing = new NotFoundError('The picture to change was not found. Draw a new one.');
+  if (!storagePath.startsWith(`${userId}/`) || storagePath.includes('..')) throw missing;
+  const { data, error } = await getSupabase().storage.from(AI_IMAGES_BUCKET).download(storagePath);
+  if (error || !data) {
+    log.warn('Picture to change could not be read', { storagePath, reason: error?.message });
+    throw missing;
+  }
+  return data;
 }
+
+const changePrompt = (instruction: string) =>
+  [
+    `Change only this: ${instruction}`,
+    'Keep the rest of the picture, its people, light and composition as they are.',
+    'No text, letters, numbers, logos, watermarks or currency.',
+  ].join('\n');
 
 // ---------------------------------------------------------------------------
 // Public Image Generation Service Function
@@ -393,22 +344,23 @@ export async function generateImage(
   // Ensure storage bucket exists
   await ensureImageBucket();
 
-  // Resolve brand context
-  const brand = await resolveBrandContext();
-
-  // Build branded prompt
-  const prompt = buildImagePrompt(input, brand);
-
-  // Determine dimensions
-  const size = imageSizeForPlatform(input.platform);
+  const size = socialImageSize(input.platform);
   const quality = input.quality || 'standard';
-
-  const picture = await drawImage(prompt, size, quality);
+  let prompt: string;
+  let picture: DrawnPicture;
+  if (input.changeOf) {
+    const earlier = await readOwnPicture(input.changeOf.storagePath, userId);
+    prompt = changePrompt(input.changeOf.instruction);
+    picture = await changeImage(earlier, prompt, size, quality);
+  } else {
+    prompt = await buildBrandedImagePrompt(input);
+    picture = await drawImage(prompt, size, quality);
+  }
 
   // Upload to Supabase Storage
   const generationId = crypto.randomUUID();
   const timestamp = Date.now();
-  const storagePath = `${userId}/${generationId}_${input.platform}_${timestamp}.png`;
+  const storagePath = `${userId}/${generationId}_${input.platform}_${timestamp}.${picture.extension}`;
 
   const { storagePath: finalPath, signedUrl } = await uploadImageToStorage(picture, storagePath);
 
@@ -418,6 +370,7 @@ export async function generateImage(
     storagePath: finalPath,
     dimensions: size,
     revisedPrompt: prompt,
+    model: picture.model,
   };
 
   const result: GenerateImageResult = {
@@ -471,21 +424,41 @@ export async function refreshImageUrl(storagePath: string): Promise<string | nul
 }
 
 /**
- * Get image generation history.
+ * The person's own pictures, newest first, each with a link that works now.
+ *
+ * A link lasts an hour and the record keeps the one from the day it was drawn,
+ * so without this every picture older than that showed as broken.
  */
 export async function getImageHistory(userId: string, limit = 20): Promise<AIImageRecord[]> {
   const allRecords = await kv.getByPrefix('social_ai_image:');
   if (!allRecords || allRecords.length === 0) return [];
 
-  return allRecords
-    .filter((r: AIImageRecord) => r.createdBy === userId)
-    .sort(
-      (a: AIImageRecord, b: AIImageRecord) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    )
+  const records = (allRecords as AIImageRecord[])
+    .filter((r) => r.createdBy === userId)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, limit);
-}
 
-// ===========================================================================
-// BUNDLE GENERATION (Phase 3) — Text + Image in one flow
-// ===========================================================================
+  const paths = records.flatMap((r) => (r.result?.images ?? []).map((i) => i.storagePath));
+  if (paths.length === 0) return records;
+  const { data, error } = await getSupabase()
+    .storage.from(AI_IMAGES_BUCKET)
+    .createSignedUrls(paths, 3600);
+  if (error || !data) {
+    log.error('Could not renew the links of earlier pictures', undefined, {
+      reason: error?.message,
+    });
+    return records;
+  }
+  const fresh = new Map<string | null, string>();
+  for (const entry of data) if (entry.signedUrl) fresh.set(entry.path, entry.signedUrl);
+  return records.map((record) => ({
+    ...record,
+    result: {
+      ...record.result,
+      images: (record.result?.images ?? []).map((image) => ({
+        ...image,
+        signedUrl: fresh.get(image.storagePath) ?? image.signedUrl,
+      })),
+    },
+  }));
+}

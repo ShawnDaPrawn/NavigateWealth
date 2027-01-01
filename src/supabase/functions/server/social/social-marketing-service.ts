@@ -119,7 +119,8 @@ async function resolveImages(
   for (const image of images ?? []) {
     let url = image.url;
     if (!url && image.storagePath) {
-      const target = `manual/${crypto.randomUUID()}.png`;
+      const extension = /\.(jpe?g|png|webp)$/i.exec(image.storagePath)?.[1].toLowerCase() ?? 'png';
+      const target = `manual/${crypto.randomUUID()}.${extension}`;
       url = await publishPrivateImage(AI_IMAGES_BUCKET, image.storagePath, target);
     }
     if (!url) continue;

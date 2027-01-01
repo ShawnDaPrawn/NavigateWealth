@@ -13,7 +13,7 @@
 --   (docs/runbooks/social-automation.md):
 --
 --   social-automation-render-images
---     Renders an image (DALL-E 3, into the public social-assets bucket) for
+--     Renders an image (OpenAI, into the public social-assets bucket) for
 --     every asset the generation routine wrote with an `image_brief`. The
 --     routine runs on Saturday; images are ready long before the scheduling
 --     routine runs on Sunday. Idle runs cost one HTTP call and no model call.

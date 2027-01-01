@@ -219,7 +219,7 @@ routine-driven weekly social pipeline (`docs/runbooks/social-automation.md`).
 
 - `social-automation-render-images`
   - Runs hourly at :15.
-  - Renders a DALL-E 3 image into the public `make-91ed8379-social-assets` bucket for every
+  - Renders an image with OpenAI into the public `make-91ed8379-social-assets` bucket for every
     asset the generation routine wrote with an `image_brief` (`image_status = 'pending'`), up
     to 12 per run. An idle run costs one HTTP call and no model call.
 - `social-automation-sync-buffer`

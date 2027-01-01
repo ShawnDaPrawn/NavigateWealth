@@ -211,10 +211,10 @@ describe('renderPendingImages', () => {
     ]);
     renderer.renderAssetImage
       .mockResolvedValueOnce({
-        publicUrl: 'https://cdn/ok.png',
-        storagePath: '2026-W38/ok.png',
+        publicUrl: 'https://cdn/ok.jpg',
+        storagePath: '2026-W38/ok.jpg',
         revisedPrompt: 'p',
-        dimensions: '1024x1024',
+        dimensions: '1088x1360',
       })
       .mockRejectedValueOnce(new Error('content policy'));
 
@@ -224,7 +224,7 @@ describe('renderPendingImages', () => {
       expect.objectContaining({
         channel: 'instagram',
         brief: 'calm scene',
-        storagePath: '2026-W38/ok.png',
+        storagePath: '2026-W38/ok.jpg',
       }),
     );
 
@@ -232,8 +232,8 @@ describe('renderPendingImages', () => {
     const ok = rows.find((r) => r.id === 'ok')!;
     expect(ok).toMatchObject({
       image_status: 'ready',
-      image_url: 'https://cdn/ok.png',
-      image_storage_path: '2026-W38/ok.png',
+      image_url: 'https://cdn/ok.jpg',
+      image_storage_path: '2026-W38/ok.jpg',
       state: 'generated',
       body: 'B',
     });

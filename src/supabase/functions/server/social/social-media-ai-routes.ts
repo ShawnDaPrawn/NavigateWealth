@@ -237,8 +237,8 @@ app.post(
 
     log.success('AI bundle generation completed', {
       bundleId: result.bundleId,
-      textPosts: result.text.posts.length,
-      imageCount: result.image.images.length,
+      textPosts: result.text?.posts.length ?? 0,
+      imageCount: result.image?.images.length ?? 0,
     });
 
     return c.json({ success: true, data: result });

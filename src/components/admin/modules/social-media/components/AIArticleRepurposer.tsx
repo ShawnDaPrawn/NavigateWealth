@@ -246,8 +246,8 @@ export function AIArticleRepurposer({ onUseContent }: AIArticleRepurposerProps) 
           },
         });
         if (response.success && response.data) {
-          setGeneratedPosts(response.data.text.posts);
-          setGeneratedImages(response.data.image.images);
+          setGeneratedPosts(response.data.text?.posts ?? []);
+          setGeneratedImages(response.data.image?.images ?? []);
         }
       } else {
         // Text only

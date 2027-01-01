@@ -12,12 +12,10 @@ import {
   type GenerateImageInput,
   type GeneratePostTextInput,
 } from '../social/social-media-ai-service.ts';
-import {
-  AI_IMAGES_BUCKET,
-  buildBrandedImagePrompt,
-  drawImage,
-  imageSizeForPlatform,
-} from '../social/social-media-ai-images.ts';
+import { AI_IMAGES_BUCKET, buildBrandedImagePrompt } from '../social/social-media-ai-images.ts';
+import { drawImage } from '../social/social-image-client.ts';
+import { socialImageSize } from '../../../../shared/social/imageFormats.ts';
+import { resetAvailableModelsCache } from '../ai-model-config.ts';
 
 vi.mock('../auth-mw.ts', async () => ({
   requireAdmin: (await import('./helpers/contract-harness.ts')).makeRoleGate(
@@ -38,6 +36,8 @@ const io = vi.hoisted(() => ({
   createBucket: vi.fn(),
   upload: vi.fn(),
   createSignedUrl: vi.fn(),
+  createSignedUrls: vi.fn(),
+  download: vi.fn(),
 }));
 vi.mock('../rateLimiter.ts', () => ({ checkRateLimit: io.check }));
 vi.mock('../supabase-sdk.ts', () => ({
@@ -62,16 +62,27 @@ const image: GenerateImageInput = {
 const output = JSON.stringify({ posts: [{ platform: 'x', content: 'Build an emergency fund.' }] });
 const signedUrl = 'https://images.example.org/private.png';
 const png = new Uint8Array([137, 80, 78, 71]);
-const written = (content: string) => Response.json({ choices: [{ message: { content } }] });
+const written = (content: string, usage?: unknown) =>
+  Response.json({ output_text: content, usage });
 const drawn = () => Response.json({ data: [{ b64_json: bytesToBase64(png) }] });
 const send = vi.fn();
 const env = vi.fn();
 const failed = { error: { message: 'Unavailable' } };
-const providerBody = (index = 0) => JSON.parse(send.mock.calls[index][1].body);
+/** The requests that asked for something, without the look at which models there are. */
+const asked = () => send.mock.calls.filter(([url]) => !String(url).endsWith('/v1/models'));
+const providerBody = (index = 0) => JSON.parse(asked()[index][1].body);
+/** Answer the next request with `path` in it; the ones after it are answered as usual. */
+const answerOnce = (path: string, ...answers: Response[]) => {
+  const usual = send.getMockImplementation()!;
+  send.mockImplementation(async (url: string, init?: unknown) =>
+    url.includes(path) && answers.length > 0 ? answers.shift()! : usual(url, init),
+  );
+};
 
 beforeEach(() => {
   kvStore.clear();
   vi.clearAllMocks();
+  resetAvailableModelsCache();
   vi.stubGlobal('Deno', {
     env: {
       get: env.mockImplementation((name) => (name === 'OPENAI_API_KEY' ? 'test' : undefined)),
@@ -80,8 +91,11 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     send.mockImplementation(async (url: string) => {
-      if (url.endsWith('/chat/completions')) return written(output);
-      if (url.endsWith('/images/generations')) return drawn();
+      if (url.endsWith('/v1/models')) {
+        return Response.json({ data: [{ id: 'gpt-6.1-sol' }, { id: 'gpt-image-2' }] });
+      }
+      if (url.endsWith('/responses')) return written(output);
+      if (url.includes('/images/')) return drawn();
       throw new Error('Unexpected request: ' + url);
     }),
   );
@@ -94,6 +108,10 @@ beforeEach(() => {
   io.createBucket.mockResolvedValue({ error: null });
   io.upload.mockResolvedValue({ error: null });
   io.createSignedUrl.mockResolvedValue({ data: { signedUrl } });
+  io.createSignedUrls.mockImplementation(async (paths: string[]) => ({
+    data: paths.map((path) => ({ path, signedUrl: 'fresh:' + path })),
+  }));
+  io.download.mockResolvedValue({ data: new Blob([png], { type: 'image/jpeg' }) });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -139,7 +157,7 @@ describe('Social media AI access and validation', () => {
     env.mockReturnValue(undefined);
     expect(await call('/status')).toEqual({ configured: false });
     await expect(generatePostText(text, 'author')).rejects.toThrow(/not configured/);
-    await expect(drawImage('scene', '1024x1024')).rejects.toThrow(/not configured/);
+    await expect(drawImage('scene', '1088x1360')).rejects.toThrow(/not configured/);
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -185,12 +203,7 @@ describe('Generated copy', () => {
       { platform: 'linkedin', content: 'b'.repeat(3000) },
     ];
     const fenced = '```json\n' + JSON.stringify({ posts }) + '\n```';
-    send.mockResolvedValueOnce(
-      Response.json({
-        choices: [{ message: { content: fenced } }],
-        usage: { total_tokens: 84 },
-      }),
-    );
+    answerOnce('/responses', written(fenced, { total_tokens: 84 }), written(fenced));
     const result = await post('/generate-post', {
       ...text,
       platforms: ['x', 'linkedin'],
@@ -199,11 +212,16 @@ describe('Generated copy', () => {
       articleContent: 'b'.repeat(3000) + 'overflow',
       additionalInstructions: 'Explain terms',
     });
-    const [system, user] = providerBody().messages;
-    expect(system.content).toContain('Never guarantee investment returns');
-    expect(user.content).toContain('b'.repeat(3000) + '...[truncated]');
+    const { input, model, store, text: answer } = providerBody();
+    expect({ model, store }).toEqual({ model: 'gpt-6.1-sol', store: false });
+    expect(answer.format).toMatchObject({ type: 'json_schema', strict: true });
+    const [system, user] = input.map((message: { content: unknown }) =>
+      JSON.stringify(message.content),
+    );
+    expect(system).toContain('Never guarantee investment returns');
+    expect(user).toContain('b'.repeat(3000) + '...[truncated]');
     for (const phrase of ['Tax year', 'Title: Budget', 'Explain terms', 'max 280 chars'])
-      expect(user.content).toContain(phrase);
+      expect(user).toContain(phrase);
     expect(result).toMatchObject({
       tokensUsed: 84,
       posts: [
@@ -232,8 +250,10 @@ describe('Generated copy', () => {
       includeHashtags: false,
       includeCTA: false,
     });
-    expect(send).toHaveBeenCalledOnce();
-    expect(providerBody().messages[1].content).toContain('Include hashtags: No\nInclude CTA: No');
+    expect(asked()).toHaveLength(1);
+    expect(JSON.stringify(providerBody().input[1].content)).toContain(
+      'Include hashtags: No\\nInclude CTA: No',
+    );
     expect(result).toMatchObject({
       tokensUsed: 0,
       posts: [{ content: 'Build an emergency fund.' }],
@@ -241,31 +261,63 @@ describe('Generated copy', () => {
     expect(kvStore.size).toBe(0);
   });
 
+  it('asks once more for a post that is too long, and keeps the shorter one', async () => {
+    const x = (content: string) => JSON.stringify({ posts: [{ platform: 'x', content }] });
+    answerOnce(
+      '/responses',
+      written(x('a'.repeat(300)), { total_tokens: 10 }),
+      written(x('Short enough.'), { total_tokens: 5 }),
+    );
+    const result = await post('/generate-post', text);
+    expect(asked()).toHaveLength(2);
+    expect(JSON.stringify(providerBody(1).input)).toContain('at most 238 characters');
+    expect(result).toMatchObject({
+      tokensUsed: 15,
+      posts: [{ content: 'Short enough.', withinLimit: true }],
+    });
+  });
+
+  it('returns only the platforms asked for, one post each, in that order', async () => {
+    const posts = ['facebook', 'x', 'x', 'linkedin'].map((platform, n) => ({
+      platform,
+      content: 'Post ' + n,
+    }));
+    answerOnce('/responses', written(JSON.stringify({ posts })));
+    const result = await post('/generate-post', { ...text, platforms: ['linkedin', 'x'] });
+    expect(result.posts).toMatchObject([
+      { platform: 'linkedin', content: 'Post 3' },
+      { platform: 'x', content: 'Post 1' },
+    ]);
+  });
+
   it.each([
-    [429, /rate limit/],
-    [401, /authentication failed/],
-    [503, /503 - Unavailable/],
+    [429, 429, /rate limit/],
+    [503, 502, /could not write/],
   ] as const)(
-    'surfaces provider failures (%s) without saving a generation',
-    async (status, message) => {
-      send.mockResolvedValueOnce(Response.json(failed, { status }));
-      await expect(generatePostText(text, 'author')).rejects.toThrow(message);
+    'tells the person what a provider failure (%s) means, and saves nothing',
+    async (status, answered, message) => {
+      const refuse = () => Response.json(failed, { status });
+      answerOnce('/responses', refuse());
+      answerOnce('/chat/completions', refuse());
+      const body = await post('/generate-post', text, answered);
+      expect(body.error).toMatch(message);
       expect(kvStore.size).toBe(0);
     },
   );
   it.each([
-    ['invalid', /invalid response/],
-    ['{}', /missing posts/],
-    ['{"posts":{}}', /missing posts/],
+    ['invalid', /could not be read/],
+    ['{}', /no posts/],
+    ['{"posts":{}}', /no posts/],
+    [JSON.stringify({ posts: [{ platform: 'facebook', content: 'Hi' }] }), /no posts/],
   ] as const)('rejects malformed provider output %s', async (answer, message) => {
-    send.mockResolvedValueOnce(written(answer));
+    answerOnce('/responses', written(answer));
     await expect(generatePostText(text, 'author')).rejects.toThrow(message);
     expect(kvStore.size).toBe(0);
   });
 });
 
 describe('Private social images', () => {
-  it('applies the stored palette and story dimensions, stores PNG bytes privately and renews access', async () => {
+  it('applies the stored palette and story dimensions, stores the bytes privately and renews access', async () => {
     kvStore.set('brand:colours:palette', {
       swatches: [{ name: 'Green', group: 'primary', hex: '#123456' }],
     });
@@ -284,25 +336,33 @@ describe('Private social images', () => {
       model: 'gpt-image-2',
       prompt: expect.any(String),
       n: 1,
-      size: '1024x1792',
+      size: '1008x1792',
       quality: 'high',
+      output_format: 'jpeg',
+      output_compression: 92,
     });
     for (const phrase of ['Green (primary): #123456', 'Mountain trail', 'Saving', 'Muted sky'])
       expect(providerBody().prompt).toContain(phrase);
     const [asset] = result.images;
     expect(asset).toMatchObject({
       signedUrl,
-      dimensions: '1024x1792',
+      dimensions: '1008x1792',
       revisedPrompt: providerBody().prompt,
     });
     const { storagePath } = asset;
     expect(storagePath).toContain('author/' + result.generationId + '_instagram_story_');
     expect(io.upload).toHaveBeenCalledWith(storagePath, png, {
-      contentType: 'image/png',
+      contentType: 'image/jpeg',
       upsert: true,
     });
     expect(io.createSignedUrl).toHaveBeenCalledWith(storagePath, 3600);
-    expect(await call('/image-history')).toMatchObject([{ result, createdBy: 'author' }]);
+    // The link in the record is an hour's; the history answers with one that works now.
+    expect(await call('/image-history')).toMatchObject([
+      {
+        createdBy: 'author',
+        result: { images: [{ storagePath, signedUrl: 'fresh:' + storagePath }] },
+      },
+    ]);
     io.createSignedUrl
       .mockResolvedValueOnce({ data: { signedUrl: 'renewed' } })
       .mockResolvedValueOnce(failed);
@@ -312,32 +372,65 @@ describe('Private social images', () => {
   it('uses the default landscape prompt if settings cannot be read', async () => {
     vi.mocked(kv.get).mockRejectedValueOnce(new Error('offline'));
     const prompt = await buildBrandedImagePrompt({ ...image, platform: 'linkedin' });
-    expect(prompt).toContain('COLOUR PALETTE: Primary: deep navy blue');
+    expect(prompt).toContain('deep navy blue (#313653)');
     expect(prompt).toContain('LinkedIn landscape');
-    expect(imageSizeForPlatform('linkedin')).toBe('1792x1024');
-    expect(imageSizeForPlatform('unknown')).toBe('1792x1024');
+    expect(socialImageSize('linkedin')).toBe('1536x800');
+    expect(socialImageSize('unknown')).toBe('1536x800');
   });
 
   it.each([
-    [400, 'content policy', /safety system/],
-    [400, 'bad size', /failed: bad size/],
-    [429, 'busy', /rate limit/],
-    [503, 'offline', /503 - offline/],
-  ] as const)('reports image generation failures (%s %s)', async (status, message, expected) => {
-    send.mockResolvedValueOnce(Response.json({ error: { message } }, { status }));
-    await expect(drawImage('scene', '1024x1024')).rejects.toThrow(expected);
-    expect(io.upload).not.toHaveBeenCalled();
+    [400, 'content policy', 422, /safety system/],
+    [400, 'bad size', 502, /could not draw/],
+    [401, 'bad key', 502, /API key/],
+    [429, 'busy', 429, /rate limit/],
+    [503, 'offline', 502, /could not draw/],
+  ] as const)(
+    'tells the person what an image failure means (%s %s)',
+    async (status, message, answered, expected) => {
+      answerOnce('/images/', Response.json({ error: { message } }, { status }));
+      expect((await post('/generate-image', image, answered)).error).toMatch(expected);
+      expect(io.upload).not.toHaveBeenCalled();
+    },
+  );
+  it('goes to the next model when the first one is not there after all', async () => {
+    answerOnce(
+      '/v1/models',
+      Response.json({ data: [{ id: 'gpt-image-2.5-sunburst' }, { id: 'gpt-image-2' }] }),
+    );
+    answerOnce('/images/', Response.json({ error: { code: 'model_not_found' } }, { status: 404 }));
+    const result = await post('/generate-image', image);
+    expect(asked().map((_, n) => providerBody(n).model)).toEqual([
+      'gpt-image-2.5-sunburst',
+      'gpt-image-2',
+    ]);
+    expect(result.images[0].model).toBe('gpt-image-2');
+  });
+  it('changes an earlier picture of the same person, and nobody else’s', async () => {
+    const changeOf = { storagePath: 'author/a.jpg', instruction: 'Make it evening' };
+    await post('/generate-image', { ...image, changeOf });
+    const [[url, sent]] = asked();
+    expect(url).toMatch(/images\/edits$/);
+    expect(sent.headers).not.toHaveProperty('Content-Type');
+    expect(sent.body.get('prompt')).toContain('Change only this: Make it evening');
+    expect(io.download).toHaveBeenCalledWith('author/a.jpg');
+
+    for (const storagePath of ['other/a.jpg', 'author/../other/a.jpg']) {
+      await post('/generate-image', { ...image, changeOf: { ...changeOf, storagePath } }, 404);
+    }
+    expect(asked()).toHaveLength(1);
+    io.download.mockResolvedValueOnce({ data: null, error: { message: 'gone' } });
+    await post('/generate-image', { ...image, changeOf }, 404);
   });
   it('never records an image when drawing, storage or signing fails', async () => {
     const run = () => generateImage(image, 'author');
-    send.mockResolvedValueOnce(Response.json({ data: [] }));
+    answerOnce('/images/', Response.json({ data: [] }));
     await expect(run()).rejects.toThrow(/returned no image/);
     expect(io.upload).not.toHaveBeenCalled();
     io.upload.mockResolvedValueOnce(failed);
-    await expect(run()).rejects.toThrow(/Storage upload failed/);
+    await expect(run()).rejects.toThrow(/could not be saved/);
     expect(io.createSignedUrl).not.toHaveBeenCalled();
     io.createSignedUrl.mockResolvedValueOnce({ data: null });
-    await expect(run()).rejects.toThrow(/create signed URL/);
+    await expect(run()).rejects.toThrow(/could not be opened/);
     expect(kvStore.size).toBe(0);
   });
 });
@@ -346,14 +439,35 @@ describe('Personal workspace and activity', () => {
   it('saves linked copy and image results with each successful bundle', async () => {
     const bundle = await post('/generate-bundle', { text, image });
     expect(bundle.text.posts).toMatchObject([{ platform: 'x' }]);
-    expect(bundle.image.images).toMatchObject([{ dimensions: '1024x1024', signedUrl }]);
+    expect(bundle.image.images).toMatchObject([{ dimensions: '1088x1360', signedUrl }]);
     expect(kvStore.get('social_ai_bundle:' + bundle.bundleId)).toMatchObject({
       createdBy: 'author',
       result: bundle,
     });
     expect(await call('/history')).toMatchObject([{ result: bundle.text }]);
-    expect(await call('/image-history')).toMatchObject([{ result: bundle.image }]);
+    expect(await call('/image-history')).toMatchObject([
+      { result: { generationId: bundle.image.generationId } },
+    ]);
     expect(io.createBucket).not.toHaveBeenCalled();
+  });
+
+  it('keeps the half of a bundle that worked', async () => {
+    answerOnce(
+      '/images/',
+      Response.json({ error: { message: 'content policy' } }, { status: 400 }),
+    );
+    const noPicture = await post('/generate-bundle', { text, image });
+    expect(noPicture).toMatchObject({ image: null, text: { posts: [{ platform: 'x' }] } });
+    expect(noPicture.problem).toMatch(/text is ready.*safety system/);
+
+    answerOnce('/responses', written('{}'));
+    const noText = await post('/generate-bundle', { text, image });
+    expect(noText).toMatchObject({ text: null, image: { images: [{ signedUrl }] } });
+    expect(noText.problem).toMatch(/picture is ready.*no posts/);
+
+    answerOnce('/images/', Response.json({}, { status: 503 }));
+    answerOnce('/responses', written('{}'));
+    await post('/generate-bundle', { text, image }, 502);
   });
 
   it('returns the finished bundle when history writes fail', async () => {
@@ -393,6 +507,9 @@ describe('Personal workspace and activity', () => {
       /only edit/,
     );
     await expect(deleteCustomTemplate(id, 'other')).rejects.toThrow(/only delete/);
+    for (const opts of [{ method: 'PUT', body: { name: 'Mine' } }, { method: 'DELETE' }]) {
+      await call(path, { ...opts, user: 'other' }, 403);
+    }
     expect(await call('/templates', { user: 'other' })).toEqual([]);
     expect(await call('/templates')).toEqual([edited]);
     await call(path, { method: 'DELETE' });
