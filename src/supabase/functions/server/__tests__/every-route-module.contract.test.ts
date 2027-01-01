@@ -101,8 +101,7 @@ const EVERY_ADMIN = [
   ...['GET /kv-cleanup/status', 'POST /kv-cleanup/run', 'GET /profile/all-users'],
   ...['GET /notes', 'POST /notes', 'GET /notes/:id', 'PUT /notes/:id', 'DELETE /notes/:id'],
   'POST /notes/:id/summarise',
-  ...['POST /notes/:id/convert-to-task', 'POST /transcription/transcribe'],
-  'GET /integrations/dashboard-stats',
+  ...['POST /transcription/transcribe', 'GET /integrations/dashboard-stats'],
 ].map((route) => `main ${route}`);
 
 /** No screen asks these, so they are in no module. */

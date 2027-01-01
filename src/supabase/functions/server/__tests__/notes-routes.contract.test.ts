@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { kvStore } from './helpers/contract-harness.ts';
+import { DEFAULT_TEST_USER, kvStore } from './helpers/contract-harness.ts';
 
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
@@ -26,6 +26,7 @@ const app = (await import('../notes-routes.ts')).default;
 const headers = { Authorization: 'Bearer test', 'Content-Type': 'application/json' };
 const original = {
   id: 'n1',
+  personnelId: DEFAULT_TEST_USER,
   content: 'Original',
   summary: 'Previous summary',
   updatedAt: '2026-11-01T00:00:00Z',
@@ -164,6 +165,10 @@ describe('making a task from a note', () => {
       people: [{ id: 'editor', name: 'Alex Brown', initials: 'AB' }],
     });
     kvStore.set('note:n2', { ...note });
+    for (const colleague of ['editor', 'outsider']) {
+      const modules = { tasks: { access: true }, clients: { access: true } };
+      kvStore.set(`permissions:${colleague}`, { modules });
+    }
   });
 
   it('gives the task to the person who made it and links the note’s client', async () => {
@@ -193,7 +198,7 @@ describe('making a task from a note', () => {
   });
 
   it('leaves a note with no client unlinked, and a person who cannot hold tasks unassigned', async () => {
-    kvStore.set('note:n2', { ...note, clientId: null });
+    kvStore.set('note:n2', { ...note, clientId: null, personnelId: 'outsider' });
     expect((await convert('outsider')).status).toBe(200);
     expect(madeTask()).toMatchObject({
       category: 'internal',
@@ -201,6 +206,14 @@ describe('making a task from a note', () => {
       assignee_id: null,
     });
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('makes none for somebody who may not make a task in To-Do', async () => {
+    const modules = { tasks: { access: true, capabilities: ['edit'] }, clients: { access: true } };
+    kvStore.set('permissions:editor', { modules });
+    expect((await convert()).status).toBe(403);
+    expect(madeTask()).toBeUndefined();
+    expect(kvStore.get('note:n2')).toEqual(note);
   });
 
   it('still makes the task when the client cannot be linked', async () => {

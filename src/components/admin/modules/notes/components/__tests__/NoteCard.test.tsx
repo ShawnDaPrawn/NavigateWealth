@@ -98,6 +98,24 @@ describe('NoteCard', () => {
     expect(onOpen).toHaveBeenCalledWith(mockNote);
   });
 
+  it.each([noop, undefined])('offers a task only where one may be made: %s', async (makeTask) => {
+    render(
+      <NoteCard
+        note={mockNote}
+        onOpen={noop}
+        onPin={noop}
+        onArchive={noop}
+        onDelete={noop}
+        onConvertToTask={makeTask}
+        viewMode="grid"
+      />,
+    );
+    fireEvent.pointerDown(screen.getByRole('button', { name: /More actions/ }), { button: 0 });
+    expect(await screen.findByRole('menuitem', { name: 'Pin' })).toBeDefined();
+    const item = screen.queryByRole('menuitem', { name: 'Convert to task' });
+    expect(item !== null).toBe(makeTask !== undefined);
+  });
+
   it('renders in list mode', () => {
     const { container } = render(
       <NoteCard

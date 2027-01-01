@@ -27,6 +27,7 @@ import {
 } from '../../../layout/page';
 import { moduleSearchParams } from '../../../layout/moduleSearchParams';
 import { BackLink } from '../../../layout/page/FilterControls';
+import { useCurrentUserPermissions } from '../../personnel/shell';
 import { COLUMN_LABELS, columnOf, taskAddress, useTaskGlance } from '../../tasks/shell';
 import { RECEIVED_FROM } from '../constants';
 import { isOpen, isSignUp, receivedOn } from '../submissionInbox';
@@ -45,8 +46,8 @@ interface SubmissionPageProps {
   onClose: () => void;
   onStatusChange: (id: string, status: SubmissionStatus) => Promise<unknown>;
   onNotesChange: (id: string, notes: string) => Promise<{ success: boolean }>;
-  /** Makes the task that handles it. */
-  onMakeTask: (id: string) => Promise<unknown>;
+  /** Makes the task that handles it. Left out for somebody who may not make one. */
+  onMakeTask?: (id: string) => Promise<unknown>;
   /** Deletes the submission; the page asks first. */
   onDelete: (id: string) => Promise<unknown> | void;
 }
@@ -112,6 +113,7 @@ export function SubmissionPage({
   const [busy, setBusy] = useState<'moving' | 'making' | null>(null);
   const navigate = useNavigate();
   const { confirm, confirmDialog } = useConfirm();
+  const mayOpenTasks = useCurrentUserPermissions().canDo('tasks', 'view');
   const { id, task, status, submittedAt, sourceChannel } = submission;
   const glance = useTaskGlance(task?.id);
 
@@ -144,7 +146,7 @@ export function SubmissionPage({
 
   let actions: ReactNode;
   if (task)
-    actions = (
+    actions = mayOpenTasks && (
       <Button onClick={() => navigate('/admin?' + taskAddress(task.id))}>Open the task</Button>
     );
   else if (byHand && isOpen(submission))
@@ -153,9 +155,11 @@ export function SubmissionPage({
         <Button variant="outline" onClick={move('completed')} disabled={!!busy}>
           Mark handled without a task
         </Button>
-        <Button onClick={() => void during('making', () => onMakeTask(id))} disabled={!!busy}>
-          {busy === 'making' ? 'Making the task' : 'Make a task'}
-        </Button>
+        {onMakeTask && (
+          <Button onClick={() => void during('making', () => onMakeTask(id))} disabled={!!busy}>
+            {busy === 'making' ? 'Making the task' : 'Make a task'}
+          </Button>
+        )}
       </>
     );
   else if (byHand)
@@ -213,7 +217,7 @@ export function SubmissionPage({
             {signUp ? (
               <Application {...submission} />
             ) : (
-              <SubmissionTask submission={submission} glance={glance} />
+              <SubmissionTask submission={submission} mayMakeOne={!!onMakeTask} glance={glance} />
             )}
           </div>
           <div className="grid min-w-0 gap-5">

@@ -19,15 +19,17 @@
  * ****************************************************************************
  */
 
-import { Hono } from 'npm:hono';
+import { Hono, type Context } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { withheldNumbers } from './withheld-numbers.ts';
 import { aiUsageLimit } from './ai-usage-limit.ts';
 import * as kv from './kv_store.tsx';
+import { PermissionsService } from './personnel-permissions-service.ts';
 import { linkNewTask } from './repositories/task-activity.ts';
 import { assignmentChange, defaultOwner } from './task-assignments.ts';
+import { requireTaskPermission } from './task-permission.ts';
 
 const app = new Hono();
 const log = createModuleLogger('notes');
@@ -73,27 +75,45 @@ interface KvNote {
   editorId?: string;
 }
 
+/**
+ * The note this request names, for its author and for a super admin. One about a client is
+ * also for everybody who works with clients, because the client's file shows it. To anybody
+ * else it is not there.
+ */
+async function noteFor(c: Context): Promise<KvNote | null> {
+  const note = (await kv.get(noteKey(c.req.param('id')!))) as KvNote | null;
+  const userId: string = c.get('userId');
+  if (!note || note.personnelId === userId) return note;
+  const open =
+    ['super_admin', 'super-admin'].includes(c.get('userRole')) ||
+    (!!note.clientId && (await PermissionsService.hasModuleAccess(userId, 'clients')));
+  return open ? note : null;
+}
+
 /** Notes saved before `editedAt` existed count from their last update. */
 const editedAtOf = (note: KvNote) => note.editedAt ?? note.updatedAt;
 const words = (note: KvNote) =>
   JSON.stringify([note.title, note.content, note.tags, note.color, note.clientId ?? null]);
+
+/**
+ * The ids on one of the lists above. A change reads every list it has to change before it
+ * writes anything: one that cannot be read then leaves everything as it was.
+ */
+const listed = async (list: string): Promise<string[]> => (await kv.get(list)) || [];
+const without = (ids: string[], id: string) => ids.filter((other) => other !== id);
 
 /** Stores the note only while it is still the one that was read. */
 const saveIfUnchanged = (note: KvNote, read: KvNote) =>
   kv.setIfFieldEquals(noteKey(read.id), note, 'updatedAt', read.updatedAt);
 
 // ============================================================================
-// GET /notes — List all notes for the authenticated personnel
+// GET /notes — The caller's own notes
 // ============================================================================
 
 app.get(
   '/',
   asyncHandler(async (c) => {
-    const personnelId = c.req.query('personnelId');
-
-    if (!personnelId) {
-      return c.json({ error: 'Missing personnelId query parameter' }, 400);
-    }
+    const personnelId: string = c.get('userId');
 
     log.info('Fetching notes for personnel', { personnelId });
 
@@ -157,8 +177,7 @@ app.get(
 app.get(
   '/:id',
   asyncHandler(async (c) => {
-    const id = c.req.param('id')!;
-    const note = (await kv.get(noteKey(id))) as KvNote | null;
+    const note = await noteFor(c);
 
     if (!note) {
       return c.json({ error: 'Note not found' }, 404);
@@ -176,11 +195,9 @@ app.post(
   '/',
   asyncHandler(async (c) => {
     const body = await c.req.json();
-    const { title, content, personnelId, personnelName, clientId, clientName, tags, color } = body;
+    const { title, content, personnelName, clientId, clientName, tags, color } = body;
+    const personnelId: string = c.get('userId');
 
-    if (!personnelId) {
-      return c.json({ error: 'personnelId is required' }, 400);
-    }
     if (!title || typeof title !== 'string' || title.trim().length === 0) {
       return c.json({ error: 'title is required' }, 400);
     }
@@ -205,22 +222,14 @@ app.post(
       updatedAt: now,
     };
 
-    // Save note + update personnel index (+ client index if linked)
-    const writes: Promise<void>[] = [kv.set(noteKey(id), note)];
+    const ownNotes = await listed(personnelIndexKey(personnelId));
+    const clientNotes = clientId ? await listed(clientIndexKey(clientId)) : [];
 
-    // Update personnel index
-    const personnelNotes: string[] = (await kv.get(personnelIndexKey(personnelId))) || [];
-    personnelNotes.unshift(id);
-    writes.push(kv.set(personnelIndexKey(personnelId), personnelNotes));
-
-    // Update client index if linked
-    if (clientId) {
-      const clientNotes: string[] = (await kv.get(clientIndexKey(clientId))) || [];
-      clientNotes.unshift(id);
-      writes.push(kv.set(clientIndexKey(clientId), clientNotes));
-    }
-
-    await Promise.all(writes);
+    await Promise.all([
+      kv.set(noteKey(id), note),
+      kv.set(personnelIndexKey(personnelId), [id, ...ownNotes]),
+      clientId && kv.set(clientIndexKey(clientId), [id, ...clientNotes]),
+    ]);
 
     log.info('Note created', { id, personnelId, clientId: clientId || 'none' });
     return c.json({ note }, 201);
@@ -236,7 +245,7 @@ app.put(
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     const body = await c.req.json();
-    const existing = (await kv.get(noteKey(id))) as KvNote | null;
+    const existing = await noteFor(c);
 
     if (!existing) {
       return c.json({ error: 'Note not found' }, 404);
@@ -286,6 +295,10 @@ app.put(
     updated.editedAt = edited ? now : editedAtOf(existing);
     if (edited) updated.editorId = opened?.editorId;
 
+    const moved = oldClientId !== newClientId;
+    const leaves = moved && oldClientId ? await listed(clientIndexKey(oldClientId)) : [];
+    const joins = moved && newClientId ? await listed(clientIndexKey(newClientId)) : [];
+
     // A delayed autosave must never re-create a deleted note or relink it to a client.
     if (!(await saveIfUnchanged(updated, existing))) {
       return c.json(
@@ -293,27 +306,12 @@ app.put(
         409,
       );
     }
-    const writes: Promise<void>[] = [];
-
-    // Handle client link changes
-    if (oldClientId !== newClientId) {
-      // Remove from old client index
-      if (oldClientId) {
-        const oldIndex: string[] = (await kv.get(clientIndexKey(oldClientId))) || [];
-        const filtered = oldIndex.filter((nid) => nid !== id);
-        writes.push(kv.set(clientIndexKey(oldClientId), filtered));
-      }
-      // Add to new client index
-      if (newClientId) {
-        const newIndex: string[] = (await kv.get(clientIndexKey(newClientId))) || [];
-        if (!newIndex.includes(id)) {
-          newIndex.unshift(id);
-          writes.push(kv.set(clientIndexKey(newClientId), newIndex));
-        }
-      }
+    if (moved) {
+      await Promise.all([
+        oldClientId && kv.set(clientIndexKey(oldClientId), without(leaves, id)),
+        newClientId && kv.set(clientIndexKey(newClientId), [id, ...without(joins, id)]),
+      ]);
     }
-
-    await Promise.all(writes);
 
     log.info('Note updated', { id });
     return c.json({ note: updated });
@@ -328,29 +326,23 @@ app.delete(
   '/:id',
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
-    const existing = (await kv.get(noteKey(id))) as KvNote | null;
+    const existing = await noteFor(c);
 
     if (!existing) {
       return c.json({ error: 'Note not found' }, 404);
     }
 
-    const writes: Promise<void>[] = [kv.del(noteKey(id))];
+    const { personnelId, clientId } = existing;
+    const ownNotes = await listed(personnelIndexKey(personnelId));
+    const clientNotes = clientId ? await listed(clientIndexKey(clientId)) : [];
 
-    // Remove from personnel index
-    const personnelNotes: string[] = (await kv.get(personnelIndexKey(existing.personnelId))) || [];
-    const filteredPersonnel = personnelNotes.filter((nid) => nid !== id);
-    writes.push(kv.set(personnelIndexKey(existing.personnelId), filteredPersonnel));
+    await Promise.all([
+      kv.del(noteKey(id)),
+      kv.set(personnelIndexKey(personnelId), without(ownNotes, id)),
+      clientId && kv.set(clientIndexKey(clientId), without(clientNotes, id)),
+    ]);
 
-    // Remove from client index if linked
-    if (existing.clientId) {
-      const clientNotes: string[] = (await kv.get(clientIndexKey(existing.clientId))) || [];
-      const filteredClient = clientNotes.filter((nid) => nid !== id);
-      writes.push(kv.set(clientIndexKey(existing.clientId), filteredClient));
-    }
-
-    await Promise.all(writes);
-
-    log.info('Note deleted', { id, personnelId: existing.personnelId });
+    log.info('Note deleted', { id, personnelId });
     return c.json({ success: true });
   }),
 );
@@ -367,7 +359,7 @@ app.post(
   aiUsageLimit({ surface: 'notes-summarise' }),
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
-    const existing = (await kv.get(noteKey(id))) as KvNote | null;
+    const existing = await noteFor(c);
 
     if (!existing) {
       return c.json({ success: false, error: 'Note not found' }, 404);
@@ -494,9 +486,10 @@ Rules:
 
 app.post(
   '/:id/convert-to-task',
+  requireTaskPermission('create'),
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
-    const existing = (await kv.get(noteKey(id))) as KvNote | null;
+    const existing = await noteFor(c);
 
     if (!existing) {
       return c.json({ error: 'Note not found' }, 404);

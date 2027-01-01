@@ -15,6 +15,8 @@ import {
 } from '../../../../ui/table';
 import { cn } from '../../../../ui/utils';
 import { describeStoredIssue } from '../../../../../shared/quality/issueLabels';
+import { useCurrentUserPermissions } from '../../personnel/shell';
+import { taskAddress } from '../../tasks/shell';
 import {
   formatDate,
   formatIssueLocation,
@@ -58,6 +60,7 @@ function IssueRow({
 }) {
   const labels = describeStoredIssue(issue);
   const summary = labels.summary || labels.text;
+  const mayOpenTasks = useCurrentUserPermissions().canDo('tasks', 'view');
 
   return (
     <TableRow onClick={onSelect} className="cursor-pointer align-top hover:bg-gray-50/80">
@@ -121,9 +124,9 @@ function IssueRow({
         <p className={cn('text-sm', issue.ownerName ? 'text-gray-900' : 'text-gray-400')}>
           {issue.ownerName || 'Unassigned'}
         </p>
-        {issue.linkedTaskId ? (
+        {issue.linkedTaskId && mayOpenTasks ? (
           <a
-            href="/admin?module=tasks"
+            href={'/admin?' + taskAddress(issue.linkedTaskId)}
             onClick={(event) => event.stopPropagation()}
             title={issue.linkedTaskTitle}
             className="mt-1 inline-flex items-center gap-1 text-xs text-purple-700 hover:text-purple-800"

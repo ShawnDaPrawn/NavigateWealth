@@ -14,6 +14,7 @@ import {
 } from '../../../../ui/dropdown-menu';
 import { cn } from '../../../../ui/utils';
 import { moduleSearchParams } from '../../../layout/moduleSearchParams';
+import { useCurrentUserPermissions } from '../../personnel/shell';
 import {
   AgentAvatar,
   agentLine,
@@ -30,7 +31,8 @@ import type { InboxClient, Submission, SubmissionStatus, SubmissionTask } from '
 
 export interface SubmissionActions {
   onView: (submission: Submission) => void;
-  onMakeTask: (id: string) => void;
+  /** Left out for somebody who may not make a task. */
+  onMakeTask?: (id: string) => void;
   onStatusChange: (id: string, status: SubmissionStatus) => void;
   onDelete: (submission: Submission) => void;
 }
@@ -74,6 +76,7 @@ function holderOf({ status, reviewer, owner, ownerId, agent }: SubmissionTask) {
 }
 
 function TaskLine({ submission }: { submission: Submission }) {
+  const mayOpenTasks = useCurrentUserPermissions().canDo('tasks', 'view');
   const { task, status } = submission;
   if (!task) {
     if (isSignUp(submission))
@@ -101,12 +104,16 @@ function TaskLine({ submission }: { submission: Submission }) {
       <div className="flex items-start gap-1.5">
         {person && <PersonAvatar name={person} aria-hidden="true" />}
         {agent && <AgentAvatar />}
-        <a
-          href={'?' + taskAddress(task.id)}
-          className="pt-0.5 text-sm text-nw-ink underline decoration-nw-line-heavy underline-offset-2 hover:text-nw-violet"
-        >
-          {line}
-        </a>
+        {mayOpenTasks ? (
+          <a
+            href={'?' + taskAddress(task.id)}
+            className="pt-0.5 text-sm text-nw-ink underline decoration-nw-line-heavy underline-offset-2 hover:text-nw-violet"
+          >
+            {line}
+          </a>
+        ) : (
+          <span className="pt-0.5 text-sm text-nw-ink">{line}</span>
+        )}
       </div>
       {maker && <p className={small}>{maker}</p>}
     </>
@@ -208,7 +215,7 @@ export function SubmissionRow({
       </td>
       <td className={cell}>
         <div className="flex items-center gap-1 pt-1 @4xl:justify-end @4xl:pt-0">
-          {isOpen(submission) && !submission.task ? (
+          {isOpen(submission) && !submission.task && onMakeTask ? (
             <Button
               variant="outline"
               size="sm"

@@ -22,6 +22,7 @@ import {
 import { recommendQualityIssueActions } from '../../../../../shared/quality/issueRecommendations';
 import { describeStoredIssue } from '../../../../../shared/quality/issueLabels';
 import type { IssueOverview } from '../../../../../shared/quality/issueInsights';
+import { useCurrentUserPermissions } from '../../personnel/shell';
 import { taskAddress } from '../../tasks/shell';
 import { shortRelease } from '../issueActivity';
 import {
@@ -255,7 +256,8 @@ function IssueDetail({
   onMerged: (primary: string) => void;
   onUnmerged: () => void;
   onSave: (update: QualityIssueWorkflowUpdate) => Promise<void>;
-  onCreateTask: (issue: QualityIssue) => Promise<void>;
+  /** Left out for somebody who may not make a task. */
+  onCreateTask?: (issue: QualityIssue) => Promise<void>;
 }) {
   const {
     status,
@@ -266,6 +268,7 @@ function IssueDetail({
     ignoreUntilAt,
     ignoreUntilOccurrences,
   } = issue;
+  const mayOpenTasks = useCurrentUserPermissions().canDo('tasks', 'view');
   const [draft, setDraft] = useState<WorkflowDraft>(() => draftOf(issue));
   const [isSaving, setIsSaving] = useState(false);
   const [isCreatingTask, setIsCreatingTask] = useState(false);
@@ -338,7 +341,7 @@ function IssueDetail({
   async function handleCreateTask() {
     setIsCreatingTask(true);
     try {
-      await onCreateTask(draftIssue);
+      await onCreateTask?.(draftIssue);
     } finally {
       setIsCreatingTask(false);
     }
@@ -364,14 +367,15 @@ function IssueDetail({
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {issue.linkedTaskId ? (
+          {issue.linkedTaskId && mayOpenTasks && (
             <Button variant="outline" asChild>
               <a href={'/admin?' + taskAddress(issue.linkedTaskId)} title={issue.linkedTaskTitle}>
                 View linked task
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </a>
             </Button>
-          ) : (
+          )}
+          {!issue.linkedTaskId && onCreateTask && (
             <Button
               type="button"
               variant="outline"
@@ -596,7 +600,7 @@ export function IssueDetailSheet({
   /** An issue was unmerged from this one. */
   onUnmerged?: () => void;
   onSave: (update: QualityIssueWorkflowUpdate) => Promise<void>;
-  onCreateTask: (issue: QualityIssue) => Promise<void>;
+  onCreateTask?: (issue: QualityIssue) => Promise<void>;
 }) {
   if (!issue) return null;
   return (

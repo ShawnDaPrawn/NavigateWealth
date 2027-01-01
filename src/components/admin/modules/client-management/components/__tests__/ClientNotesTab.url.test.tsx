@@ -19,6 +19,9 @@ const notesState = vi.hoisted(() => ({ error: null as Error | null, refetch: () 
 vi.mock('../../../../../auth/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1', firstName: 'Shawn', lastName: 'F' } }),
 }));
+vi.mock('../../../personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({ canDo: () => true }),
+}));
 vi.mock('../../../tasks/shell', () => ({
   ClientTasks: ({ clientId }: { clientId: string }) => <div>Tasks for {clientId}</div>,
 }));

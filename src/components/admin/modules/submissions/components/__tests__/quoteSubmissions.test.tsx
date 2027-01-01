@@ -4,6 +4,10 @@ import { SubmissionRow } from '../SubmissionRow';
 import { SubmissionSent } from '../SubmissionSent';
 import type { Submission } from '../../types';
 
+vi.mock('../../../personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({ canDo: () => true }),
+}));
+
 const submittedAt = '2026-04-20T11:00:00Z';
 function row(payload: Submission['payload'], overrides: Partial<Submission> = {}) {
   const submission: Submission = {

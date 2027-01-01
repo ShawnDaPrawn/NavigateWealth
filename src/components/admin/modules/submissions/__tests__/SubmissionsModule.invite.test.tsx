@@ -15,6 +15,9 @@ vi.mock('../hooks/useSubmissions', () => ({
   }),
 }));
 
+vi.mock('../../personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({ canDo: () => true }),
+}));
 vi.mock('../components/SubmissionInviteModal', () => ({
   SubmissionInviteModal: ({ open }: { open: boolean }) =>
     open ? <div role="dialog" aria-label="Invite" /> : null,
