@@ -54,6 +54,13 @@ const FRAME: Frame = { pageW: W, pageH: H, left: LEFT, right: RIGHT, top: TOP, f
 
 /** Body text: size, and the height of a line. */
 const TEXT = { size: 9.5, line: 4.5 } as const;
+/** The most lines of one text that fit on a page, with its label above them. */
+const PAGE_LINES = Math.floor((FLOOR - TOP - 7) / TEXT.line);
+/** A text in parts that each fit on a page; almost always a single one. */
+const byPage = (lines: string[]) =>
+  Array.from({ length: Math.max(1, Math.ceil(lines.length / PAGE_LINES)) }, (_, at) =>
+    lines.slice(at * PAGE_LINES, (at + 1) * PAGE_LINES),
+  );
 /** A table that is taller than this may start low on a page and run on. */
 const LONG_TABLE = 62;
 
@@ -236,13 +243,17 @@ class Writer {
   private points(items: string[]) {
     const { doc } = this;
     for (const item of items) {
-      const lines = this.wrap(item, WIDTH - 5, TEXT.size);
-      this.room(lines.length * TEXT.line);
-      doc.setFillColor(...ACCENT);
-      doc.circle(LEFT + 1, this.y + 1.8, 0.7, 'F');
-      setText(doc, TEXT.size, BODY);
-      doc.text(lines, LEFT + 5, this.y + 3);
-      this.y += lines.length * TEXT.line + 1.6;
+      byPage(this.wrap(item, WIDTH - 5, TEXT.size)).forEach((lines, part) => {
+        this.room(lines.length * TEXT.line);
+        if (part === 0) {
+          doc.setFillColor(...ACCENT);
+          doc.circle(LEFT + 1, this.y + 1.8, 0.7, 'F');
+        }
+        setText(doc, TEXT.size, BODY);
+        doc.text(lines, LEFT + 5, this.y + 3);
+        this.y += lines.length * TEXT.line;
+      });
+      this.y += 1.6;
     }
     this.y += 3.5;
   }
@@ -293,10 +304,15 @@ class Writer {
     const gap = 8;
     const half = (WIDTH - gap) / 2;
     const labelW = WIDTH * 0.32;
-    const cells = rows.map(({ label, value }) => {
+    const cells = rows.flatMap(({ label, value }) => {
       const full = wide || this.wrap(value, half, TEXT.size).length > 2;
       const width = wide ? WIDTH - labelW - 4 : full ? WIDTH : half;
-      return { label, full, lines: this.wrap(value, width, TEXT.size) };
+      const parts = byPage(this.wrap(value, width, TEXT.size));
+      return parts.map((lines, at) => ({
+        ...{ label: at === 0 ? label : '', full, lines },
+        /** The rule is under its last part. */
+        goesOn: at < parts.length - 1,
+      }));
     });
     for (let at = 0; at < cells.length;) {
       const pair = cells[at].full || cells[at + 1]?.full !== false ? 1 : 2;
@@ -305,7 +321,7 @@ class Writer {
       const tall = Math.max(labels.length, ...row.map(({ lines }) => lines.length));
       const height = tall * TEXT.line + (wide ? 3 : 6.4);
       this.room(height);
-      row.forEach(({ label, lines }, column) => {
+      row.forEach(({ label, lines, goesOn }, column) => {
         const x = LEFT + column * (half + gap);
         if (wide) {
           setText(doc, TEXT.size, INK, 'bold');
@@ -318,6 +334,7 @@ class Writer {
           setText(doc, TEXT.size, INK);
           doc.text(lines, x, this.y + 7.2);
         }
+        if (goesOn) return;
         doc.setDrawColor(...RULE);
         doc.setLineWidth(0.2);
         const end = wide || pair === 1 ? RIGHT : x + half;

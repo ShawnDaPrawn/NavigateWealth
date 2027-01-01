@@ -76,4 +76,33 @@ describe('the PDF of a Record of Advice', () => {
       expect(draw(sampleRecord({ content: untouched([id]) })).pages, id).toBeLessThan(9);
     }
   });
+
+  it('carries a text that is longer than a page on to the next one, wherever it stands', async () => {
+    const LINES = 130;
+    const tall = (name: string) =>
+      Array.from({ length: LINES }, (_, at) => `${name}${at + 1}`).join('\n');
+    const content = sampleContent();
+    const [topic] = content.topics;
+    const [question] = topic.contract.questions;
+    content.people[0].facts[0].value = tall('fact');
+    topic.answers[question.id] = tall('answer');
+    topic.recommendation = tall('advice');
+    topic.terms = [{ label: 'Cover', value: tall('term') }];
+    topic.reasons = [tall('reason')];
+    topic.options = [{ name: 'Keep it', detail: tall('option'), cost: '', outcome: '' }];
+    topic.comparison = [{ feature: 'Tax', current: tall('now'), proposed: tall('new') }];
+    topic.costs = [{ item: 'Fee', amount: tall('fee') }];
+    const pages = await readPdfTexts(
+      buffer(draw(sampleRecord({ status: 'final', content })).bytes),
+    );
+    const names = ['fact', 'answer', 'advice', 'term', 'reason', 'option', 'now', 'new', 'fee'];
+    for (const name of names) {
+      const drawn = pages.flat().filter(({ text }) => new RegExp(`^${name}\\d+$`).test(text));
+      const said = new Set(drawn.map(({ text }) => text));
+      expect(said.size, name).toBe(LINES);
+      // Above the footer's rule, and below the head of the page.
+      expect(Math.min(...drawn.map(({ base }) => base)), name).toBeGreaterThan(45);
+      expect(Math.max(...drawn.map(({ base }) => base)), name).toBeLessThan(A4.height - 50);
+    }
+  });
 });
