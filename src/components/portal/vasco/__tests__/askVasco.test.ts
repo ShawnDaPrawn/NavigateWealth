@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { askVascoPath, matchDestinations, opensAskVasco, questionsFor } from '../askVasco';
 

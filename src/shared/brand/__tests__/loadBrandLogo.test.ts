@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { BRAND_LOGO } from '../brandLogo';
 import { loadBrandLogoDataUrl, loadBrandLogoPng } from '../loadBrandLogo';

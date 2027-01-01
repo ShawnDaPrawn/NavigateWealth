@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * A dropped connection is not an expired session.
  *

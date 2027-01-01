@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import JSZip from 'jszip';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { FormBlock } from '../../builder/types';

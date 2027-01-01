@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { onlineManager } from '@tanstack/react-query';
 import { supabaseUrl } from '../../supabase/info';

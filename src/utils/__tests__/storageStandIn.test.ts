@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** A visitor whose browser refuses its storage gets one in memory instead of a broken page. */
 import { afterEach, expect, it } from 'vitest';
 import { standInForRefusedStorage, storageIsRefused } from '../storageStandIn';

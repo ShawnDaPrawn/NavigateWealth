@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The client import's spreadsheet. Excel keeps a date as a count of days and
  * drops the zeros in front of a number, so a cell is not what the person typed.

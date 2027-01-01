@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Tests for gatewaySession — sessionStorage persistence helpers.
  */

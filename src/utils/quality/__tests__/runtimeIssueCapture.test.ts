@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Tests for runtimeIssueReporter's global capture: the fetch wrapper, the
  * console and logger sinks, and when a network failure is worth filing.

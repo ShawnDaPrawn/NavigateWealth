@@ -51,7 +51,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     # About eight minutes when all goes well. Each function may try six times,
-    # with five minutes of waiting in between.
+    # with five minutes of waiting in between, and the main one twelve.
     timeout-minutes: 90
     steps:
       - name: Checkout
@@ -135,18 +135,15 @@ jobs:
           # deploy and, with no terminal, exits "Nothing was changed" instead of
           # deploying. That failed run 302 (#493) on all three attempts.
           #
-          # Six attempts over ~5.5 minutes, not three over 45 seconds. Supabase's
-          # deploy endpoint intermittently answers
+          # Twelve attempts over ~13 minutes. Supabase's deploy endpoint answers
           #   500 {"message":"Function deploy failed due to an internal error"}
-          # about 15 s after the upload, for code that resolves and type-checks
-          # cleanly and deploys unchanged on a later try (a success takes ~21 s).
-          # Run 305 (14 Nov) failed all three; runs 307 and 308 (17 Nov) needed
-          # a second and a third; run 309 failed nine in a row across three
-          # reruns over 45 minutes. Three quick tries were not enough to ride it
-          # out, and every miss left a merged change undeployed until someone
-          # noticed. A longer, spaced-out budget costs nothing when the first
+          # to two in three attempts for this function, about 15 s after the
+          # upload, for code that deploys unchanged on a later try (a success
+          # takes ~21 s). See docs/INCIDENTS.md, 2026-12-24. With six attempts
+          # one deploy in eight failed, and each left a merged change that was
+          # not live until someone noticed. Waiting costs nothing when the first
           # attempt succeeds.
-          max=6
+          max=12
           status=0
           for attempt in $(seq 1 "$max"); do
             echo "Deploy attempt $attempt of $max"
@@ -157,8 +154,8 @@ jobs:
             fi
             status=$?
             if [ "$attempt" -lt "$max" ]; then
-              # 20, 40, 60, 80, 100 seconds.
-              sleep $((attempt * 20))
+              # 20 and 40 seconds, then a minute each time.
+              sleep $((attempt < 3 ? attempt * 20 : 60))
             fi
           done
           echo "::error::Supabase Edge Function deploy failed after $max attempts."

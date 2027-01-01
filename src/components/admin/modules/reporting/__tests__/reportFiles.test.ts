@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** What lands in the downloads folder when a report is run, and when it is asked for again. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 

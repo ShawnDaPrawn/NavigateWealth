@@ -15,6 +15,12 @@ import path from 'path';
 const workflowCoverage = { lines: 70 };
 const criticalCoverage = { lines: 85, statements: 80, functions: 80, branches: 65 };
 
+const hookTests = 'src/**/use[A-Z]*.{test,spec}.ts';
+
+// CI runs the suite in parts (`--shard`). One part covers only its share, so the limits
+// are held when the parts are put together (`--merge-reports`).
+const isPart = process.argv.some((argument) => argument.startsWith('--shard'));
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -71,7 +77,29 @@ export default defineConfig({
     ],
   },
   test: {
-    environment: 'jsdom',
+    // A page takes up to a second to set up, for every file again. So only the tests of
+    // components (`.test.tsx`) and of hooks (`useSomething.test.ts`) get one. Any other
+    // `.test.ts` runs in plain Node, as the server's own code does; one that needs a page
+    // says so in its first line: `// @vitest-environment jsdom`.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'page',
+          environment: 'jsdom',
+          include: ['src/**/*.{test,spec}.tsx', hookTests],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: ['src/**/*.{test,spec}.ts'],
+          exclude: [hookTests],
+        },
+      },
+    ],
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     // The live site defaults to the Navigator design (src/site/design.ts). The
@@ -88,11 +116,10 @@ export default defineConfig({
     // instrumentation without masking a genuine hang (passing tests are
     // unaffected; only a real hang waits longer before failing).
     testTimeout: 15000,
-    include: ['src/**/*.{test,spec}.{ts,tsx}'],
     // Note: we deliberately do NOT exclude `src/supabase/functions/**`
     // here. Edge-function source files use Deno-only imports
     // (`npm:`/`jsr:`/`Deno.*`) that can't run in Node, but the only files
-    // matched by the `include` glob are `*.test.ts` / `*.spec.ts` test
+    // matched by the `include` globs are `*.test.ts` / `*.spec.ts` test
     // files, which mock those imports and run cleanly in Vitest.
     exclude: [
       'node_modules',
@@ -159,6 +186,7 @@ export default defineConfig({
         branches: 80.2,
         statements: 86.2,
       },
+      ...(isPart && { thresholds: undefined }),
     },
   },
 });

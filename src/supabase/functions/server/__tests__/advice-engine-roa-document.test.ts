@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** What the two documents of a Record of Advice say, read back from the files. */
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { PDFPage } from 'pdf-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readPdfPages } from '@/test/pdfText';
