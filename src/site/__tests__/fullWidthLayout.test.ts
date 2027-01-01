@@ -65,4 +65,16 @@ describe('the full-width layout', () => {
     // An entry whose rule is gone leaves the list.
     expect([...NARROW_ON_PURPOSE].filter((selector) => !narrow.includes(selector))).toEqual([]);
   });
+
+  it('keeps the Important Disclosure in one block, under the full footer', () => {
+    // Filling the screen first set it in two columns, which broke the statement
+    // off mid-sentence and carried it on at the top of the other half.
+    const disclosure = rules('navigator.css').filter(({ selector }) =>
+      /\.nwf-disc$/.test(selector),
+    );
+    expect(disclosure.length).toBeGreaterThan(0);
+    for (const { body } of disclosure) {
+      expect(body).not.toMatch(/(?:^|[;\s])(?:columns|column-count|column-width|max-width)\s*:/);
+    }
+  });
 });
