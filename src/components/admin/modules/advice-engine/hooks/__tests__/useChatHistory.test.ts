@@ -28,12 +28,6 @@ vi.mock('../queryKeys', () => ({
       history: () => ['ai-intelligence', 'history'],
       status: () => ['ai-intelligence', 'status'],
     },
-    roa: {
-      all: ['advice-engine-roa'],
-      drafts: () => ['advice-engine-roa', 'drafts'],
-      draft: (id: string) => ['advice-engine-roa', 'draft', id],
-      moduleContracts: (f: unknown) => ['advice-engine-roa', 'module-contracts', f ?? {}],
-    },
   },
 }));
 
@@ -47,12 +41,6 @@ vi.mock('../../api', () => ({
     getStatus: vi.fn(),
     sendMessage: vi.fn(),
     searchClients: vi.fn(),
-  },
-  roaApi: {
-    getDraft: vi.fn(),
-    saveDraft: vi.fn(),
-    submitDraft: vi.fn(),
-    getModuleContracts: vi.fn(),
   },
 }));
 

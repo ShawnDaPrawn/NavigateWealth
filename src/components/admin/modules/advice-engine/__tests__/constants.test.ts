@@ -7,14 +7,7 @@ describe('advice-engine/constants', () => {
     expect(ENDPOINTS.AI_CHAT).toBe('/ai-intelligence/chat');
   });
 
-  it('ENDPOINTS has ROA paths', () => {
-    expect(ENDPOINTS.ROA_DRAFT).toBeDefined();
-    expect(ENDPOINTS.ROA_MODULES).toBeDefined();
-    expect(ENDPOINTS.ROA_MODULE_CONTRACTS).toBeDefined();
-  });
-
-  it('ENDPOINTS has CLIENT_DETAILS and PERSONNEL_LIST', () => {
-    expect(ENDPOINTS.CLIENT_DETAILS).toBe('/clients');
+  it('ENDPOINTS has PERSONNEL_LIST', () => {
     expect(ENDPOINTS.PERSONNEL_LIST).toBe('/personnel/list');
   });
 

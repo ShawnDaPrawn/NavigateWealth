@@ -56,7 +56,7 @@ export const PLATFORM_MODULES: PlatformModule[] = [
   {
     id: 'advice-engine',
     name: 'Advice Engine',
-    purpose: 'Needs analyses and Records of Advice for clients.',
+    purpose: 'Ask Vasco about a client, and write Records of Advice for clients to sign.',
   },
   {
     id: 'product-management',

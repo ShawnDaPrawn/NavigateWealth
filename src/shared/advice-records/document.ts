@@ -15,6 +15,7 @@ import {
   namesOf,
   recordReference,
   type AdviceRecord,
+  type ComparisonRow,
   type Line,
   type RecordPerson,
   type TopicAdvice,
@@ -160,13 +161,23 @@ function situationSection(record: AdviceRecord): DocumentSection {
   };
 }
 
+export const COMPARISON = 'What you have now against what is proposed';
+const APART = 'Not part of this comparison, because it does not apply:';
+/** One line names these, so the table holds only what can be compared. */
+const leftOut = ({ current, proposed }: ComparisonRow) =>
+  [current, proposed].every((side) =>
+    /^(does not apply|not applicable|n\/a)\.?$/i.test(side.trim()),
+  );
+
 function topicSection(topic: TopicAdvice, at: number, of: number): DocumentSection {
   const { contract } = topic;
   const answered = contract.questions
     .filter(({ id }) => has(topic.answers[id]))
     .map(({ id, label }) => ({ label, value: topic.answers[id] }));
   const options = topic.options.filter(({ name }) => has(name));
-  const compared = topic.comparison.filter(({ feature }) => has(feature));
+  const named = topic.comparison.filter(({ feature }) => has(feature));
+  const compared = named.filter((row) => !leftOut(row));
+  const apart = named.filter(leftOut).map(({ feature }) => feature.trim());
   const costs = topic.costs.filter(({ item }) => has(item));
   const blocks: DocumentBlock[] = [
     ...text(topic.need, 'What you need'),
@@ -197,9 +208,12 @@ function topicSection(topic: TopicAdvice, at: number, of: number): DocumentSecti
       ]),
     });
   }
+  if (compared.length === 0 && apart.length > 0) {
+    blocks.push(...text(`${APART} ${apart.join(', ')}.`, COMPARISON));
+  }
   if (compared.length > 0) {
     blocks.push({
-      ...{ kind: 'table', heading: 'What you have now against what is proposed' },
+      ...{ kind: 'table', heading: COMPARISON },
       columns: [
         { label: 'Feature', width: 0.28 },
         { label: 'What you have now', width: 0.36 },
@@ -210,9 +224,15 @@ function topicSection(topic: TopicAdvice, at: number, of: number): DocumentSecti
         or(current, NOT_OBTAINED),
         or(proposed, NOT_OBTAINED),
       ]),
-      note: compared.some(({ current, proposed }) => !has(current) || !has(proposed))
-        ? COMPARE_NOTE
-        : undefined,
+      note:
+        [
+          apart.length > 0 ? `${APART} ${apart.join(', ')}.` : '',
+          compared.some(({ current, proposed }) => !has(current) || !has(proposed))
+            ? COMPARE_NOTE
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' ') || undefined,
     });
   }
   blocks.push(...points(topic.risks, 'Risks and limits'));

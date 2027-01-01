@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { adviceDocument, type DocumentBlock } from '../document';
+import { adviceDocument, COMPARISON, type DocumentBlock } from '../document';
 import { recordGaps } from '../gaps';
-import { emptyTopic, recordReference, topicsFor } from '../record';
+import { DOES_NOT_APPLY, emptyTopic, recordReference, topicsFor } from '../record';
 import { LIMITS_NONE, LIMITS_OPEN, NOT_CONFIRMED, NOT_OBTAINED } from '../standing';
 import { contractById, person, sampleContent, sampleRecord, untouched } from './sampleRecord';
 
@@ -87,6 +87,30 @@ describe('the document', () => {
     expect(topic).toContain(NOT_OBTAINED);
     expect(topic).toContain(NOT_CONFIRMED);
     expect(topic).toContain('This record does not contain a recommendation on this topic.');
+  });
+
+  it('names what does not apply in one line, and compares only the rest', () => {
+    const content = untouched(['risk-replacement']);
+    const [topic] = content.topics;
+    const aside = { current: DOES_NOT_APPLY, proposed: 'does not apply.' };
+    topic.comparison = [
+      { feature: 'Life cover', current: 'R2,500,000', proposed: 'R4,400,000' },
+      { feature: 'Disability cover', ...aside },
+      { feature: 'Severe illness cover', ...aside },
+    ];
+    const title = topic.contract.title;
+    const compare = () => section(title, sampleRecord({ content })).blocks;
+    const table = block(compare(), 'table').find(({ heading }) => heading === COMPARISON);
+    expect(table?.rows).toEqual([['Life cover', 'R2,500,000', 'R4,400,000']]);
+    const line =
+      'Not part of this comparison, because it does not apply: Disability cover, Severe illness cover.';
+    expect(table?.note).toBe(line);
+
+    topic.comparison.shift();
+    expect(block(compare(), 'table').some(({ heading }) => heading === COMPARISON)).toBe(false);
+    expect(block(compare(), 'text')).toContainEqual(
+      expect.objectContaining({ heading: COMPARISON, paragraphs: [line] }),
+    );
   });
 
   it('says that nothing was missing only when nothing was', () => {

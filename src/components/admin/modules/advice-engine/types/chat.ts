@@ -4,7 +4,7 @@
  * One slice of what used to be the single 1,287-line advice-engine `types.ts`;
  * that file remains the barrel every consumer imports from.
  */
-import { type ClientSearchResult } from './conversation';
+import { type ClientSearchResult } from './clients';
 import { type MessageRole } from './messaging';
 
 // AI Chat Types

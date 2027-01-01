@@ -70,6 +70,8 @@ export interface QuickAction {
   description?: string;
   icon: LucideIcon;
   module?: AdminModule;
+  /** The place inside the module to open, when it is not its first screen. */
+  to?: string;
   onClick?: () => void;
   variant?: 'default' | 'outline' | 'secondary' | 'ghost';
   badgeCount?: number;

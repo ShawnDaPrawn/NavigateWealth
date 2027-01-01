@@ -50,6 +50,9 @@ export interface AdviceOption {
   outcome: string;
 }
 
+/** On both sides of a comparison, it says that the feature is not part of this advice. */
+export const DOES_NOT_APPLY = 'Does not apply';
+
 export interface ComparisonRow {
   feature: string;
   current: string;
