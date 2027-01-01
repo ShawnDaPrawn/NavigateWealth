@@ -25,9 +25,6 @@ vi.mock('../supabase-sdk.ts', async () =>
 vi.mock('../fna-intake-adviser-resolver.ts', async () =>
   (await import('./helpers/fna-routes-harness.ts')).makeAdviserResolverMock(),
 );
-vi.mock('../auth-mw.ts', async () =>
-  (await import('./helpers/fna-routes-harness.ts')).makeAuthMwMockForFna(),
-);
 
 import { kvStore } from './helpers/contract-harness.ts';
 import { fnaAssignments, resetFnaHarness, seedFnaUser } from './helpers/fna-routes-harness.ts';

@@ -36,9 +36,6 @@ vi.mock('../supabase-sdk.ts', async () =>
 vi.mock('../fna-intake-adviser-resolver.ts', async () =>
   (await import('./helpers/fna-routes-harness.ts')).makeAdviserResolverMock(),
 );
-vi.mock('../auth-mw.ts', async () =>
-  (await import('./helpers/fna-routes-harness.ts')).makeAuthMwMockForFna(),
-);
 
 const prefill = vi.hoisted(() => ({
   retirementAutoPopulateFromResolver: vi.fn(async () => ({ currentAge: 41, retirementAge: 65 })),

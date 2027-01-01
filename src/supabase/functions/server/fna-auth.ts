@@ -1,33 +1,19 @@
 /**
- * Shared FNA Authentication Helper
+ * Sign-in and error answers for the needs analyses, the wills, the tax documents, the
+ * client intake and the form prefill.
  *
- * Centralised authentication for all FNA (Financial Needs Analysis) route modules.
- * Eliminates duplicated auth logic across Retirement, Risk Planning, Tax Planning,
- * Estate Planning, Investment INA, and Medical FNA route files.
+ * The check itself is `verifyBearer` in `auth-mw.ts`, the one the whole server uses.
+ * What is special here is the answer: these handlers throw, and `fnaErrorResponse` turns
+ * what was thrown into the status and words their screens expect.
  *
- * Accepts only real user access tokens validated through Supabase Auth.
- *
- * Usage:
- *   import { authenticateUser } from './fna-auth.ts';
  *   const user = await authenticateUser(c.req.header('Authorization'), 'my-module');
- *
- * Phase 3 of the FNA uniformity alignment plan.
- * Moved from shared/ subdirectory to root server directory for bundler compatibility.
  */
 
 import type { Context } from 'npm:hono';
-import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
-import { resolveTrustedRole } from './constants.ts';
-import { enforceAccountSecurity, AuthError } from './auth-mw.ts';
-import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
+import { AuthError, verifyBearer } from './auth-mw.ts';
 import { ClientAccessError } from './client-access.ts';
-import { noteRequestActor } from './request-context.ts';
-
-// Lazy Supabase client — must NOT be top-level to avoid deployment crashes in edge functions.
-const getSupabase = () =>
-  createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 const log = createModuleLogger('fna-auth');
 
@@ -41,89 +27,32 @@ export interface FNAAuthUser {
   role: string;
 }
 
+/** The refusals that mean "sign in again". Every other one keeps its own status and code. */
+const SIGN_IN_AGAIN = new Set(['AUTH_REQUIRED', 'AUTH_INVALID']);
+
 /**
- * Authenticate a user from the Authorization header.
+ * Who sent this request.
  *
  * @param authHeader - The raw Authorization header value (may be null or undefined)
- * @param moduleName - Optional module name for contextual logging (e.g. 'retirement-fna')
- * @returns The authenticated user object
- * @throws Error('Unauthorized') if authentication fails
+ * @param moduleName - Named in the log (e.g. 'retirement-fna')
+ * @throws Error('Unauthorized') without a valid sign-in. `AuthError` where the account may
+ * not be used, or where that cannot be told: told to sign in again, a suspended person
+ * would go round a loop that cannot succeed.
  */
 export async function authenticateUser(
   authHeader: string | null | undefined,
-  moduleName?: string,
+  moduleName = 'fna',
 ): Promise<FNAAuthUser> {
-  const context = moduleName || 'fna';
-
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    log.warn(`[${context}] No auth header or invalid format`);
-    throw new Error('Unauthorized');
-  }
-
-  const token = authHeader.split(' ')[1];
-
-  // Validate as a real user token
   try {
-    const {
-      data: { user },
-      error,
-    } = await getSupabase().auth.getUser(token);
-
-    // As in auth-mw: a sign-in service that does not answer is not a refusal.
-    if (error?.name === 'AuthRetryableFetchError') {
-      log.error(`[${context}] The sign-in service did not answer`, error);
-      throw new AuthError(
-        'Your sign-in could not be checked. Please try again in a minute.',
-        503,
-        'AUTH_UNAVAILABLE',
-      );
+    const { user, userId, role } = await verifyBearer(authHeader);
+    log.info(`[${moduleName}] User authenticated`, { userId });
+    return { id: userId, email: user.email || '', role };
+  } catch (error: unknown) {
+    if (error instanceof AuthError && !SIGN_IN_AGAIN.has(error.code)) throw error;
+    if (!(error instanceof AuthError)) {
+      log.error(`[${moduleName}] Unexpected auth failure`, error);
     }
-    if (error || !user) {
-      log.warn(`[${context}] Session refused`, { reason: error?.message });
-      throw new Error('Unauthorized');
-    }
-
-    // Same account-security policy as every auth-mw route (P1.5). Without this
-    // a SUSPENDED or DELETED user kept full access to everything behind this
-    // gateway — FNA, tax, estate, wills, form-prefill — for as long as their
-    // JWT stayed valid, because suspending an account never invalidates an
-    // already-issued token. Throws AuthError (403), preserved by the catch
-    // below and mapped by fnaErrorResponse.
-    await enforceAccountSecurity(
-      user.id,
-      readTokenIssuedAt(token),
-      readTokenSessionId(token),
-      resolveTrustedRole(user),
-    );
-
-    // Role from trusted sources only — isFnaAdminRole grants admin powers to
-    // 'adviser' as well, so privileged values in client-editable user_metadata
-    // must not be honoured here either. See resolveTrustedRole in constants.ts.
-    const authUser: FNAAuthUser = {
-      id: user.id,
-      email: user.email || '',
-      role: resolveTrustedRole(user),
-    };
-
-    // The audit trail reads the verified principal from here (request-context.ts).
-    noteRequestActor({ id: authUser.id, role: authUser.role, email: user.email ?? undefined });
-
-    log.info(`[${context}] User authenticated`, { userId: authUser.id });
-    return authUser;
-  } catch (err: unknown) {
-    // Re-throw if it's already our Unauthorized error
-    if (err instanceof Error && err.message === 'Unauthorized') {
-      throw err;
-    }
-    // An AuthError carries a deliberate status and code (ACCOUNT_SUSPENDED,
-    // ACCOUNT_DELETED, TWO_FACTOR_REQUIRED). Flattening it to a generic
-    // 'Unauthorized' would turn a 403 "you are suspended" into a 401 "log in
-    // again", which sends the user round a login loop that cannot succeed.
-    if (err instanceof AuthError) {
-      throw err;
-    }
-    log.error(`[${context}] Unexpected auth failure`, err);
-    throw new Error('Unauthorized', { cause: err });
+    throw new Error('Unauthorized', { cause: error });
   }
 }
 

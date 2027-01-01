@@ -156,25 +156,3 @@ export function makeAdviserResolverMock() {
     ),
   };
 }
-
-/**
- * `enforceAccountSecurity` is a real gate on `authenticateUser`; it reads its
- * own KV rows. Suites that care about suspension seed those rows; the default
- * here is a no-op so an unrelated suite does not have to.
- */
-export function makeAuthMwMockForFna() {
-  class AuthError extends Error {
-    status: number;
-    code: string;
-    constructor(message: string, status = 403, code = 'FORBIDDEN') {
-      super(message);
-      this.name = 'AuthError';
-      this.status = status;
-      this.code = code;
-    }
-  }
-  return {
-    AuthError,
-    enforceAccountSecurity: vi.fn(async () => undefined),
-  };
-}

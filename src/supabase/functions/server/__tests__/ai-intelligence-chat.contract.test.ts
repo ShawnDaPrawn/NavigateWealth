@@ -47,10 +47,6 @@ vi.mock('../kv_store.tsx', async () =>
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
-vi.mock('../auth-mw.ts', () => ({
-  AuthError: class extends Error {},
-  enforceAccountSecurity: vi.fn(async () => undefined),
-}));
 vi.mock('../ai-usage-limit.ts', () => ({
   aiUsageLimit:
     () => async (c: { json: (b: unknown, s: number) => Response }, next: () => Promise<void>) =>

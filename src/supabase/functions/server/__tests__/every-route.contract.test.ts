@@ -247,7 +247,6 @@ const OPEN_FOR_ANOTHER_REASON = {
     'agent-hub GET /agent-hub/health',
     'calculators GET /calculators/health',
     'funds GET /funds/health',
-    'main GET /ai-intelligence',
     'main GET /esign',
     'main GET /esign/health',
     'main GET /tasks-digest',

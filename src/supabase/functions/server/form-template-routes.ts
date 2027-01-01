@@ -2,9 +2,8 @@
  * External form template library (Phase 2) — upload, map fields, fill PDFs.
  */
 
-import { Hono } from 'npm:hono';
-import { authenticateUser, isFnaUnauthorized } from './fna-auth.ts';
-import { FnaIntakeError } from './fna-intake-errors.ts';
+import { Hono, type Context } from 'npm:hono';
+import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type { FormTemplateField, FormTemplateRecord } from '../../../shared/form-prefill/types.ts';
 import { resolveTemplatePrefill } from './form-prefill-resolver.ts';
@@ -56,24 +55,10 @@ function toBase64(bytes: Uint8Array): string {
 const MAX_NAME_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 1000;
 
-function handleRouteError(
-  c: { json: (body: unknown, status?: number) => Response },
-  error: unknown,
-) {
-  if (isFnaUnauthorized(error)) {
-    return c.json({ success: false, error: 'Unauthorized' }, 401);
-  }
-  if (error instanceof FnaIntakeError) {
-    return new Response(JSON.stringify({ success: false, error: error.message }), {
-      status: error.status,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-  log.error('Form template route error', error);
-  return c.json(
-    { success: false, error: error instanceof Error ? error.message : 'Request failed' },
-    500,
-  );
+function handleRouteError(c: Context, error: unknown) {
+  const answer = fnaErrorResponse(c, error);
+  if (answer.status >= 500) log.error('Form template route error', error);
+  return answer;
 }
 
 routes.get('/', async (c) => {

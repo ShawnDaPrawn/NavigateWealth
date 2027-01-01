@@ -132,7 +132,6 @@ campaignsRoutes.post(
 
 campaignsRoutes.get('/campaigns', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const campaigns = await listCampaigns();
     return c.json({ campaigns });
   } catch (error: unknown) {
@@ -144,7 +143,6 @@ campaignsRoutes.get('/campaigns', requireAdmin, async (c) => {
 
 campaignsRoutes.get('/campaigns/:id', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const campaign = await getCampaign(c.req.param('id')!);
     if (!campaign) return c.json({ error: 'Campaign not found' }, 404);
     return c.json({ campaign });
@@ -161,7 +159,6 @@ campaignsRoutes.post(
   rateLimit('SENDER_MUTATE'),
   async (c) => {
     try {
-      await getAuthContext(c);
       const id = c.req.param('id')!;
       const rowId = c.req.param('rowId')!;
       const body = await c.req.json();
@@ -190,7 +187,6 @@ campaignsRoutes.post(
   rateLimit('SENDER_MUTATE'),
   async (c) => {
     try {
-      await getAuthContext(c);
       const result = await cancelCampaign(c.req.param('id')!);
       if (result.error) return c.json({ error: result.error }, 404);
       return c.json({ campaign: result.campaign });
@@ -304,7 +300,6 @@ campaignsRoutes.post(
 
 campaignsRoutes.get('/packets', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const packets = await listPackets();
     return c.json({ packets });
   } catch (error: unknown) {
@@ -316,7 +311,6 @@ campaignsRoutes.get('/packets', requireAdmin, async (c) => {
 
 campaignsRoutes.get('/packets/:id', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const packet = await getPacket(c.req.param('id')!);
     if (!packet) return c.json({ error: 'Packet not found' }, 404);
     return c.json({ packet });
@@ -329,7 +323,6 @@ campaignsRoutes.get('/packets/:id', requireAdmin, async (c) => {
 
 campaignsRoutes.delete('/packets/:id', requireAdmin, rateLimit('SENDER_MUTATE'), async (c) => {
   try {
-    await getAuthContext(c);
     await deletePacket(c.req.param('id')!);
     return c.json({ ok: true });
   } catch (error: unknown) {
@@ -394,7 +387,6 @@ campaignsRoutes.post(
 
 campaignsRoutes.get('/packet-runs', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const runs = await listPacketRuns();
     return c.json({ runs });
   } catch (error: unknown) {
@@ -406,7 +398,6 @@ campaignsRoutes.get('/packet-runs', requireAdmin, async (c) => {
 
 campaignsRoutes.get('/packet-runs/:id', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const run = await getPacketRun(c.req.param('id')!);
     if (!run) return c.json({ error: 'Packet run not found' }, 404);
     return c.json({ run });
@@ -423,7 +414,6 @@ campaignsRoutes.post(
   rateLimit('SENDER_MUTATE'),
   async (c) => {
     try {
-      await getAuthContext(c);
       const result = await cancelPacketRun(c.req.param('id')!);
       if (result.error) return c.json({ error: result.error }, 404);
       return c.json({ run: result.run });

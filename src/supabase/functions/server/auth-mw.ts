@@ -76,19 +76,10 @@ export class AuthError extends Error {
  * token so the session cannot be renewed, this check kills the access token
  * already in the attacker's hands before it expires.
  *
- * EVERY caller now passes the `iat`. The first version of this made the
- * parameter optional and left four hand-rolled auth paths — `ai-advisor.ts`,
- * `ai-intelligence.ts`, `tasks-digest-routes.ts` and the admin check in
- * `auth-routes.ts` — calling it with one argument. All four already had the
- * raw token in scope, so that was not "cannot tell", it was "did not ask": a
- * revoked token kept working on those routes, the paid AI endpoints included.
- * They pass it now, and `session-revocation.test.ts` pins the behaviour.
- *
- * The parameter stays optional, and null still fails OPEN, for one reason: a
- * FUTURE caller that genuinely cannot produce an `iat` must degrade to today's
- * behaviour rather than locking every user out of its routes on the first
- * password change anyone performs. It is not a licence to omit it — if you are
- * holding a token, pass `readTokenIssuedAt(token)`.
+ * `verifyBearer` below is the only caller that holds a token, and it passes the `iat`.
+ * The parameter stays optional, and null still fails OPEN: a caller that genuinely
+ * cannot produce an `iat` must not lock every user out on the first password change
+ * anyone performs. `session-revocation.test.ts` pins the behaviour.
  *
  * TWO-FACTOR IS CHECKED PER SIGN-IN (`sessionId`)
  * -----------------------------------------------
@@ -213,93 +204,72 @@ async function verifiedUser(token: string) {
 }
 
 /**
- * Get auth context manually (for non-middleware use).
- * Throws AuthError on failure — suitable for try/catch patterns in route handlers.
+ * Check a bearer token in full: whose it is, that the account may be used, and which
+ * role it has. Every guard of the server ends here, so there is one answer to each of
+ * those questions. Throws `AuthError`.
+ *
+ * `checkAccount: false` is for `requirePrimaryAuth` alone.
  */
-export async function getAuthContext(c: Context) {
-  const authHeader = c.req.header('Authorization');
-
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    throw new AuthError('Unauthorized: Missing token', 401, 'AUTH_REQUIRED');
+export async function verifyBearer(
+  authHeader: string | null | undefined,
+  { checkAccount = true } = {},
+): Promise<VerifiedAuth> {
+  if (!authHeader?.startsWith('Bearer ')) {
+    throw new AuthError('Unauthorized', 401, 'AUTH_REQUIRED');
   }
-
   const token = authHeader.split(' ')[1];
-
-  const verified = c.get(VERIFIED_AUTH) as VerifiedAuth | undefined;
-  if (verified && verified.token === token) return verified;
-
   const user = await verifiedUser(token);
 
   // Resolve role from trusted sources only (super-admin allowlist,
   // app_metadata, NW_ADMIN_EMAILS) — privileged values in client-editable
   // user_metadata are NOT honoured. See resolveTrustedRole in constants.ts.
   const role = resolveTrustedRole(user);
-  await enforceAccountSecurity(user.id, readTokenIssuedAt(token), readTokenSessionId(token), role);
+  if (checkAccount) {
+    await enforceAccountSecurity(
+      user.id,
+      readTokenIssuedAt(token),
+      readTokenSessionId(token),
+      role,
+    );
+  }
 
+  // The audit trail reads the verified principal from here (request-context.ts).
   noteRequestActor({ id: user.id, role, email: user.email ?? undefined });
-
-  return {
-    user,
-    userId: user.id,
-    role,
-    token,
-  };
+  return { user, userId: user.id, role, token };
 }
 
-/** Resolved auth context returned by resolveAuthUser on success. */
-interface ResolvedAuthUser {
-  user: any;
-  userId: string;
-  role: string;
+/** What an earlier guard of this request found, when it checked this same token. */
+function alreadyVerified(c: Context, authHeader: string | undefined): VerifiedAuth | undefined {
+  const verified = c.get(VERIFIED_AUTH) as VerifiedAuth | undefined;
+  return verified && authHeader === `Bearer ${verified.token}` ? verified : undefined;
 }
 
 /**
- * Shared auth resolution for middleware functions.
- *
- * Extracts the Bearer token, validates the user via Supabase Auth,
- * resolves the effective role (with super-admin email override),
- * and sets context variables (user, userId, userRole) on the Hono context.
- *
- * Returns the resolved auth context on success, or a 401 JSON Response
- * on failure. Callers should check `result instanceof Response` to
- * distinguish the two cases.
+ * Get auth context manually (for non-middleware use).
+ * Throws AuthError on failure — suitable for try/catch patterns in route handlers.
  */
-async function resolveAuthUser(
-  c: Context,
-  enforceSecurityState = true,
-): Promise<ResolvedAuthUser | Response> {
+export async function getAuthContext(c: Context): Promise<VerifiedAuth> {
+  const authHeader = c.req.header('Authorization');
+  return alreadyVerified(c, authHeader) ?? (await verifyBearer(authHeader));
+}
+
+/**
+ * Shared auth resolution for middleware functions: checks the token and puts who it
+ * belongs to on the Hono context (user, userId, userRole, userEmail).
+ *
+ * Returns the resolved auth context on success, or a JSON Response on failure.
+ * Callers should check `result instanceof Response` to distinguish the two cases.
+ */
+async function resolveAuthUser(c: Context, checkAccount = true): Promise<VerifiedAuth | Response> {
   const authHeader = c.req.header('Authorization');
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return c.json({ error: 'Unauthorized', code: 'AUTH_REQUIRED' }, 401);
-  }
+  // A full verification also satisfies a caller that asked for less.
+  const verified = alreadyVerified(c, authHeader);
+  if (verified) return verified;
 
-  const token = authHeader.split(' ')[1];
-
-  // An earlier guard on this request already verified this exact token in full
-  // and set the context below; a full verification also satisfies a caller that
-  // asked for less (`enforceSecurityState = false`).
-  const verified = c.get(VERIFIED_AUTH) as VerifiedAuth | undefined;
-  if (verified && verified.token === token) {
-    return { user: verified.user, userId: verified.userId, role: verified.role };
-  }
-
-  let user: Awaited<ReturnType<typeof verifiedUser>>;
-  let role: string;
+  let found: VerifiedAuth;
   try {
-    user = await verifiedUser(token);
-    // Resolve role from trusted sources only (super-admin allowlist,
-    // app_metadata, NW_ADMIN_EMAILS) — privileged values in client-editable
-    // user_metadata are NOT honoured. See resolveTrustedRole in constants.ts.
-    role = resolveTrustedRole(user);
-    if (enforceSecurityState) {
-      await enforceAccountSecurity(
-        user.id,
-        readTokenIssuedAt(token),
-        readTokenSessionId(token),
-        role,
-      );
-    }
+    found = await verifyBearer(authHeader, { checkAccount });
   } catch (authError) {
     if (authError instanceof AuthError) {
       return c.json(
@@ -310,19 +280,14 @@ async function resolveAuthUser(
     throw authError;
   }
 
-  // The audit trail reads the verified principal from here (request-context.ts).
-  noteRequestActor({ id: user.id, role, email: user.email ?? undefined });
-
   // Set user context on the Hono context for downstream handlers
-  c.set('user', user);
-  c.set('userId', user.id);
-  c.set('userRole', role);
-  c.set('userEmail', user.email);
-  if (enforceSecurityState) {
-    c.set(VERIFIED_AUTH, { user, userId: user.id, role, token } satisfies VerifiedAuth);
-  }
+  c.set('user', found.user);
+  c.set('userId', found.userId);
+  c.set('userRole', found.role);
+  c.set('userEmail', found.user.email);
+  if (checkAccount) c.set(VERIFIED_AUTH, found);
 
-  return { user, userId: user.id, role };
+  return found;
 }
 
 /**

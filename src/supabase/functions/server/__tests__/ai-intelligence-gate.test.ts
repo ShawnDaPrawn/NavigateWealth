@@ -2,16 +2,15 @@
  * ai-intelligence.ts — who may use the AI Intelligence agent.
  * ============================================================
  *
- * The router authenticates the token itself, then used to decide access from
- * the caller's KV PROFILE role and admit `admin`, `super_admin` and `adviser`.
+ * The router used to decide access from the caller's KV PROFILE role and admit
+ * `admin`, `super_admin` and `adviser`.
  * Two problems: the profile is a second copy of the role that can drift from
  * the trusted resolver every auth-mw guard uses, and an adviser was let in
  * with no check that the client was theirs — `/chat` loads the full context of
  * any `clientId` it is given and `/search-clients` searches every profile.
  *
- * The gate now asks `resolveTrustedRole` and admits platform admins only; every
- * caller is in the admin panel. These tests drive the real router with the
- * token → user lookup stubbed.
+ * The gate is now `requireAdmin`, as everywhere else: every caller is in the admin
+ * panel. These tests drive the real router with the token → user lookup stubbed.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -46,10 +45,6 @@ vi.mock('../kv_store.tsx', async () =>
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
-vi.mock('../auth-mw.ts', () => ({
-  AuthError: class extends Error {},
-  enforceAccountSecurity: vi.fn(async () => undefined),
-}));
 vi.mock('../ai-usage-limit.ts', () => ({
   aiUsageLimit:
     () => async (c: { json: (b: unknown, s: number) => Response }, next: () => Promise<void>) =>
@@ -121,9 +116,6 @@ describe('client search is not an AI call', () => {
 });
 
 describe('AI Intelligence names the verified person for the audit trail', () => {
-  // This router checks the token itself. Until it told the request context
-  // who that was, a staff write here (clearing the chat history, say) left no
-  // audit entry: the server's request recorder had nobody to attribute it to.
   const actorAfter = async (token: string) => {
     const { runWithRequestContext, getRequestContext } = await import('../request-context.ts');
     return runWithRequestContext({ requestId: 'req-1' }, async () => {
@@ -137,9 +129,7 @@ describe('AI Intelligence names the verified person for the audit trail', () => 
     expect(await actorAfter('t-admin')).toEqual({ id: 'a1', role: 'admin', email: 'a1@x.co' });
   });
 
-  it('notes nobody when the caller is refused', async () => {
-    users.set('t-client', { id: 'c1', email: 'c1@x.co' });
-    expect(await actorAfter('t-client')).toBeUndefined();
+  it('notes nobody when the token is refused', async () => {
     expect(await actorAfter('t-unknown')).toBeUndefined();
   });
 });

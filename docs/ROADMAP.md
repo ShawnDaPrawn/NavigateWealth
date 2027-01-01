@@ -24,19 +24,17 @@ Each count is a file under [`quality/baselines/`](../quality/baselines/README.md
 fails when it moves the wrong way. Read the file to see where we are. This table says
 where we are going.
 
-| File                            | Target          | What it counts                                                                              |
-| ------------------------------- | --------------- | ------------------------------------------------------------------------------------------- |
-| `anon-key-bearer-baseline`      | 0               | Browser calls that send the public anon key as a bearer                                     |
-| `auth-implementations-baseline` | 0               | Files that verify a token themselves instead of through `auth-mw.ts`                        |
-| `auth-without-authz-baseline`   | about 2         | Handlers that sign a caller in and then ignore who it is                                    |
-| `route-validation-baseline`     | 0               | Routes that read a body with no schema                                                      |
-| `route-auth-baseline`           | a reviewed list | Routes with no guard the scanner can see, each classified in `route-auth-classification.ts` |
-| `kv-direct-access-baseline`     | 0               | Calls to the KV store outside a repository                                                  |
-| `kv-store-importers-baseline`   | 0               | Server files that import the KV store outside `repositories/`                               |
-| `raw-fetch-baseline`            | about 10        | `fetch()` calls that go round the API client                                                |
-| `contract-coverage-baseline`    | grows           | Responses checked against a shared contract                                                 |
-| `source-lines.json`             | empty           | Files allowed more than 600 counted lines (§4.3)                                            |
-| `bundle-size-baseline.json`     | falls           | Entry, total and image bytes (§9)                                                           |
+| File                          | Target          | What it counts                                                                              |
+| ----------------------------- | --------------- | ------------------------------------------------------------------------------------------- |
+| `anon-key-bearer-baseline`    | 0               | Browser calls that send the public anon key as a bearer                                     |
+| `route-validation-baseline`   | 0               | Routes that read a body with no schema                                                      |
+| `route-auth-baseline`         | a reviewed list | Routes with no guard the scanner can see, each classified in `route-auth-classification.ts` |
+| `kv-direct-access-baseline`   | 0               | Calls to the KV store outside a repository                                                  |
+| `kv-store-importers-baseline` | 0               | Server files that import the KV store outside `repositories/`                               |
+| `raw-fetch-baseline`          | about 10        | `fetch()` calls that go round the API client                                                |
+| `contract-coverage-baseline`  | grows           | Responses checked against a shared contract                                                 |
+| `source-lines.json`           | empty           | Files allowed more than 600 counted lines (§4.3)                                            |
+| `bundle-size-baseline.json`   | falls           | Entry, total and image bytes (§9)                                                           |
 
 Held at 0: `depcruise-baseline`, `deno-check-baseline`, `eslint-warning-baseline` and
 `npm-audit-baseline`. Coverage has floors that only go up. They are in
@@ -97,13 +95,6 @@ with each.
 ---
 
 ## 5. WS2: the server's code
-
-### 5.1 One token check
-
-`fna-auth.ts`, `ai-advisor.ts`, `ai-intelligence.ts` and `tasks-digest-routes.ts` still
-verify a token themselves. Move them onto `auth-mw.ts`. The needs analyses' error answers
-must not change; their suspension tests are the harness. Done when
-`auth-implementations-baseline` is 0.
 
 ### 5.3 A schema on every route that reads a body (A5, A22)
 
@@ -322,7 +313,7 @@ record) and 2 (every staff write) are done.
 1. **§3**, which closes the last open security findings.
 2. **§7.4**, because the main function's size limits every server feature and slows every
    call.
-3. **§5.1, §5.3 and §7.3's deny by default**, which together make a forgotten guard fail
+3. **§5.3 and §7.3's deny by default**, which together make a forgotten guard fail
    closed.
 4. **§6**, the long one, one entity at a time.
 5. **§4** and §8.2, a little with each change in the files they name.
@@ -353,6 +344,7 @@ The numbers stay because code and documents cite them. How each was done is in
 | §4.1                               | Module boundaries                                                                                                                                                                               | `quality/dependency-cruiser.cjs`, held at 0                                                        |
 | §4.5                               | The app shell in one folder                                                                                                                                                                     | `src/app/`                                                                                         |
 | §4.7, §9 (A7)                      | Dead weight, and picture originals nobody serves                                                                                                                                                | `scripts/build/generate-figma-webp.mjs`, `figma-asset-weight.test.ts`                              |
+| §5.1                               | One token check                                                                                                                                                                                 | `auth-mw.ts`, held by `auth-consolidation.test.ts`                                                 |
 | §5.2                               | The largest server files split                                                                                                                                                                  | §4.3 tracks the rest                                                                               |
 | §5.4                               | `createApp()` (A18)                                                                                                                                                                             | `src/supabase/functions/server/create-app.ts`                                                      |
 | §5.5                               | Every unguarded-looking route classified                                                                                                                                                        | `route-auth-classification.ts`                                                                     |

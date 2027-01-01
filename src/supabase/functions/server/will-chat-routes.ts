@@ -25,7 +25,6 @@ import { chargeAiUsage } from './ai-usage-limit.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { assertStaffClientAccess } from './client-access.ts';
 import { createModuleLogger } from './stderr-logger.ts';
-import { getErrMsg } from './shared-logger-utils.ts';
 import * as service from './will-chat-service.ts';
 
 const app = new Hono();
@@ -135,8 +134,7 @@ app.get('/status', async (c) => {
     return c.json({ configured });
   } catch (error: unknown) {
     log.error('Error checking status', error);
-    const message = getErrMsg(error);
-    return c.json({ error: message }, message === 'Unauthorized' ? 401 : 500);
+    return fnaErrorResponse(c, error);
   }
 });
 

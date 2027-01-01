@@ -9,24 +9,22 @@ here rather than in the repo root.
 
 ## The files
 
-| Baseline                        | Counts                                           | Enforced by                                                                  | Direction         |
-| ------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------- | ----------------- |
-| `anon-key-bearer-baseline`      | anon-key bearer headers                          | `src/utils/api/__tests__/anon-key-bearer-ratchet.test.ts`                    | must not rise     |
-| `auth-implementations-baseline` | distinct auth implementations on the edge server | `src/supabase/functions/server/__tests__/auth-consolidation.test.ts`         | must not rise     |
-| `auth-without-authz-baseline`   | authenticated routes with no ownership check     | `src/supabase/functions/server/__tests__/auth-without-authz-ratchet.test.ts` | must not rise     |
-| `bundle-size-baseline.json`     | per-chunk size floors                            | `scripts/build/check-bundle-size.mjs` (`npm run bundle:check`)               | must not rise     |
-| `contract-coverage-baseline`    | `parseContract` call sites                       | `src/shared/contracts/__tests__/contract-coverage.test.ts`                   | **must not fall** |
-| `deno-check-baseline`           | Deno edge-code type errors                       | `.github/workflows/quality-check.yml`                                        | must not rise     |
-| `depcruise-baseline`            | module-boundary violations                       | `.github/workflows/quality-check.yml`                                        | must not rise     |
-| `eslint-warning-baseline`       | ESLint warnings                                  | `.github/workflows/quality-check.yml`                                        | must not rise     |
-| `kv-direct-access-baseline`     | direct KV calls bypassing the repository         | `src/supabase/functions/server/__tests__/kv-access.test.ts`                  | must not rise     |
-| `kv-store-importers-baseline`   | server modules that import the raw KV store      | `src/supabase/functions/server/__tests__/kv-access.test.ts`                  | must not rise     |
-| `kv-table-access.json`          | direct table calls by file, operation and family | `src/supabase/functions/server/__tests__/kv-access.test.ts`                  | exact counts      |
-| `npm-audit-baseline`            | high + critical advisories                       | `.github/workflows/quality-check.yml`                                        | must not rise     |
-| `raw-fetch-baseline`            | raw `fetch()` calls                              | `src/utils/api/__tests__/raw-fetch-ratchet.test.ts`                          | must not rise     |
-| `source-lines.json`             | counted lines per oversized TypeScript file      | `eslint.config.mjs` and `src/__tests__/source-lines.test.ts`                 | must not rise     |
-| `route-auth-baseline`           | routes with no granular auth guard               | `src/supabase/functions/server/__tests__/route-auth-granular.test.ts`        | must not rise     |
-| `route-validation-baseline`     | routes with an unvalidated body                  | `src/supabase/functions/server/__tests__/validate.test.ts`                   | must not rise     |
+| Baseline                      | Counts                                           | Enforced by                                                           | Direction         |
+| ----------------------------- | ------------------------------------------------ | --------------------------------------------------------------------- | ----------------- |
+| `anon-key-bearer-baseline`    | anon-key bearer headers                          | `src/utils/api/__tests__/anon-key-bearer-ratchet.test.ts`             | must not rise     |
+| `bundle-size-baseline.json`   | per-chunk size floors                            | `scripts/build/check-bundle-size.mjs` (`npm run bundle:check`)        | must not rise     |
+| `contract-coverage-baseline`  | `parseContract` call sites                       | `src/shared/contracts/__tests__/contract-coverage.test.ts`            | **must not fall** |
+| `deno-check-baseline`         | Deno edge-code type errors                       | `.github/workflows/quality-check.yml`                                 | must not rise     |
+| `depcruise-baseline`          | module-boundary violations                       | `.github/workflows/quality-check.yml`                                 | must not rise     |
+| `eslint-warning-baseline`     | ESLint warnings                                  | `.github/workflows/quality-check.yml`                                 | must not rise     |
+| `kv-direct-access-baseline`   | direct KV calls bypassing the repository         | `src/supabase/functions/server/__tests__/kv-access.test.ts`           | must not rise     |
+| `kv-store-importers-baseline` | server modules that import the raw KV store      | `src/supabase/functions/server/__tests__/kv-access.test.ts`           | must not rise     |
+| `kv-table-access.json`        | direct table calls by file, operation and family | `src/supabase/functions/server/__tests__/kv-access.test.ts`           | exact counts      |
+| `npm-audit-baseline`          | high + critical advisories                       | `.github/workflows/quality-check.yml`                                 | must not rise     |
+| `raw-fetch-baseline`          | raw `fetch()` calls                              | `src/utils/api/__tests__/raw-fetch-ratchet.test.ts`                   | must not rise     |
+| `source-lines.json`           | counted lines per oversized TypeScript file      | `eslint.config.mjs` and `src/__tests__/source-lines.test.ts`          | must not rise     |
+| `route-auth-baseline`         | routes with no granular auth guard               | `src/supabase/functions/server/__tests__/route-auth-granular.test.ts` | must not rise     |
+| `route-validation-baseline`   | routes with an unvalidated body                  | `src/supabase/functions/server/__tests__/validate.test.ts`            | must not rise     |
 
 `contract-coverage-baseline` is the one inversion: `parseContract` call sites
 are coverage, not debt, so the failure case is the count _dropping_.

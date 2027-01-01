@@ -33,7 +33,6 @@ consentRoutes.get('/consent/active', async (c) => {
 /** GET /consent/versions — admin: list every published version. */
 consentRoutes.get('/consent/versions', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const versions = await listConsentVersions();
     const activeId = (await getActiveConsent()).id;
     return c.json({ active_id: activeId, versions });
@@ -79,7 +78,6 @@ consentRoutes.post(
   rateLimit('SENDER_MUTATE'),
   async (c) => {
     try {
-      await getAuthContext(c);
       const id = c.req.param('id')!;
       const record = await setActiveConsent(id);
       return c.json({ success: true, version: record });

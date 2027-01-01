@@ -104,7 +104,6 @@ templatesRoutes.post(
  */
 templatesRoutes.get('/templates', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const templates = await listTemplates();
     return c.json({ templates });
   } catch (error: unknown) {
@@ -118,7 +117,6 @@ templatesRoutes.get('/templates', requireAdmin, async (c) => {
  */
 templatesRoutes.get('/templates/:templateId', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const templateId = c.req.param('templateId')!;
     const template = await getTemplate(templateId);
 
@@ -138,7 +136,6 @@ templatesRoutes.get('/templates/:templateId', requireAdmin, async (c) => {
  */
 templatesRoutes.put('/templates/:templateId', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const templateId = c.req.param('templateId')!;
     const body = await c.req.json();
 
@@ -160,7 +157,6 @@ templatesRoutes.put('/templates/:templateId', requireAdmin, async (c) => {
  */
 templatesRoutes.post('/templates/:templateId/from-envelope', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const templateId = c.req.param('templateId')!;
     const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body) {
@@ -286,7 +282,6 @@ templatesRoutes.post('/templates/:templateId/materialise-draft', requireAdmin, a
  */
 templatesRoutes.delete('/templates/:templateId', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const templateId = c.req.param('templateId')!;
     const deleted = await deleteTemplate(templateId);
 
@@ -310,7 +305,6 @@ templatesRoutes.delete('/templates/:templateId', requireAdmin, async (c) => {
  */
 templatesRoutes.post('/templates/:templateId/use', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const templateId = c.req.param('templateId')!;
 
     const template = await getTemplate(templateId);
@@ -336,7 +330,6 @@ templatesRoutes.post('/templates/:templateId/use', requireAdmin, async (c) => {
  */
 templatesRoutes.get('/templates/:templateId/versions', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const templateId = c.req.param('templateId')!;
     const versions = await listTemplateVersions(templateId);
     return c.json({ versions });
@@ -352,7 +345,6 @@ templatesRoutes.get('/templates/:templateId/versions', requireAdmin, async (c) =
  */
 templatesRoutes.get('/templates/:templateId/versions/:version', requireAdmin, async (c) => {
   try {
-    await getAuthContext(c);
     const templateId = c.req.param('templateId')!;
     const versionParam = c.req.param('version')!;
     const version = Number.parseInt(versionParam, 10);

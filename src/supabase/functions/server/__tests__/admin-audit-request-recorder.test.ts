@@ -16,12 +16,10 @@
  *   5. A router that marks its requests restricted has every entry restricted:
  *      the recorder's, and a handler's own that forgot to say so.
  *   6. Recording cannot fail or delay the request it records.
- *   7. Every file that verifies a token tells the request context who it was.
+ *   7. The one place that checks a sign-in tells the request context who it was.
  */
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { Hono } from 'hono';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
 
 const PREFIX = '/make-server-91ed8379';
 
@@ -34,6 +32,9 @@ vi.mock('../kv_store.tsx', async () =>
 );
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
+);
+vi.mock('../supabase-sdk.ts', async () =>
+  (await import('./helpers/fna-routes-harness.ts')).makeFnaSupabaseMock(),
 );
 vi.mock('../quality-issues-runtime-server.ts', () => ({
   scheduleRuntimeServerIssue: vi.fn(async () => {}),
@@ -56,8 +57,15 @@ vi.mock('../repositories/admin-audit-repository.ts', () => ({
 }));
 
 import { kvStore } from './helpers/contract-harness.ts';
+import { seedFnaUser } from './helpers/fna-routes-harness.ts';
+import { verifyBearer } from '../auth-mw.ts';
 import { createApp } from '../create-app.ts';
-import { noteRequestActor, noteRestrictedRequest } from '../request-context.ts';
+import {
+  getRequestContext,
+  noteRequestActor,
+  noteRestrictedRequest,
+  runWithRequestContext,
+} from '../request-context.ts';
 import { AdminAuditService, __resetAdminAuditNamesForTests } from '../admin-audit-service.ts';
 
 const THANDI = '237f11af-71d5-4c74-80c1-ff7bd78eb03f';
@@ -329,36 +337,15 @@ describe('recording cannot hurt the request', () => {
   });
 });
 
-describe('every place that verifies a token names the person', () => {
-  // The recorder attributes a request to whoever `noteRequestActor` named. A
-  // router that checks the token itself and does not call it has writes that
-  // are never recorded, silently. Four of the five verifiers were like that.
-  const SERVER_DIR = join(process.cwd(), 'src/supabase/functions/server');
-  const sources = (dir: string): string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      if (entry.isDirectory()) {
-        return entry.name === '__tests__' ? [] : sources(join(dir, entry.name));
-      }
-      return /\.tsx?$/.test(entry.name) ? [join(dir, entry.name)] : [];
-    });
-  const verifiers = sources(SERVER_DIR)
-    .map((file) => ({
-      file: file.slice(SERVER_DIR.length + 1),
-      code: readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''),
-    }))
-    .filter(({ code }) => /\.auth\.getUser\(/.test(code));
-
-  it('finds the verifiers it is meant to check', () => {
-    expect(verifiers.map((verifier) => verifier.file).sort()).toEqual([
-      'ai-advisor.ts',
-      'ai-intelligence.ts',
-      'auth-mw.ts',
-      'fna-auth.ts',
-      'tasks-digest-routes.ts',
-    ]);
+it('learns who it is from the one place that checks a sign-in', async () => {
+  // Four of the five places that once checked a token did not name the person, and what
+  // was written through them was never recorded. `auth-consolidation.test.ts` keeps it
+  // at one place.
+  const person = { id: THANDI, role: 'admin', email: 'thandi@example.test' };
+  seedFnaUser('a-token', person);
+  const actor = await runWithRequestContext({ requestId: 'request' }, async () => {
+    await verifyBearer('Bearer a-token');
+    return getRequestContext()?.actor;
   });
-
-  it.each(verifiers)('$file calls noteRequestActor', ({ code }) => {
-    expect(code).toMatch(/noteRequestActor\(/);
-  });
+  expect(actor).toEqual(person);
 });

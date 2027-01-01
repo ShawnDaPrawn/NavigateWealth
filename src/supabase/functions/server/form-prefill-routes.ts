@@ -2,10 +2,9 @@
  * Form Prefill API routes (Phase 1 + Phase 2 entry points).
  */
 
-import { Hono } from 'npm:hono';
+import { Hono, type Context } from 'npm:hono';
 import * as kv from './kv_store.tsx';
-import { authenticateUser, isFnaUnauthorized } from './fna-auth.ts';
-import { FnaIntakeError } from './fna-intake-errors.ts';
+import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { listFormPrefillIds } from '../../../shared/form-prefill/form-field-registry.ts';
 import type { FormPrefillId } from '../../../shared/form-prefill/types.ts';
@@ -30,24 +29,10 @@ function isFormPrefillId(value: string): value is FormPrefillId {
   return listFormPrefillIds().includes(value as FormPrefillId);
 }
 
-function handleRouteError(
-  c: { json: (body: unknown, status?: number) => Response },
-  error: unknown,
-) {
-  if (isFnaUnauthorized(error)) {
-    return c.json({ success: false, error: 'Unauthorized' }, 401);
-  }
-  if (error instanceof FnaIntakeError) {
-    return new Response(JSON.stringify({ success: false, error: error.message }), {
-      status: error.status,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-  log.error('Form prefill route error', error);
-  return c.json(
-    { success: false, error: error instanceof Error ? error.message : 'Request failed' },
-    500,
-  );
+function handleRouteError(c: Context, error: unknown) {
+  const answer = fnaErrorResponse(c, error);
+  if (answer.status >= 500) log.error('Form prefill route error', error);
+  return answer;
 }
 
 routes.get('/forms', async (c) => {
