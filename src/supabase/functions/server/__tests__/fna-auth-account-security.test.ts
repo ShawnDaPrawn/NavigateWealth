@@ -58,6 +58,10 @@ const ACTIVE_USER = {
   user_metadata: {},
 };
 
+/** A request with this Authorization header, as far as the check reads one. */
+const from = (authorization: string) =>
+  ({ req: { header: () => authorization }, get: () => undefined, set: () => undefined }) as never;
+
 beforeEach(() => {
   securityRecords.clear();
   getUser.mockReset();
@@ -66,27 +70,27 @@ beforeEach(() => {
 
 describe('fna-auth applies the shared account-security policy', () => {
   it('authenticates a user with no security record', async () => {
-    const user = await authenticateUser('Bearer valid-token', 'fna');
+    const user = await authenticateUser(from('Bearer valid-token'), 'fna');
     expect(user.id).toBe('user-1');
   });
 
   it('authenticates a user whose record is present but clean', async () => {
     securityRecords.set('security:user-1', { suspended: false, deleted: false });
-    await expect(authenticateUser('Bearer valid-token', 'fna')).resolves.toMatchObject({
+    await expect(authenticateUser(from('Bearer valid-token'), 'fna')).resolves.toMatchObject({
       id: 'user-1',
     });
   });
 
   it('REJECTS a suspended user holding a still-valid token', async () => {
     securityRecords.set('security:user-1', { suspended: true });
-    await expect(authenticateUser('Bearer valid-token', 'fna')).rejects.toThrow(
+    await expect(authenticateUser(from('Bearer valid-token'), 'fna')).rejects.toThrow(
       'Account is suspended',
     );
   });
 
   it('REJECTS a deleted user holding a still-valid token', async () => {
     securityRecords.set('security:user-1', { deleted: true });
-    await expect(authenticateUser('Bearer valid-token', 'fna')).rejects.toThrow(
+    await expect(authenticateUser(from('Bearer valid-token'), 'fna')).rejects.toThrow(
       'Account is closed',
     );
   });
@@ -96,7 +100,7 @@ describe('fna-auth applies the shared account-security policy', () => {
       twoFactorEnabled: true,
       last2faVerifiedAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
     });
-    await expect(authenticateUser('Bearer valid-token', 'fna')).rejects.toThrow(
+    await expect(authenticateUser(from('Bearer valid-token'), 'fna')).rejects.toThrow(
       'Two-factor verification required',
     );
   });
@@ -111,7 +115,7 @@ describe('fna-auth applies the shared account-security policy', () => {
   it('admits a 2FA user whose THIS session verified within the grace window', async () => {
     securityRecords.set('security:user-1', { twoFactorEnabled: true });
     securityRecords.set('2fa_sessions:user-1', { 'sess-A': new Date().toISOString() });
-    await expect(authenticateUser(tokenFor('sess-A'), 'fna')).resolves.toMatchObject({
+    await expect(authenticateUser(from(tokenFor('sess-A')), 'fna')).resolves.toMatchObject({
       id: 'user-1',
     });
   });
@@ -125,7 +129,7 @@ describe('fna-auth applies the shared account-security policy', () => {
       last2faVerifiedAt: new Date().toISOString(),
     });
     securityRecords.set('2fa_sessions:user-1', { 'owner-session': new Date().toISOString() });
-    await expect(authenticateUser(tokenFor('attacker-session'), 'fna')).rejects.toThrow(
+    await expect(authenticateUser(from(tokenFor('attacker-session')), 'fna')).rejects.toThrow(
       'Two-factor verification required',
     );
   });
@@ -133,7 +137,7 @@ describe('fna-auth applies the shared account-security policy', () => {
   it('REJECTS a 2FA user whose token carries no session id at all', async () => {
     securityRecords.set('security:user-1', { twoFactorEnabled: true });
     securityRecords.set('2fa_sessions:user-1', { 'sess-A': new Date().toISOString() });
-    await expect(authenticateUser('Bearer valid-token', 'fna')).rejects.toThrow(
+    await expect(authenticateUser(from('Bearer valid-token'), 'fna')).rejects.toThrow(
       'Two-factor verification required',
     );
   });
@@ -143,7 +147,7 @@ describe('fna-auth applies the shared account-security policy', () => {
     securityRecords.set('2fa_sessions:user-1', {
       'sess-A': new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
     });
-    await expect(authenticateUser(tokenFor('sess-A'), 'fna')).rejects.toThrow(
+    await expect(authenticateUser(from(tokenFor('sess-A')), 'fna')).rejects.toThrow(
       'Two-factor verification required',
     );
   });
@@ -189,7 +193,7 @@ describe('fna-auth names the verified person for the audit trail', () => {
   it('notes who the request was verified as, with the trusted role', async () => {
     const { runWithRequestContext, getRequestContext } = await import('../request-context.ts');
     const seen = await runWithRequestContext({ requestId: 'req-1' }, async () => {
-      await authenticateUser('Bearer valid-token', 'fna');
+      await authenticateUser(from('Bearer valid-token'), 'fna');
       return getRequestContext()?.actor;
     });
     // Without this, a needs analysis an adviser saved had no one behind it:
@@ -201,7 +205,7 @@ describe('fna-auth names the verified person for the audit trail', () => {
     getUser.mockResolvedValue({ data: { user: null }, error: new Error('bad token') });
     const { runWithRequestContext, getRequestContext } = await import('../request-context.ts');
     const seen = await runWithRequestContext({ requestId: 'req-2' }, async () => {
-      await authenticateUser('Bearer bad-token', 'fna').catch(() => undefined);
+      await authenticateUser(from('Bearer bad-token'), 'fna').catch(() => undefined);
       return getRequestContext()?.actor;
     });
     expect(seen).toBeUndefined();

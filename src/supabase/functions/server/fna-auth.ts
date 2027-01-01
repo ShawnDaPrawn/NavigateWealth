@@ -2,17 +2,17 @@
  * Sign-in and error answers for the needs analyses, the wills, the tax documents, the
  * client intake and the form prefill.
  *
- * The check itself is `verifyBearer` in `auth-mw.ts`, the one the whole server uses.
+ * The check itself is `getAuthContext` in `auth-mw.ts`, the one the whole server uses.
  * What is special here is the answer: these handlers throw, and `fnaErrorResponse` turns
  * what was thrown into the status and words their screens expect.
  *
- *   const user = await authenticateUser(c.req.header('Authorization'), 'my-module');
+ *   const user = await authenticateUser(c, 'my-module');
  */
 
 import type { Context } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
-import { AuthError, verifyBearer } from './auth-mw.ts';
+import { AuthError, getAuthContext } from './auth-mw.ts';
 import { ClientAccessError } from './client-access.ts';
 
 const log = createModuleLogger('fna-auth');
@@ -31,20 +31,16 @@ export interface FNAAuthUser {
 const SIGN_IN_AGAIN = new Set(['AUTH_REQUIRED', 'AUTH_INVALID']);
 
 /**
- * Who sent this request.
+ * Who sent this request, and which role they have on this route.
  *
- * @param authHeader - The raw Authorization header value (may be null or undefined)
  * @param moduleName - Named in the log (e.g. 'retirement-fna')
  * @throws Error('Unauthorized') without a valid sign-in. `AuthError` where the account may
  * not be used, or where that cannot be told: told to sign in again, a suspended person
  * would go round a loop that cannot succeed.
  */
-export async function authenticateUser(
-  authHeader: string | null | undefined,
-  moduleName = 'fna',
-): Promise<FNAAuthUser> {
+export async function authenticateUser(c: Context, moduleName = 'fna'): Promise<FNAAuthUser> {
   try {
-    const { user, userId, role } = await verifyBearer(authHeader);
+    const { user, userId, role } = await getAuthContext(c);
     log.info(`[${moduleName}] User authenticated`, { userId });
     return { id: userId, email: user.email || '', role };
   } catch (error: unknown) {

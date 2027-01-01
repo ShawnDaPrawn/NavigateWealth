@@ -100,7 +100,7 @@ medicalFnaRoutes.get('/health', async (c) => {
 medicalFnaRoutes.get('/client/:clientId', async (c) => {
   try {
     log.info('📥 GET /medical-fna/client/:clientId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'medical-fna:list');
@@ -142,7 +142,7 @@ medicalFnaRoutes.get('/client/:clientId/latest-published', async (c) => {
     // portal"), so anyone holding a client id could read that client's
     // published Medical FNA without signing in. Every SPA caller already goes
     // through the shared API client, which sends the session token.
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     await assertClientAccess(user, clientId, 'medical-fna:latest-published');
 
     // Support both legacy (colon) and new (underscore) ID formats
@@ -186,7 +186,7 @@ medicalFnaRoutes.get('/client/:clientId/latest-published', async (c) => {
 medicalFnaRoutes.get('/client/:clientId/auto-populate', async (c) => {
   try {
     log.info('📥 GET /medical-fna/client/:clientId/auto-populate');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'medical-fna:auto-populate');
@@ -210,7 +210,7 @@ medicalFnaRoutes.get('/client/:clientId/auto-populate', async (c) => {
 medicalFnaRoutes.post('/create', async (c) => {
   try {
     log.info('📥 POST /medical-fna/create');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const body = await c.req.json();
 
@@ -272,7 +272,7 @@ medicalFnaRoutes.post('/create', async (c) => {
 medicalFnaRoutes.put('/inputs/:fnaId', async (c) => {
   try {
     log.info('📥 PUT /medical-fna/inputs/:fnaId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const fnaId = c.req.param('fnaId')!;
     const inputUpdates = await c.req.json();
@@ -313,7 +313,7 @@ medicalFnaRoutes.put('/inputs/:fnaId', async (c) => {
 medicalFnaRoutes.put('/results/:fnaId', async (c) => {
   try {
     log.info('📥 PUT /medical-fna/results/:fnaId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const fnaId = c.req.param('fnaId')!;
     const { results, adjustments } = await c.req.json();
@@ -383,7 +383,7 @@ async function findMedicalFna(
  */
 medicalFnaRoutes.put('/draft/:fnaId', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const found = await findMedicalFna(c.req.param('fnaId')!, c.req.query('clientId'));
     if (!found) return c.json({ success: false, error: 'Medical FNA not found' }, 404);
     const { key, fna } = found;
@@ -411,7 +411,7 @@ medicalFnaRoutes.put('/draft/:fnaId', async (c) => {
 medicalFnaRoutes.post('/publish/:fnaId', async (c) => {
   try {
     // Request headers are not logged: they carry the caller's bearer token.
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const fnaId = c.req.param('fnaId')!;
     const found = await findMedicalFna(fnaId, c.req.query('clientId'));
     if (!found) {
@@ -451,7 +451,7 @@ medicalFnaRoutes.post('/publish/:fnaId', async (c) => {
  */
 medicalFnaRoutes.post('/unpublish/:fnaId', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const found = await findMedicalFna(c.req.param('fnaId')!, c.req.query('clientId'));
     if (!found) return c.json({ success: false, error: 'Medical FNA not found' }, 404);
     const { key, fna } = found;
@@ -478,7 +478,7 @@ medicalFnaRoutes.post('/unpublish/:fnaId', async (c) => {
  */
 medicalFnaRoutes.put('/archive/:fnaId', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const found = await findMedicalFna(c.req.param('fnaId')!, c.req.query('clientId'));
     if (!found) return c.json({ success: false, error: 'Medical FNA not found' }, 404);
     const { key, fna } = found;
@@ -503,7 +503,7 @@ medicalFnaRoutes.put('/archive/:fnaId', async (c) => {
  */
 medicalFnaRoutes.delete('/delete/:fnaId', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     // The record has to be read before it can be deleted, so there is an
     // owner to check against.
     const found = await findMedicalFna(c.req.param('fnaId')!, c.req.query('clientId'));
@@ -529,7 +529,7 @@ medicalFnaRoutes.delete('/delete/:fnaId', async (c) => {
  */
 medicalFnaRoutes.get('/:fnaId', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const found = await findMedicalFna(c.req.param('fnaId')!, c.req.query('clientId'));
     if (!found) return c.json({ success: false, error: 'Medical FNA not found' }, 404);
 

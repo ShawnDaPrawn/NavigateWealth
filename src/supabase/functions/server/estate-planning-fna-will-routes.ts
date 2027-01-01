@@ -89,7 +89,7 @@ function parseWillId(willId: string): { clientId: string; type: string } {
 app.get('/wills/client/:clientId/profile-prefill', async (c) => {
   try {
     log.info('📥 GET /estate-planning-fna/wills/client/:clientId/profile-prefill');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-profile-prefill');
@@ -122,7 +122,7 @@ app.get('/wills/client/:clientId/profile-prefill', async (c) => {
 app.post('/wills/create', async (c) => {
   try {
     log.info('📥 POST /estate-planning-fna/wills/create');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const body = await c.req.json();
     const { clientId, type, data } = body;
@@ -196,7 +196,7 @@ app.post('/wills/create', async (c) => {
 app.put('/wills/:willId', async (c) => {
   try {
     log.info('📥 PUT /estate-planning-fna/wills/:willId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
@@ -261,7 +261,7 @@ app.put('/wills/:willId', async (c) => {
 app.get('/wills/client/:clientId', async (c) => {
   try {
     log.info('📥 GET /estate-planning-fna/wills/client/:clientId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-list');
@@ -287,7 +287,7 @@ app.get('/wills/client/:clientId', async (c) => {
 app.get('/wills/:willId', async (c) => {
   try {
     log.info('📥 GET /estate-planning-fna/wills/:willId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
@@ -321,7 +321,7 @@ app.get('/wills/:willId', async (c) => {
 app.put('/wills/:willId/finalize', async (c) => {
   try {
     log.info('📥 PUT /estate-planning-fna/wills/:willId/finalize');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
@@ -385,7 +385,7 @@ app.put('/wills/:willId/finalize', async (c) => {
 app.delete('/wills/:willId', async (c) => {
   try {
     log.info('📥 DELETE /estate-planning-fna/wills/:willId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
@@ -443,7 +443,7 @@ async function changeWill(kvKey: string, change: Record<string, unknown>) {
 app.post('/wills/:willId/attach-signed', async (c) => {
   try {
     log.info('POST /estate-planning-fna/wills/:willId/attach-signed');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
@@ -537,7 +537,7 @@ app.post('/wills/:willId/attach-signed', async (c) => {
 app.get('/wills/:willId/signed-document', async (c) => {
   try {
     log.info('GET /estate-planning-fna/wills/:willId/signed-document');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
@@ -578,7 +578,7 @@ app.get('/wills/:willId/signed-document', async (c) => {
 app.delete('/wills/:willId/signed-document', async (c) => {
   try {
     log.info('DELETE /estate-planning-fna/wills/:willId/signed-document');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);

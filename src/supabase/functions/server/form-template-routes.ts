@@ -63,7 +63,7 @@ function handleRouteError(c: Context, error: unknown) {
 
 routes.get('/', async (c) => {
   try {
-    requirePrefillUser(await authenticateUser(c.req.header('Authorization')));
+    requirePrefillUser(await authenticateUser(c));
     return c.json({ success: true, data: await listTemplates() });
   } catch (error) {
     return handleRouteError(c, error);
@@ -72,7 +72,7 @@ routes.get('/', async (c) => {
 
 routes.post('/', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     requirePrefillUser(user);
     await assertTemplateUploadRateLimit(user.id);
 
@@ -115,7 +115,7 @@ routes.post('/', async (c) => {
 
 routes.put('/:id/mappings', async (c) => {
   try {
-    requirePrefillUser(await authenticateUser(c.req.header('Authorization')));
+    requirePrefillUser(await authenticateUser(c));
     const id = c.req.param('id')!;
     const body = await c.req.json();
     const { fields, status } = body ?? {};
@@ -147,7 +147,7 @@ routes.put('/:id/mappings', async (c) => {
 
 routes.post('/:id/preview', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     requirePrefillUser(user);
     await assertPrefillResolveRateLimit(user.id);
 
@@ -175,7 +175,7 @@ routes.post('/:id/preview', async (c) => {
 
 routes.post('/:id/fill', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     requirePrefillUser(user);
     await assertPrefillResolveRateLimit(user.id);
 
@@ -238,7 +238,7 @@ routes.post('/:id/fill', async (c) => {
 /** The form as uploaded, unfilled: to see it, or to print it blank. */
 routes.get('/:id/file', async (c) => {
   try {
-    requirePrefillUser(await authenticateUser(c.req.header('Authorization')));
+    requirePrefillUser(await authenticateUser(c));
     const id = c.req.param('id')!;
     const template = await getTemplate(id);
     if (!template) {
@@ -260,7 +260,7 @@ routes.get('/:id/file', async (c) => {
 /** Rename a template, describe it, or archive and restore it. */
 routes.patch('/:id', async (c) => {
   try {
-    requirePrefillUser(await authenticateUser(c.req.header('Authorization')));
+    requirePrefillUser(await authenticateUser(c));
     const id = c.req.param('id')!;
     const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
     const { name, description, archived } = body ?? {};
@@ -312,7 +312,7 @@ routes.patch('/:id', async (c) => {
  */
 routes.delete('/:id', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     requirePrefillUser(user);
     if (user.role !== 'super_admin' && user.role !== 'super-admin') {
       return c.json({ success: false, error: 'Only a super admin can delete a form' }, 403);

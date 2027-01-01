@@ -128,7 +128,7 @@ function performCalculations(stored: RetirementCalcInputs) {
 // GET All for Client
 retirementFnaRoutes.get('/client/:clientId', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'retirement-fna:list');
 
@@ -155,7 +155,7 @@ retirementFnaRoutes.get('/client/:clientId', async (c) => {
 // GET By ID
 retirementFnaRoutes.get('/:fnaId', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const fnaId = c.req.param('fnaId')!;
     const session = await kv.get(`retirement_fna:${fnaId}`);
 
@@ -172,7 +172,7 @@ retirementFnaRoutes.get('/:fnaId', async (c) => {
 // CREATE Session
 retirementFnaRoutes.post('/create', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const body = await c.req.json();
     const parsed = CreateSessionSchema.safeParse(body);
     if (!parsed.success) {
@@ -221,7 +221,7 @@ retirementFnaRoutes.post('/create', async (c) => {
 // UPDATE Inputs
 retirementFnaRoutes.put('/:fnaId/inputs', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const fnaId = c.req.param('fnaId')!;
     const body = await c.req.json();
     const parsed = UpdateInputsSchema.safeParse(body);
@@ -252,7 +252,7 @@ retirementFnaRoutes.put('/:fnaId/inputs', async (c) => {
 // CALCULATE Results
 retirementFnaRoutes.post('/:fnaId/calculate', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const fnaId = c.req.param('fnaId')!;
 
     const session = await kv.get(`retirement_fna:${fnaId}`);
@@ -286,7 +286,7 @@ retirementFnaRoutes.post('/:fnaId/calculate', async (c) => {
 // PUBLISH
 retirementFnaRoutes.put('/:fnaId/publish', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const fnaId = c.req.param('fnaId')!;
 
     const session = await kv.get(`retirement_fna:${fnaId}`);
@@ -338,7 +338,7 @@ async function saveFna(fnaId: string, session: Record<string, unknown>): Promise
 // UNPUBLISH — back to a draft; the client no longer sees it.
 retirementFnaRoutes.put('/:fnaId/unpublish', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const fnaId = c.req.param('fnaId')!;
     const session = await loadFna(fnaId);
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
@@ -368,7 +368,7 @@ retirementFnaRoutes.put('/:fnaId/unpublish', async (c) => {
 // list shows a "Published" date whenever `publishedAt` is set.
 retirementFnaRoutes.put('/:fnaId/draft', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const fnaId = c.req.param('fnaId')!;
     const session = await loadFna(fnaId);
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
@@ -393,7 +393,7 @@ retirementFnaRoutes.put('/:fnaId/draft', async (c) => {
 // ARCHIVE — kept on record, but off the client's list and never "latest".
 retirementFnaRoutes.put('/:fnaId/archive', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const fnaId = c.req.param('fnaId')!;
     const session = await loadFna(fnaId);
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
@@ -414,7 +414,7 @@ retirementFnaRoutes.put('/:fnaId/archive', async (c) => {
 // DELETE — removes the FNA, its list entry and any `:latest` pointer to it.
 retirementFnaRoutes.delete('/:fnaId', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const fnaId = c.req.param('fnaId')!;
     const session = await loadFna(fnaId);
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
@@ -433,7 +433,7 @@ retirementFnaRoutes.delete('/:fnaId', async (c) => {
 // GET Latest Published
 retirementFnaRoutes.get('/client/:clientId/latest-published', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const clientId = c.req.param('clientId')!;
     await assertClientAccess(user, clientId, 'retirement-fna:latest-published');
 
@@ -465,7 +465,7 @@ retirementFnaRoutes.get('/client/:clientId/latest-published', async (c) => {
 // Auto Populate (Refactored to use helper)
 retirementFnaRoutes.get('/client/:clientId/auto-populate', async (c) => {
   try {
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'retirement-fna:auto-populate');
 

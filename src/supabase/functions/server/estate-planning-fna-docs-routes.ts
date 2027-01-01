@@ -54,7 +54,7 @@ async function ensureLegalDocsBucket() {
 app.post('/estate-docs/:clientId/upload', async (c) => {
   try {
     log.info('POST /estate-planning-fna/estate-docs/:clientId/upload');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'estate-planning-fna:doc-upload');
@@ -143,7 +143,7 @@ app.post('/estate-docs/:clientId/upload', async (c) => {
 app.get('/estate-docs/:clientId', async (c) => {
   try {
     log.info('GET /estate-planning-fna/estate-docs/:clientId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'estate-planning-fna:doc-list');
@@ -167,7 +167,7 @@ app.get('/estate-docs/:clientId', async (c) => {
 app.get('/estate-docs/:clientId/:docId/download', async (c) => {
   try {
     log.info('GET /estate-planning-fna/estate-docs/:clientId/:docId/download');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     const docId = c.req.param('docId')!;
@@ -204,7 +204,7 @@ app.get('/estate-docs/:clientId/:docId/download', async (c) => {
 app.delete('/estate-docs/:clientId/:docId', async (c) => {
   try {
     log.info('DELETE /estate-planning-fna/estate-docs/:clientId/:docId');
-    const user = await authenticateUser(c.req.header('Authorization'));
+    const user = await authenticateUser(c);
 
     const clientId = c.req.param('clientId')!;
     const docId = c.req.param('docId')!;
