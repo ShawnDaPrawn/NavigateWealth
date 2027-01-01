@@ -15,17 +15,19 @@ import { recordReference } from '../../../shared/advice-records/record.ts';
 import { recordFileName, type StoredRecord } from './record-store.ts';
 
 export interface RecordFiles {
-  put(path: string, bytes: Uint8Array): Promise<void>;
+  /** A PDF unless `mediaType` says otherwise. */
+  put(path: string, bytes: Uint8Array, mediaType?: string): Promise<void>;
   get(path: string): Promise<Uint8Array>;
+  remove(paths: string[]): Promise<void>;
 }
 
 export function createSupabaseRecordFiles(client: () => SupabaseClient): RecordFiles {
   const bucket = () => client().storage.from(CLIENT_DOCUMENTS_BUCKET);
   return {
-    async put(path, bytes) {
+    async put(path, bytes, mediaType = 'application/pdf') {
       // The same bytes may be sent again when an earlier try stopped half way.
       const { error } = await bucket().upload(path, bytes, {
-        contentType: 'application/pdf',
+        contentType: mediaType,
         upsert: true,
       });
       if (error) throw new Error(`The record could not be stored: ${error.message}`);
@@ -34,6 +36,11 @@ export function createSupabaseRecordFiles(client: () => SupabaseClient): RecordF
       const { data, error } = await bucket().download(path);
       if (error || !data) throw new Error(`The record could not be read: ${error?.message}`);
       return new Uint8Array(await data.arrayBuffer());
+    },
+    async remove(paths) {
+      if (paths.length === 0) return;
+      const { error } = await bucket().remove(paths);
+      if (error) throw new Error(`The files could not be removed: ${error.message}`);
     },
   };
 }

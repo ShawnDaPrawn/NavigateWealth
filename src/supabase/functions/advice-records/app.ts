@@ -11,6 +11,10 @@
  *   GET    /advice-records/:id/pdf        the document: as it stands, or as it was issued
  *   POST   /advice-records/:id/finish     lock it and put it with the clients' documents
  *   POST   /advice-records/:id/version    correct a finished one: a new draft
+ *   POST   /advice-records/:id/files      add a file it is made from, with its text
+ *   GET    /advice-records/:id/files/:file    that file
+ *   DELETE /advice-records/:id/files/:file    take it out of a draft
+ *   POST   /advice-records/:id/write      have the assistant write what is empty
  *
  * WHY A FUNCTION OF ITS OWN
  * -------------------------
@@ -46,6 +50,7 @@ import {
   type AdviceRecordContent,
 } from '../../../shared/advice-records/record.ts';
 import { AdminAuditService } from '../server/admin-audit-service.ts';
+import { aiUsageLimit } from '../server/ai-usage-limit.ts';
 import { requireAuth } from '../server/auth-mw.ts';
 import { requireClientAccess } from '../server/client-access.ts';
 import { attachmentHeader } from '../server/file-name-header.ts';
@@ -53,6 +58,7 @@ import { createFunctionShell } from '../server/function-shell.ts';
 import { getErrMsg } from '../server/shared-logger-utils.ts';
 import { createModuleLogger } from '../server/stderr-logger.ts';
 import { createClient } from '../server/supabase-sdk.ts';
+import { ask as askModel, type Ask } from './ask.ts';
 import { personNow } from './client-facts.ts';
 import { mergeContent } from './merge.ts';
 import { people as storedPeople, type People } from './people.ts';
@@ -71,7 +77,16 @@ import {
   type RecordStore,
   type StoredRecord,
 } from './record-store.ts';
-import { CreateSchema, FinishSchema, SaveSchema } from './schemas.ts';
+import { CreateSchema, FinishSchema, SaveSchema, WriteSchema } from './schemas.ts';
+import {
+  createSupabaseSourceFiles,
+  SOURCE_FILE_MAX_BYTES,
+  SOURCE_FILES_MAX,
+  SOURCE_TEXT_MAX,
+  SOURCE_TYPES,
+  type SourceFileStore,
+} from './source-files.ts';
+import { writeRecord } from './write.ts';
 
 const log = createModuleLogger('advice-records');
 
@@ -94,7 +109,11 @@ export interface AdviceRecordsAppOptions {
   clientAccess?: (c: Context, clientId: string) => Promise<Response | null>;
   store?: RecordStore;
   files?: RecordFiles;
+  sources?: SourceFileStore;
   people?: People;
+  ask?: Ask;
+  /** How often one colleague may have the assistant write. */
+  usageLimit?: MiddlewareHandler;
   contracts?: () => Promise<readonly AdviceContract[]>;
   now?: () => Date;
 }
@@ -138,7 +157,11 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
     service: 'advice-records',
     prefix: ADVICE_RECORDS_PREFIX,
     version: ADVICE_RECORDS_VERSION,
-    bodyLimitBytes: ADVICE_RECORDS_BODY_LIMIT_BYTES,
+    // A file comes with the text that was read in it, and a form around both.
+    bodyLimitBytes: (path) =>
+      /\/files\/?$/.test(path)
+        ? SOURCE_FILE_MAX_BYTES + ADVICE_RECORDS_BODY_LIMIT_BYTES
+        : ADVICE_RECORDS_BODY_LIMIT_BYTES,
     allowMethods: ['GET', 'POST', 'PUT', 'DELETE'],
     logTag: '[ADVICE-RECORDS]',
     exposeHeaders: ['Content-Disposition'],
@@ -146,7 +169,10 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
 
   const store = options.store ?? createSupabaseRecordStore(supabase);
   const files = options.files ?? createSupabaseRecordFiles(supabase);
+  const sources = options.sources ?? createSupabaseSourceFiles(supabase);
   const people = options.people ?? storedPeople;
+  const ask = options.ask ?? askModel;
+  const usageLimit = options.usageLimit ?? aiUsageLimit({ surface: 'advice-records' });
   const clientAccess = options.clientAccess ?? requireClientAccess;
   const contracts = options.contracts ?? (async () => ADVICE_CONTRACTS);
   const now = options.now ?? (() => new Date());
@@ -161,12 +187,18 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
     await next();
   });
 
-  const audit = (c: Context, action: string, summary: string, record: StoredRecord) =>
+  const audit = (
+    c: Context,
+    action: string,
+    summary: string,
+    record: StoredRecord,
+    more: Record<string, unknown> = {},
+  ) =>
     void AdminAuditService.record({
       ...{ actorId: userOf(c), actorRole: roleOf(c), category: 'compliance', action, summary },
       entityType: 'advice_record',
       entityId: record.id,
-      metadata: { reference: recordReference(record.number), version: record.version },
+      metadata: { reference: recordReference(record.number), version: record.version, ...more },
     });
 
   /** The first client an adviser may not see, as the answer to give; null when they may see all. */
@@ -201,17 +233,27 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
     return { ...record, content: { ...record.content, people: fresh } };
   }
 
-  const shown = async (record: StoredRecord) => ({
-    record: {
-      ...{ id: record.id, number: record.number, version: record.version, status: record.status },
-      ...{ clientId: record.clientId, secondClientId: record.secondClientId },
-      ...{ clientNames: record.clientNames, adviserName: record.adviserName },
-      ...{ topics: record.topics, updatedAt: record.updatedAt, finalisedAt: record.finalisedAt },
-      ...{ revision: record.revision, content: record.content, createdAt: record.createdAt },
-    },
-    filed: record.filedAt !== null,
-    versions: await store.versions(record.number),
-  });
+  const shown = async (record: StoredRecord) => {
+    const versions = await store.versions(record.number);
+    return {
+      record: {
+        ...{ id: record.id, number: record.number, version: record.version, status: record.status },
+        ...{ clientId: record.clientId, secondClientId: record.secondClientId },
+        ...{ clientNames: record.clientNames, adviserName: record.adviserName },
+        ...{ topics: record.topics, updatedAt: record.updatedAt, finalisedAt: record.finalisedAt },
+        ...{ revision: record.revision, content: record.content, createdAt: record.createdAt },
+      },
+      filed: record.filedAt !== null,
+      versions,
+      files: (await sources.list(versions.map(({ id }) => id))).map(
+        ({ id, recordId, name, bytes, createdAt, read }) => ({
+          ...{ id, name, bytes, createdAt, read },
+          /** One of an earlier version stays with that version. */
+          removable: record.status === 'draft' && recordId === record.id,
+        }),
+      ),
+    };
+  };
 
   app.get(`${ADVICE_RECORDS_PREFIX}/contracts`, async (c) =>
     c.json({ contracts: await contracts() }),
@@ -253,6 +295,7 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
       topics: topicsFor(topics.flatMap((id) => library.get(id) ?? [])),
       decision: { kind: 'open', note: '' },
       notes: notes ?? '',
+      toCheck: [],
     };
     const record = await store.create(content, userOf(c));
     audit(c, 'advice_record_started', 'Started a Record of Advice', record);
@@ -303,7 +346,11 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
         409,
       );
     }
+    const own = (await sources.list([record.id])).map(({ path }) => path);
     await store.remove(record.id);
+    await files.remove(own).catch((error: unknown) => {
+      log.error('The files of a deleted draft were not removed', { error: getErrMsg(error) });
+    });
     audit(c, 'advice_record_deleted', 'Deleted a draft Record of Advice', record);
     return c.json({ deleted: true });
   });
@@ -375,6 +422,109 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
       }
     }
     return c.json(await shown(record));
+  });
+
+  app.post(`${ADVICE_RECORDS_PREFIX}/:id/files`, async (c) => {
+    const record = await opened(c);
+    if (!record) return notFound(c);
+    if (record.status === 'final') return finished(c);
+    const form = await c.req.formData().catch(() => null);
+    const file = form?.get('file');
+    if (!(file instanceof File) || file.size === 0) return invalid(c, 'Choose a file first');
+    const ending = SOURCE_TYPES[file.type];
+    if (!ending) return invalid(c, 'Add a PDF, a Word document, or a JPG or PNG picture');
+    if (file.size > SOURCE_FILE_MAX_BYTES) return invalid(c, 'A file can be 15 MB at most');
+    if ((await sources.list([record.id])).length >= SOURCE_FILES_MAX) {
+      return invalid(c, `A record takes ${SOURCE_FILES_MAX} files at most`);
+    }
+    const sent = form?.get('text');
+    const path = `advice-records/${record.id}/files/${crypto.randomUUID()}.${ending}`;
+    await files.put(path, new Uint8Array(await file.arrayBuffer()), file.type);
+    await sources.add({
+      recordId: record.id,
+      name: file.name.trim().slice(0, 300) || `File.${ending}`,
+      ...{ mediaType: file.type, bytes: file.size, path, by: userOf(c) },
+      // The database refuses a text with a null character in it, and some PDFs have them.
+      text: (typeof sent === 'string' ? sent : '')
+        .replaceAll('\u0000', '')
+        .trim()
+        .slice(0, SOURCE_TEXT_MAX),
+    });
+    return c.json(await shown(record), 201);
+  });
+
+  app.get(`${ADVICE_RECORDS_PREFIX}/:id/files/:file`, async (c) => {
+    const record = await opened(c);
+    const versions = record ? await store.versions(record.number) : [];
+    const file = (await sources.list(versions.map(({ id }) => id))).find(
+      ({ id }) => id === c.req.param('file'),
+    );
+    if (!file) return c.json({ error: 'No such file', code: 'NOT_FOUND' }, 404);
+    return new Response((await files.get(file.path)) as Uint8Array<ArrayBuffer>, {
+      status: 200,
+      headers: {
+        'Content-Type': file.mediaType,
+        'Content-Disposition': attachmentHeader(file.name),
+        'Cache-Control': 'no-store',
+      },
+    });
+  });
+
+  app.delete(`${ADVICE_RECORDS_PREFIX}/:id/files/:file`, async (c) => {
+    const record = await opened(c);
+    if (!record) return notFound(c);
+    if (record.status === 'final') return finished(c);
+    const file = (await sources.list([record.id])).find(({ id }) => id === c.req.param('file'));
+    if (file) {
+      await sources.remove(file.id);
+      await files.remove([file.path]);
+    }
+    return c.json(await shown(record));
+  });
+
+  app.post(`${ADVICE_RECORDS_PREFIX}/:id/write`, usageLimit, async (c) => {
+    const record = await opened(c);
+    if (!record) return notFound(c);
+    if (record.status === 'final') return finished(c);
+    const sent = WriteSchema.safeParse((await bodyOf(c)) ?? {});
+    if (!sent.success) return invalid(c, 'The record could not be written. Try again.');
+    const versions = await store.versions(record.number);
+    const written = await writeRecord((await upToDate(record)).content, {
+      ...{ files: await sources.texts(versions.map(({ id }) => id)), ask },
+      ...{ parts: sent.data.parts, again: sent.data.again ?? false },
+      onError: (part, error) => {
+        log.error('A part of a record was not written', {
+          ...{ recordId: record.id, part, error: getErrMsg(error) },
+        });
+      },
+    });
+    if (written.failed.length > 0 && written.models.length === 0) {
+      return c.json(
+        {
+          error:
+            'The assistant could not write this record just now. Your notes and files are kept. Try again in a minute.',
+          code: 'AI_UNAVAILABLE',
+        },
+        502,
+      );
+    }
+    // Whatever was saved meanwhile is kept: the assistant's text goes into the newest version.
+    let newest: StoredRecord | null = record;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (!newest || newest.status === 'final') return changed(c);
+      try {
+        const content = written.into((await upToDate(newest)).content);
+        const saved = await store.save(newest.id, newest.revision, content, userOf(c));
+        audit(c, 'advice_record_written', 'Had the assistant write a Record of Advice', saved, {
+          models: written.models,
+        });
+        return c.json({ ...(await shown(saved)), failed: written.failed });
+      } catch (error) {
+        if (!(error instanceof RecordChangedError)) throw error;
+        newest = await store.get(record.id);
+      }
+    }
+    return changed(c);
   });
 
   app.post(`${ADVICE_RECORDS_PREFIX}/:id/version`, async (c) => {

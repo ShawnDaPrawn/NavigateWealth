@@ -113,7 +113,8 @@ const summaryOf = (row: Row): AdviceRecordSummary => ({
 
 const recordOf = (row: Row): StoredRecord => ({
   ...summaryOf(row),
-  content: row.content,
+  // The first records were kept without a list of amounts to check.
+  content: { ...row.content, toCheck: row.content.toCheck ?? [] },
   revision: row.revision,
   createdAt: row.created_at,
   adviserId: row.adviser_id,
