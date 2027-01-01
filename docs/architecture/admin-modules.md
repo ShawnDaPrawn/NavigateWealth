@@ -61,6 +61,19 @@ function) until they are replaced.
   cannot be changed or deleted, not even by the server
   (`quality/advice-records.test.mjs`). A correction is a new version under the
   same number.
+- **Writing**: [`write.ts`](../../src/supabase/functions/advice-records/write.ts)
+  asks a model for every topic at once and then for the opening parts. It fills
+  in what is empty. Only "write again" replaces text, and never an answer the
+  adviser gave. The summary and the next steps follow from the topics, so they
+  are written anew when a topic is added or removed. What the model is told, and
+  what is left out of it, is in
+  [`prompts.ts`](../../src/supabase/functions/advice-records/prompts.ts).
+- **Amounts**: one in the assistant's text that is in none of its sources is
+  listed for the adviser to check
+  ([`figures.ts`](../../src/shared/advice-records/figures.ts)). It may be right.
+- **The model** is the first one in `ask.ts` that the account serves.
+  `ADVICE_RECORDS_MODEL` sets another, a Claude one too. Both answer in the
+  same JSON schema.
 - **A draft** shows its clients as their files have them today. A record keeps
   the copy of each contract it was made with, so a later change to a contract
   leaves it alone.

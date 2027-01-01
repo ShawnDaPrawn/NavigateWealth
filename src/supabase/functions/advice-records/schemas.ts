@@ -69,6 +69,11 @@ export const ContentSchema = z.object({
   topics: z.array(TopicSchema).max(12),
   decision: z.object({ kind: z.enum(DECISIONS), note: long }),
   notes: long,
+  /** Those the adviser has not ticked off. Left out: all of them still stand. */
+  toCheck: z
+    .array(z.object({ topicId: z.string().max(80).nullable(), figure: short }))
+    .max(200)
+    .optional(),
 });
 
 export const SaveSchema = z.object({
@@ -77,5 +82,12 @@ export const SaveSchema = z.object({
 });
 
 export const FinishSchema = z.object({ revision: z.number().int().min(0) });
+
+export const WriteSchema = z.object({
+  /** Topic ids and `overview`. Left out: everything that is not complete. */
+  parts: z.array(z.string().max(80)).max(13).optional(),
+  /** Replace the text of those parts. The adviser's answers stay. */
+  again: z.boolean().optional(),
+});
 
 export type SentContent = z.infer<typeof ContentSchema>;

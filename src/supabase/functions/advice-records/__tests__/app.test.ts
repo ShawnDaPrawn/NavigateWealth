@@ -24,7 +24,9 @@ vi.stubGlobal('Deno', { env: { get: () => undefined } });
 
 const { createAdviceRecordsApp } = await import('../app.ts');
 const { RecordChangedError } = await import('../record-store.ts');
+import type { Ask } from '../ask.ts';
 import type { RecordStore, StoredRecord } from '../record-store.ts';
+import type { SourceFile, SourceFileStore } from '../source-files.ts';
 import { namesOf, type AdviceRecordContent } from '../../../../shared/advice-records/record.ts';
 import { person } from '../../../../shared/advice-records/__tests__/sampleRecord.ts';
 import { readPdfPages } from '../../../../test/pdfText.ts';
@@ -92,14 +94,40 @@ function memoryStore() {
   return { store, rows };
 }
 
-function setup() {
+/** The table `advice_record_files`. */
+function memorySources() {
+  const kept: Array<SourceFile & { text: string }> = [];
+  const sources: SourceFileStore = {
+    list: async (ids) => kept.filter(({ recordId }) => ids.includes(recordId)),
+    texts: async (ids) => kept.filter(({ recordId, text }) => text && ids.includes(recordId)),
+    add: async ({ by: _by, ...file }) => {
+      const row = {
+        ...{ ...file, id: `file-${kept.length + 1}`, createdAt: NOW.toISOString() },
+        read: file.text.length > 0,
+      };
+      kept.push(row);
+      return row;
+    },
+    remove: async (id) =>
+      void kept.splice(
+        kept.findIndex((one) => one.id === id),
+        1,
+      ),
+  };
+  return { sources, kept };
+}
+
+function setup(ask?: Ask) {
   const memory = memoryStore();
   const stored = new Map<string, Uint8Array>();
   let who = { id: 'adviser', role: 'adviser' };
   const files = {
     put: vi.fn(async (path: string, bytes: Uint8Array) => void stored.set(path, bytes)),
     get: async (path: string) => stored.get(path)!,
+    remove: async (paths: string[]) => paths.forEach((path) => stored.delete(path)),
   };
+  const { sources, kept } = memorySources();
+  const charged = vi.fn();
   const app = createAdviceRecordsApp({
     guard: async (c, next) => {
       c.set('userId' as never, who.id as never);
@@ -109,7 +137,11 @@ function setup() {
     clientAccess: async (c: Context, clientId: string) =>
       clientId === 'maple' && who.id === 'stranger' ? c.json({ error: 'no' }, 403) : null,
     store: memory.store,
-    files,
+    ...{ files, sources, ask },
+    usageLimit: async (_c, next) => {
+      charged();
+      await next();
+    },
     people: {
       client: async (id) => structuredClone(people.get(id) ?? null),
       adviser: async (id) =>
@@ -133,13 +165,23 @@ function setup() {
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
     );
+  const upload = async (id: string, file: File, text = '') => {
+    const body = new FormData();
+    body.set('file', file);
+    body.set('text', text);
+    return await app.fetch(
+      new Request(`https://edge.example.invalid/advice-records/${id}/files`, {
+        ...{ method: 'POST', body },
+      }),
+    );
+  };
   const start = async (over: object = {}) => {
     const answer = await call('POST', '', { clientId: 'cedar', topics: ['gap-cover'], ...over });
     expect(answer.status).toBe(201);
     return (await answer.json()).record as { id: string; content: AdviceRecordContent };
   };
   return {
-    ...{ ...memory, app, stored, files, call, start },
+    ...{ ...memory, app, stored, files, call, start, upload, kept, charged },
     as: (id: string, role: string) => void (who = { id, role }),
   };
 }
@@ -343,6 +385,148 @@ describe('finishing a record', () => {
       ...['advice_record_started', 'advice_record_finished', 'advice_record_version'],
     ]);
     expect(JSON.stringify(h.audited)).not.toContain('Cedar');
+  });
+});
+
+describe('the files a record is made from', () => {
+  const quote = () => new File(['%PDF a quote'], 'Quote.pdf', { type: 'application/pdf' });
+
+  it('are kept with the record, given back as they were, and taken out again', async () => {
+    const { start, call, upload, stored } = setup();
+    const { id } = await start();
+    const added = await upload(id, quote(), 'Cover R4,400,000\u0000');
+    expect(added.status).toBe(201);
+    const [file] = (await added.json()).files;
+    expect(file).toMatchObject({ name: 'Quote.pdf', read: true, removable: true });
+    const opened = await call('GET', `/${id}/files/${file.id}`);
+    expect(await opened.text()).toBe('%PDF a quote');
+    expect(opened.headers.get('Content-Disposition')).toContain('Quote.pdf');
+    expect((await (await call('DELETE', `/${id}/files/${file.id}`)).json()).files).toEqual([]);
+    expect(stored.size).toBe(0);
+  });
+
+  it('may have no text in them, and say so', async () => {
+    const { start, upload } = setup();
+    const { id } = await start();
+    const scan = new File(['x'], 'scan.jpg', { type: 'image/jpeg' });
+    expect((await (await upload(id, scan)).json()).files[0]).toMatchObject({ read: false });
+  });
+
+  it('are refused when they are of another kind or the record is finished', async () => {
+    const { start, call, upload } = setup();
+    const { id } = await start();
+    const script = new File(['x'], 'x.html', { type: 'text/html' });
+    expect((await upload(id, script)).status).toBe(400);
+    await call('POST', `/${id}/finish`, { revision: 0 });
+    expect((await upload(id, quote())).status).toBe(409);
+  });
+
+  it('go with a deleted draft, and stay with a finished record and its correction', async () => {
+    const { start, call, upload, stored } = setup();
+    const gone = await start();
+    await upload(gone.id, quote());
+    await call('DELETE', `/${gone.id}`);
+    expect(stored.size).toBe(0);
+
+    const { id } = await start();
+    await upload(id, quote(), 'text');
+    await call('POST', `/${id}/finish`, { revision: 0 });
+    const { record, files } = await (await call('POST', `/${id}/version`)).json();
+    expect(files).toMatchObject([{ name: 'Quote.pdf', removable: false }]);
+    const refused = await call('DELETE', `/${record.id}/files/${files[0].id}`);
+    expect((await refused.json()).files).toHaveLength(1);
+  });
+
+  it('are not there for somebody who may not see the record', async () => {
+    const { start, call, upload, as } = setup();
+    const { id } = await start();
+    const [file] = (await (await upload(id, quote())).json()).files;
+    as('adviser-2', 'adviser');
+    expect((await call('GET', `/${id}/files/${file.id}`)).status).toBe(404);
+    expect((await upload(id, quote())).status).toBe(404);
+  });
+});
+
+describe('having the assistant write', () => {
+  const answers: Ask = async ({ purpose }) => ({
+    value: purpose === 'overview' ? { summary: 'In short' } : { recommendation: 'We advise this' },
+    model: 'a-model',
+  });
+
+  it('reads the notes and the files, saves what it wrote and counts as one use', async () => {
+    const ask = vi.fn(answers);
+    const { start, call, upload, rows, charged } = setup(ask);
+    const { id } = await start({ notes: 'Cheaper cover' });
+    await upload(id, new File(['x'], 'Quote.pdf', { type: 'application/pdf' }), 'Premium R1,312');
+    const answer = await call('POST', `/${id}/write`);
+    expect(answer.status).toBe(200);
+    const { record, failed } = await answer.json();
+    expect(failed).toEqual([]);
+    expect(record.content.topics[0].recommendation).toBe('We advise this');
+    expect(rows.get(id)).toMatchObject({
+      revision: 1,
+      content: { overview: { summary: 'In short' } },
+    });
+    expect(ask.mock.calls[0][0].user).toContain('Cheaper cover');
+    expect(ask.mock.calls[0][0].user).toContain('Premium R1,312');
+    expect(charged).toHaveBeenCalledTimes(1);
+    expect(h.audited.at(-1)).toMatchObject({
+      ...{ action: 'advice_record_written', metadata: { models: ['a-model'] } },
+    });
+  });
+
+  it('keeps what was saved while it was writing', async () => {
+    let meanwhile = async () => {};
+    const { start, call, rows } = setup(async (question) => {
+      if (question.purpose === 'overview') await meanwhile();
+      return await answers(question);
+    });
+    const { id, content } = await start();
+    meanwhile = async () => {
+      const typed = structuredClone(content);
+      typed.topics[0].need = 'Typed meanwhile';
+      expect((await call('PUT', `/${id}`, { revision: 0, content: typed })).status).toBe(200);
+    };
+    expect((await call('POST', `/${id}/write`)).status).toBe(200);
+    expect(rows.get(id)!.content.topics[0]).toMatchObject({
+      ...{ need: 'Typed meanwhile', recommendation: 'We advise this' },
+    });
+  });
+
+  it('says so when the assistant cannot be reached, and changes nothing', async () => {
+    const { start, call, rows } = setup(async () => {
+      throw new Error('down');
+    });
+    const { id } = await start();
+    const answer = await call('POST', `/${id}/write`);
+    expect(answer.status).toBe(502);
+    expect((await answer.json()).code).toBe('AI_UNAVAILABLE');
+    expect(rows.get(id)!.revision).toBe(0);
+  });
+
+  it('does not touch a finished record', async () => {
+    const ask = vi.fn(answers);
+    const { start, call } = setup(ask);
+    const { id } = await start();
+    await call('POST', `/${id}/finish`, { revision: 0 });
+    expect((await call('POST', `/${id}/write`)).status).toBe(409);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('lets the adviser tick an amount off, and not add one', async () => {
+    const { start, call, rows } = setup(async ({ purpose }) => ({
+      value: purpose === 'overview' ? {} : { recommendation: 'R999 and R888' },
+      model: 'a-model',
+    }));
+    const { id } = await start();
+    const { record } = await (await call('POST', `/${id}/write`)).json();
+    expect(record.content.toCheck).toHaveLength(2);
+    const content = {
+      ...record.content,
+      toCheck: [record.content.toCheck[1], { topicId: null, figure: 'R1' }],
+    };
+    await call('PUT', `/${id}`, { revision: 1, content });
+    expect(rows.get(id)!.content.toCheck).toEqual([{ topicId: 'gap-cover', figure: 'R888' }]);
   });
 });
 
