@@ -360,6 +360,8 @@ export interface CallResponsesOptions {
   reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high';
   model?: string;
   fallbackModel?: string;
+  /** Ends the call, the fallback included, when its time is up. */
+  signal?: AbortSignal;
 }
 
 export interface CallResponsesResult {
@@ -513,6 +515,7 @@ async function trySubq(
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getSubqKey()}` },
       body: JSON.stringify(buildChatBody(options, model)),
+      signal: options.signal,
     });
     if (!res.ok) {
       const errBody = await res.text();
@@ -569,6 +572,7 @@ async function tryOpenAIResponses(
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify(body),
+      signal: options.signal,
     });
 
     if (res.ok) {
@@ -620,6 +624,7 @@ export async function callResponses(options: CallResponsesOptions): Promise<Call
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify(chatBody),
+    signal: options.signal,
   });
 
   if (!res.ok) {

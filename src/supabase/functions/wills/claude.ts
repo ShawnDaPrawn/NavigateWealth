@@ -1,5 +1,6 @@
 /**
- * The one place the will builder calls Claude.
+ * The one place the will builder calls Claude. The Records of Advice function
+ * uses it too, when a Claude model is set for it (`advice-records/ask.ts`).
  *
  * Everything a model is asked comes through `AskClaude`: a fixed system
  * prompt, a user message built from drafting tasks (tokens, never a client's
@@ -103,6 +104,10 @@ export interface AskClaudeOptions {
   /** Defaults to a client made from `ANTHROPIC_API_KEY`, on first use. */
   messages?: ClaudeMessages;
   model?: string;
+  /** How hard the model thinks first. A will is read by a court, so it is high by default. */
+  effort?: 'low' | 'medium' | 'high';
+  /** Whose request it is, in the log. */
+  logTag?: string;
   /**
    * When every request made through this `ask` must be finished, as a time in
    * milliseconds. A draft is several requests inside one HTTP request that the
@@ -160,6 +165,7 @@ function requestError(error: unknown): ClaudeRequestError {
 export function createAskClaude(options: AskClaudeOptions = {}): AskClaude {
   let messages = options.messages;
   const now = options.now ?? Date.now;
+  const tag = options.logTag ?? '[WILLS]';
 
   return async <T>(question: JsonQuestion<T>): Promise<T> => {
     const timeout =
@@ -188,8 +194,8 @@ export function createAskClaude(options: AskClaudeOptions = {}): AskClaude {
           fallbacks: 'default',
           thinking: { type: 'adaptive' },
           output_config: {
-            // The default on this model is medium. A will is read by a court.
-            effort: 'high',
+            // The default on this model is medium.
+            effort: options.effort ?? 'high',
             format: { type: 'json_schema', schema: question.schema },
           },
           // The prompt is the same for every will, so it is cached between the
@@ -201,14 +207,14 @@ export function createAskClaude(options: AskClaudeOptions = {}): AskClaude {
       );
     } catch (error: unknown) {
       const failure = requestError(error);
-      console.error(`[WILLS] claude ${question.purpose}: ${failure.message}`);
+      console.error(`${tag} claude ${question.purpose}: ${failure.message}`);
       throw failure;
     } finally {
       clearTimeout(timer);
     }
 
     console.log(
-      `[WILLS] claude ${question.purpose}: model=${response.model} stop=${response.stop_reason} ` +
+      `${tag} claude ${question.purpose}: model=${response.model} stop=${response.stop_reason} ` +
         `in=${response.usage.input_tokens} out=${response.usage.output_tokens}`,
     );
 
