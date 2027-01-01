@@ -159,7 +159,7 @@ describe('storage for scheduled posts', () => {
 
   it('replaces a generated image but protects an existing manual upload', async () => {
     expect(await uploadPublicImage(bytes, dest)).toBe(url);
-    expect(upload).toHaveBeenCalledWith(dest, bytes, { contentType: 'image/png', upsert: true });
+    expect(upload).toHaveBeenCalledWith(dest, bytes, { contentType: 'image/jpeg', upsert: true });
     expect(await uploadPublicBytes(bytes, dest, 'image/png')).toBe(url);
     expect(upload).toHaveBeenLastCalledWith(dest, bytes, {
       contentType: 'image/png',

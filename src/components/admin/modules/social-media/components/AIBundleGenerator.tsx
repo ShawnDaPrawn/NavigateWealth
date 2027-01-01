@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { useSocialMediaAI } from '../hooks/useSocialMediaAI';
 import { AI_PLATFORM_CONFIG, BRAND } from '../constants';
+import { fetchPicture, pictureFilename, saveFile } from '../pictureFile';
 import { PlatformPicker } from './PlatformPicker';
 import type {
   SocialAIPlatform,
@@ -114,6 +115,7 @@ export function AIBundleGenerator({ onUseContent, onUseImage, onUseBoth }: AIBun
   // Results
   const [generatedPosts, setGeneratedPosts] = useState<GeneratedPlatformPost[]>([]);
   const [generatedImage, setGeneratedImage] = useState<GeneratedImage | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const {
     generateBundle,
@@ -158,9 +160,9 @@ export function AIBundleGenerator({ onUseContent, onUseImage, onUseBoth }: AIBun
     try {
       const response = await generateBundle(input);
       if (response.success && response.data) {
-        setGeneratedPosts(response.data.text.posts);
-        const firstImage = response.data.image.images[0] ?? null;
-        setGeneratedImage(firstImage);
+        setGeneratedPosts(response.data.text?.posts ?? []);
+        setGeneratedImage(response.data.image?.images[0] ?? null);
+        setProblem(response.data.problem ?? null);
       }
     } catch {
       // Error handled by hook
@@ -191,16 +193,10 @@ export function AIBundleGenerator({ onUseContent, onUseImage, onUseBoth }: AIBun
   const handleDownloadImage = useCallback(async () => {
     if (!generatedImage) return;
     try {
-      const response = await fetch(generatedImage.signedUrl);
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `navigate-wealth-${platform}-bundle-${Date.now()}.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveFile(
+        await fetchPicture(generatedImage.signedUrl),
+        pictureFilename(`${platform}-bundle-${Date.now()}`, generatedImage.storagePath),
+      );
       toast.success('Image downloaded');
     } catch {
       toast.error('Failed to download image');
@@ -421,10 +417,7 @@ export function AIBundleGenerator({ onUseContent, onUseImage, onUseBoth }: AIBun
               style={{ backgroundColor: BRAND.navyLight, color: BRAND.navy }}
             >
               <Loader2 className="h-4 w-4 animate-spin flex-shrink-0" />
-              <span>
-                Generating post text and branded image in parallel. This typically takes 15–30
-                seconds...
-              </span>
+              <span>Writing the text and drawing the picture. This takes about half a minute.</span>
             </div>
           )}
         </CardContent>
@@ -437,6 +430,12 @@ export function AIBundleGenerator({ onUseContent, onUseImage, onUseBoth }: AIBun
             <Check className="h-5 w-5 text-green-600" />
             <h3 className="text-lg font-semibold">Generated Bundle</h3>
           </div>
+
+          {problem && (
+            <p role="alert" className="text-sm text-red-700">
+              {problem}
+            </p>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Text Result */}
@@ -525,13 +524,11 @@ export function AIBundleGenerator({ onUseContent, onUseImage, onUseBoth }: AIBun
 
               {generatedImage && (
                 <Card className="border overflow-hidden">
-                  <div className="aspect-square bg-gray-50">
-                    <img
-                      src={generatedImage.signedUrl}
-                      alt="AI-generated branded image"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
+                  <img
+                    src={generatedImage.signedUrl}
+                    alt="AI-generated branded image"
+                    className="w-full h-auto bg-gray-50"
+                  />
                   <CardContent className="p-4 space-y-3">
                     <div className="flex items-center gap-2">
                       <Badge variant="secondary" className="text-xs">

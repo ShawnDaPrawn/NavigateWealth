@@ -31,7 +31,7 @@ interface NoteCardHandlers {
   onPin: (note: Note) => void;
   onArchive: (note: Note) => void;
   onDelete: (note: Note) => void;
-  onConvertToTask: (note: Note) => void;
+  onConvertToTask?: (note: Note) => void;
 }
 
 interface DraggablePinnedGridProps {

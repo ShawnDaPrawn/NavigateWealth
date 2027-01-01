@@ -12,6 +12,10 @@ vi.mock('../api', () => ({
   fetchIssueOverview: async () => ({}),
 }));
 
+vi.mock('../../personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({ canDo: () => true }),
+}));
+
 it('preloads the module without fetching data and retains the last report after refresh failure', async () => {
   load
     .mockResolvedValueOnce({

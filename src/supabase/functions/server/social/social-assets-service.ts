@@ -307,7 +307,7 @@ export async function renderPendingImages(options: {
         brief: asset.image_brief,
         style: asset.image_style,
         topic: asset.title,
-        storagePath: `${asset.week_key}/${asset.id}.png`,
+        storagePath: `${asset.week_key}/${asset.id}.jpg`,
       });
       const { error: writeError } = await supabase
         .from(ASSETS)

@@ -5,7 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { Submission } from '../types';
 
-const { api, toast } = vi.hoisted(() => ({
+const { api, toast, may } = vi.hoisted(() => ({
+  /** What the reader may do in To-Do. */
+  may: { actions: [] as string[] },
   api: { list: vi.fn(), makeTask: vi.fn(), update: vi.fn(), getById: vi.fn() },
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -13,7 +15,9 @@ vi.mock('../api', () => ({ submissionsApi: api }));
 vi.mock('sonner', () => ({ toast }));
 vi.mock('../components/SubmissionClient', () => ({ SubmissionClient: () => null }));
 vi.mock('../../personnel/shell', () => ({
-  useCurrentUserPermissions: () => ({ canDo: () => false }),
+  useCurrentUserPermissions: () => ({
+    canDo: (_module: string, action: string) => may.actions.includes(action),
+  }),
 }));
 
 import { SubmissionsModule } from '../SubmissionsModule';
@@ -47,6 +51,7 @@ const name = () => screen.findByRole('button', { name: 'Thandi Nkosi' });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  may.actions = ['view', 'create'];
   api.list.mockResolvedValue([sent]);
 });
 
@@ -62,6 +67,26 @@ it('makes the task from its page, says so, and offers to open it', async () => {
   expect(api.makeTask).toHaveBeenCalledExactlyOnceWith('sub_1');
   expect(toast.success).toHaveBeenCalledWith('Task made', { description: 'It is in To do.' });
   expect(screen.getByTestId('address').textContent).toBe('?module=tasks&task=t-1');
+});
+
+it('offers no task to somebody who may not make one', async () => {
+  may.actions = ['view'];
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: /^Open .* from Thandi Nkosi$/ }));
+  expect(await screen.findByText('No task yet.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Mark handled without a task' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Make a task/ })).toBeNull();
+});
+
+it('says where the task is, without a link, to somebody who has no To-Do', async () => {
+  may.actions = [];
+  api.list.mockResolvedValue([handled('new')]);
+  open();
+  expect(await screen.findByText('To do · Unassigned')).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
+  fireEvent.click(await name());
+  expect(await screen.findByRole('button', { name: 'More submission actions' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Open the task' })).toBeNull();
 });
 
 it('stays on the list when the task is made after going back', async () => {

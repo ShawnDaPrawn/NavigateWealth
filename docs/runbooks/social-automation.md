@@ -33,7 +33,7 @@ Two hard facts shaped the design:
   ChatGPT task has no such API access either. Both DO have a **Supabase connector** and a
   **Buffer connector**, so the contract is the database schema plus Buffer's own tools.
 - **A text model cannot make an Instagram image.** The routine writes an `image_brief`; the
-  Edge Function's hourly job renders it with `gpt-image-2` into a **public** bucket so Buffer
+  Edge Function's hourly job renders it with OpenAI's image model into a **public** bucket so Buffer
   can fetch it later. Instagram candidates are only selectable once their image is `ready`.
 
 ## Related: the Assets tab
@@ -197,7 +197,10 @@ from public.social_assets where week_key = '2026-W38' order by channel, selectio
 
 ## Costs
 
-`gpt-image-2` at medium quality, which is what the job asks for: roughly $0.04 to $0.07 per
-image; at five Instagram briefs plus a few LinkedIn ones a week that is under $1/week. Web search and the routines'
+OpenAI's image models at medium quality, which is what the job asks for: a few US cents per
+image; at five Instagram briefs plus a few LinkedIn ones a week that is under $1/week. Which
+model draws is asked of the account: the first of `IMAGE_MODEL_PREFERENCES`
+(`social-image-client.ts`) it serves. Pictures are JPEG, in the sizes of
+`src/shared/social/imageFormats.ts`. Web search and the routines'
 own tokens are billed to the Claude / ChatGPT account. Buffer's Free plan (3 channels,
 10 scheduled posts per channel) covers two posts per channel per week.

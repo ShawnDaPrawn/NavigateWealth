@@ -5,10 +5,12 @@
 import * as kv from '../kv_store.tsx';
 import { createModuleLogger } from '../stderr-logger.ts';
 import {
-  OPENAI_PRIMARY_MODEL,
-  applyChatTokenLimit,
-  isResponsesOnlyModel,
+  AiCallError,
+  callResponses,
+  parseJsonResponse,
+  resolvePreferredModel,
 } from '../ai-model-config.ts';
+import { APIError } from '../error.middleware.ts';
 import { getOpenAIKey } from './social-media-ai-shared.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
 
@@ -129,19 +131,11 @@ TONE GUIDELINES:
 - Friendly: Warm, inclusive, community-building
 - Educational: Informative, explanatory, value-adding
 
-OUTPUT FORMAT:
-You MUST respond with valid JSON only. No markdown, no code fences, no explanation text.
-The JSON must match this structure exactly:
-{
-  "posts": [
-    {
-      "platform": "linkedin",
-      "content": "The post body text without hashtags",
-      "hashtags": ["hashtag1", "hashtag2"],
-      "callToAction": "Optional CTA text"
-    }
-  ]
-}`;
+OUTPUT:
+- "content" is the finished post, ready to publish, without hashtags. If a call to action is asked for, it is the last sentence of "content".
+- "callToAction" repeats that sentence, or is null.
+- "hashtags" are single words without the # sign; an empty list if none are asked for.
+- Plain text only: no markdown.`;
 }
 
 function buildUserPrompt(input: GeneratePostTextInput): string {
@@ -175,7 +169,7 @@ Include CTA: ${input.includeCTA ? 'Yes' : 'No'}`;
     prompt += `\n\nAdditional instructions: ${input.additionalInstructions}`;
   }
 
-  prompt += `\n\nGenerate one post per platform. Each post must respect the platform's character limit and conventions. Respond with valid JSON only.`;
+  prompt += `\n\nGenerate one post per platform. The character limit counts the post and its hashtags together; stay well inside it.`;
 
   return prompt;
 }
@@ -184,56 +178,126 @@ Include CTA: ${input.includeCTA ? 'Yes' : 'No'}`;
 // OpenAI API Call
 // ---------------------------------------------------------------------------
 
-async function callOpenAI(
+/** Best first; the first one the account serves writes the post. */
+const SOCIAL_TEXT_MODEL_PREFERENCES = [
+  'gpt-6.2-sol',
+  'gpt-6.1-sol',
+  'gpt-6-sol',
+  'gpt-5.6-sol',
+  'gpt-5.5',
+] as const;
+
+const postsSchema = (platforms: SocialAIPlatform[]) => ({
+  name: 'social_posts',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['posts'],
+    properties: {
+      posts: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['platform', 'content', 'hashtags', 'callToAction'],
+          properties: {
+            platform: { type: 'string', enum: platforms },
+            content: { type: 'string' },
+            hashtags: { type: 'array', items: { type: 'string' } },
+            callToAction: { type: ['string', 'null'] },
+          },
+        },
+      },
+    },
+  },
+});
+
+interface WrittenPost {
+  platform: string;
+  content: string;
+  hashtags?: string[];
+  callToAction?: string | null;
+}
+
+/** Both APIs say what was used, in the same place. */
+function tokensOf(raw: unknown): number {
+  const total = (raw as { usage?: { total_tokens?: unknown } } | null)?.usage?.total_tokens;
+  return typeof total === 'number' ? total : 0;
+}
+
+async function writePosts(
   input: GeneratePostTextInput,
-): Promise<{ content: string; tokensUsed: number }> {
-  const apiKey = getOpenAIKey();
-  if (!apiKey) {
-    throw new Error('OPENAI_API_KEY not configured');
+): Promise<{ posts: WrittenPost[]; tokensUsed: number }> {
+  if (!getOpenAIKey()) {
+    throw new APIError('OPENAI_API_KEY is not configured', 503, 'AI_NOT_CONFIGURED');
   }
 
-  const body: Record<string, unknown> = {
-    model: OPENAI_PRIMARY_MODEL,
-    store: false,
-    messages: [
-      { role: 'system', content: buildSystemPrompt() },
-      { role: 'user', content: buildUserPrompt(input) },
-    ],
-    response_format: { type: 'json_object' },
-  };
-  if (!isResponsesOnlyModel(OPENAI_PRIMARY_MODEL)) body.temperature = 0.7;
-  applyChatTokenLimit(body, OPENAI_PRIMARY_MODEL, 2000);
-
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    log.error('OpenAI API error:', error);
-
-    if (response.status === 429) {
-      throw new Error('OpenAI API rate limit exceeded. Please wait a moment and try again.');
+  let answer: Awaited<ReturnType<typeof callResponses>>;
+  try {
+    answer = await callResponses({
+      model: await resolvePreferredModel(SOCIAL_TEXT_MODEL_PREFERENCES, 'OPENAI_SOCIAL_MODEL'),
+      messages: [
+        { role: 'system', content: buildSystemPrompt() },
+        { role: 'user', content: buildUserPrompt(input) },
+      ],
+      jsonSchema: postsSchema(input.platforms),
+      reasoningEffort: 'low',
+      // A reasoning model's thinking counts towards this as well as the posts.
+      maxOutputTokens: 6000,
+    });
+  } catch (error) {
+    log.error('Writing the posts failed', error, {
+      model: error instanceof AiCallError ? error.model : undefined,
+    });
+    if (/rate limit/i.test(getErrMsg(error))) {
+      throw new APIError(
+        'OpenAI is busy: the rate limit was reached. Wait a minute and try again.',
+        429,
+        'AI_RATE_LIMIT',
+      );
     }
-    if (response.status === 401) {
-      throw new Error('OpenAI API authentication failed. Please check your API key.');
-    }
-    throw new Error(
-      `OpenAI API error: ${response.status} - ${error?.error?.message || 'Unknown error'}`,
+    throw new APIError(
+      'OpenAI could not write the post just now. Please try again.',
+      502,
+      'AI_FAILED',
     );
   }
 
-  const data = await response.json();
-  const content = data.choices?.[0]?.message?.content || '';
-  const tokensUsed = data.usage?.total_tokens || 0;
-
-  return { content, tokensUsed };
+  let parsed: { posts?: unknown };
+  try {
+    parsed = parseJsonResponse<{ posts?: unknown }>(answer.text);
+  } catch (error) {
+    log.error('The answer was not JSON', error, { model: answer.model });
+    throw new APIError('The answer could not be read. Please try again.', 502, 'AI_UNREADABLE');
+  }
+  if (!Array.isArray(parsed?.posts) || parsed.posts.length === 0) {
+    throw new APIError('The answer held no posts. Please try again.', 502, 'AI_NO_POSTS');
+  }
+  return { posts: parsed.posts as WrittenPost[], tokensUsed: tokensOf(answer.raw) };
 }
+
+/** One written post, measured against its platform's limit. */
+function measured(post: WrittenPost): GeneratedPlatformPost {
+  const platform = post.platform as SocialAIPlatform;
+  const characterLimit = PLATFORM_CHAR_LIMITS[platform] || 3000;
+  const content = post.content || '';
+  const hashtags = (post.hashtags || []).map((h) => h.replace(/^#/, ''));
+  const tagText = hashtags.length > 0 ? '\n\n' + hashtags.map((h) => `#${h}`).join(' ') : '';
+  const characterCount = content.length + tagText.length;
+  return {
+    platform,
+    content,
+    hashtags,
+    characterCount,
+    characterLimit,
+    withinLimit: characterCount <= characterLimit,
+    callToAction: post.callToAction || undefined,
+  };
+}
+
+/** One post for each platform asked for, in that order, and nothing else. */
+const onePerPlatform = (platforms: SocialAIPlatform[], posts: GeneratedPlatformPost[]) =>
+  platforms.flatMap((platform) => posts.find((post) => post.platform === platform) ?? []);
 
 // ---------------------------------------------------------------------------
 // Service Functions
@@ -253,55 +317,43 @@ export async function generatePostText(
     goal: input.goal,
   });
 
-  const { content: rawContent, tokensUsed } = await callOpenAI(input);
+  const written = await writePosts(input);
+  let tokensUsed = written.tokensUsed;
+  let posts = onePerPlatform(input.platforms, written.posts.map(measured));
 
-  // Parse the JSON response
-  let parsed: {
-    posts: Array<{ platform: string; content: string; hashtags?: string[]; callToAction?: string }>;
-  };
-  try {
-    // Strip any markdown fences if present
-    const cleaned = rawContent
-      .replace(/```json\s*/gi, '')
-      .replace(/```\s*/gi, '')
-      .trim();
-    parsed = JSON.parse(cleaned);
-  } catch (parseErr: unknown) {
-    log.error('Failed to parse OpenAI response as JSON', {
-      rawContent: rawContent.slice(0, 500),
-      error: getErrMsg(parseErr),
-    });
-    throw new Error('AI generated an invalid response format. Please try again.', {
-      cause: parseErr,
-    });
+  if (posts.length === 0) {
+    throw new APIError('The answer held no posts. Please try again.', 502, 'AI_NO_POSTS');
   }
 
-  if (!parsed.posts || !Array.isArray(parsed.posts)) {
-    throw new Error('AI response missing posts array. Please try again.');
+  // A post over its limit cannot be published, so it is asked for once more,
+  // shorter. If that fails the long one stands, marked as over the limit.
+  const overlong = posts.filter((post) => !post.withinLimit);
+  if (overlong.length > 0) {
+    try {
+      const again = await writePosts({
+        ...input,
+        platforms: overlong.map((post) => post.platform),
+        additionalInstructions: [
+          input.additionalInstructions,
+          'An earlier version was too long. Write clearly shorter posts:',
+          ...overlong.map(
+            (post) =>
+              `${PLATFORM_NAMES[post.platform]}: at most ${Math.floor(post.characterLimit * 0.85)} characters with its hashtags.`,
+          ),
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      });
+      tokensUsed += again.tokensUsed;
+      const shorter = again.posts.map(measured).filter((post) => post.withinLimit);
+      posts = posts.map(
+        (post) =>
+          (post.withinLimit ? null : shorter.find((s) => s.platform === post.platform)) ?? post,
+      );
+    } catch (error) {
+      log.warn('Shortening an overlong post failed', { reason: getErrMsg(error) });
+    }
   }
-
-  // Map to typed result with character count validation
-  const posts: GeneratedPlatformPost[] = parsed.posts.map((post) => {
-    const platform = post.platform as SocialAIPlatform;
-    const charLimit = PLATFORM_CHAR_LIMITS[platform] || 3000;
-    const fullContent = post.content || '';
-    const hashtags = post.hashtags || [];
-    const hashtagText =
-      hashtags.length > 0
-        ? '\n\n' + hashtags.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')
-        : '';
-    const totalLength = fullContent.length + hashtagText.length;
-
-    return {
-      platform,
-      content: fullContent,
-      hashtags: hashtags.map((h) => h.replace(/^#/, '')),
-      characterCount: totalLength,
-      characterLimit: charLimit,
-      withinLimit: totalLength <= charLimit,
-      callToAction: post.callToAction,
-    };
-  });
 
   const generationId = crypto.randomUUID();
 
@@ -372,11 +424,3 @@ export async function getGenerationById(generationId: string): Promise<AIGenerat
   const record = await kv.get(`social_ai_generation:${generationId}`);
   return record || null;
 }
-
-// ===========================================================================
-// IMAGE GENERATION (Phase 2)
-// ===========================================================================
-
-// ---------------------------------------------------------------------------
-// Brand Context Resolver
-// ---------------------------------------------------------------------------

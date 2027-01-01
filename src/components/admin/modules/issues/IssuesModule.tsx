@@ -20,6 +20,7 @@ import {
   runQualityIssueAutomation,
   updateQualityIssueWorkflow,
 } from './api';
+import { useCurrentUserPermissions } from '../personnel/shell';
 import { useIssueEventSearch, useIssueOverview } from './hooks';
 import {
   issueViewConfig,
@@ -68,6 +69,7 @@ const PRIORITY_FILTERS = ['all', ...QUALITY_ISSUE_PRIORITIES] as const;
 
 export function IssuesModule() {
   const queryClient = useQueryClient();
+  const { canDo } = useCurrentUserPermissions();
   const [snapshot, setSnapshot] = useState<QualityIssueSnapshot | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -273,7 +275,7 @@ export function IssuesModule() {
           onMerged={handleMerged}
           onUnmerged={() => void loadIssues()}
           onSave={handleSaveWorkflow}
-          onCreateTask={handleCreateTask}
+          onCreateTask={canDo('tasks', 'create') ? handleCreateTask : undefined}
         />
       </div>
     );

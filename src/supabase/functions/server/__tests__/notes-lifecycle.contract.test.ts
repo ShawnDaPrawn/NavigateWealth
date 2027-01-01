@@ -1,5 +1,5 @@
 /** Personnel notes, the two secondary indexes and the task created from a note. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { kvStore, request } from './helpers/contract-harness.ts';
 import {
   limitOnly,
@@ -84,14 +84,13 @@ describe('notes access and validation', () => {
     expect(provider).not.toHaveBeenCalled();
   });
 
-  it('requires a personnel filter and keeps other staff lists separate', async () => {
-    await createNote();
-    expect((await request(app, '/')).status).toBe(400);
-    expect(await list('/?personnelId=other')).toEqual([]);
+  it('keeps a person to their own notes, whoever they name', async () => {
+    const note = await createNote({ personnelId: 'other' });
+    expect(note.personnelId).toBe(USER_ID);
+    expect(await list('/?personnelId=other')).toEqual([note]);
   });
 
   it.each([
-    { title: 'Follow up' },
     { personnelId: USER_ID, title: '   ' },
     { personnelId: USER_ID, title: 5 },
   ])('refuses invalid note %j without writing either index', async (body) => {
@@ -106,6 +105,7 @@ describe('notes access and validation', () => {
     ['POST', '/missing/summarise'],
     ['POST', '/missing/convert-to-task'],
   ])('reports a missing note on %s %s without side effects', async (method, path) => {
+    seedAuthUser({ role: 'super_admin' });
     const res = await request(app, path, {
       method,
       body: method === 'PUT' ? { title: 'Edit' } : undefined,
@@ -114,6 +114,51 @@ describe('notes access and validation', () => {
     expect(await res.json()).toMatchObject({ error: 'Note not found' });
     expect(kvStore.size).toBe(0);
     expect(provider).not.toHaveBeenCalled();
+  });
+});
+
+describe("somebody else's note", () => {
+  const ASKS: [method: string, path: string][] = [
+    ['GET', '/theirs'],
+    ['PUT', '/theirs'],
+    ['POST', '/theirs/summarise'],
+    ['POST', '/theirs/convert-to-task'],
+    ['DELETE', '/theirs'],
+  ];
+  const theirs = {
+    ...{ id: 'theirs', personnelId: 'colleague', title: 'Theirs', content: '', tags: [] },
+    updatedAt: '2026-11-01T00:00:00Z',
+  };
+  const answers = async () => {
+    const statuses: number[] = [];
+    for (const [method, path] of ASKS) {
+      const body = method === 'PUT' ? { title: 'Mine now' } : undefined;
+      statuses.push((await request(app, path, { method, body })).status);
+    }
+    return statuses;
+  };
+  const may = (...modules: string[]) =>
+    kvStore.set(`permissions:${USER_ID}`, {
+      modules: Object.fromEntries(modules.map((name) => [name, { access: true }])),
+    });
+
+  it('is not there, unless it is about a client and the person works with clients', async () => {
+    kvStore.set('note:theirs', { ...theirs, clientId: 'amy' });
+    may('tasks');
+    expect(await answers()).toEqual([404, 404, 404, 404, 404]);
+    may('tasks', 'clients');
+    // It holds nothing to summarise.
+    expect(await answers()).toEqual([200, 200, 400, 200, 200]);
+
+    kvStore.set('note:theirs', theirs);
+    expect(await answers()).toEqual([404, 404, 404, 404, 404]);
+    expect(kvStore.get('note:theirs')).toEqual(theirs);
+  });
+
+  it('is open to a super admin', async () => {
+    kvStore.set('note:theirs', theirs);
+    seedAuthUser({ role: 'super_admin' });
+    expect(await answers()).toEqual([200, 200, 400, 200, 200]);
   });
 });
 
@@ -162,6 +207,31 @@ describe('notes indexes', () => {
     expect(await list('/client/amy')).toEqual([kept]);
   });
 
+  it('leaves everything as it was when a list it has to change cannot be read', async () => {
+    const note = await createNote({ clientId: 'amy' });
+    // The failure itself is stored too, for the Issues screen.
+    const stored = () => [...kvStore].filter(([key]) => key.startsWith('note'));
+    const before = stored();
+    const path = `/${note.id}`;
+    const ASKS: [method: string, path: string, body: unknown, list: string][] = [
+      ['POST', '/', { title: 'New', clientId: 'amy' }, `notes:personnel:${USER_ID}`],
+      ['POST', '/', { title: 'New', clientId: 'ben' }, 'notes:client:ben'],
+      ['PUT', path, { clientId: 'ben' }, 'notes:client:ben'],
+      ['PUT', path, { clientId: null }, 'notes:client:amy'],
+      ['DELETE', path, undefined, `notes:personnel:${USER_ID}`],
+      ['DELETE', path, undefined, 'notes:client:amy'],
+    ];
+    onTestFinished(() => void vi.mocked(kv.get).mockReset());
+    for (const [method, address, body, list] of ASKS) {
+      vi.mocked(kv.get).mockImplementation(async (key) => {
+        if (key === list) throw new Error('the database is away');
+        return kvStore.get(key) ?? null;
+      });
+      expect((await request(app, address, { method, body })).status).toBe(500);
+      expect(stored()).toEqual(before);
+    }
+  });
+
   it('lists pinned notes first, then newest edits, and hides archived notes on the client only', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const pinned = await createNote({ clientId: 'amy' });
@@ -183,6 +253,10 @@ describe('notes indexes', () => {
 });
 
 describe('note summaries and conversion', () => {
+  beforeEach(() => {
+    kvStore.set(`permissions:${USER_ID}`, { modules: { tasks: { access: true } } });
+  });
+
   it('charges only summarisation to the signed-in user and stops before the provider on refusal', async () => {
     const note = await createNote({ personnelId: 'author' });
     expect(supa.rpc).not.toHaveBeenCalled();

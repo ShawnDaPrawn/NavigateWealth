@@ -22,6 +22,7 @@ import {
   useDeleteNote,
   useConvertNoteToTask,
 } from '../../notes';
+import { useCurrentUserPermissions } from '../../personnel/shell';
 import { ClientTasks } from '../../tasks/shell';
 import { NoteCard } from '../../notes';
 import { NoteEditorModal } from '../../notes';
@@ -55,6 +56,7 @@ export function ClientNotesTab({ selectedClient }: ClientNotesTabProps) {
   const updateNote = useUpdateNote();
   const deleteNote = useDeleteNote();
   const convertToTask = useConvertNoteToTask();
+  const mayMakeTask = useCurrentUserPermissions().canDo('tasks', 'create');
 
   // ── UI State ──────────────────────────────────────────────────────────────
   const [search, setSearch] = useState('');
@@ -212,9 +214,7 @@ export function ClientNotesTab({ selectedClient }: ClientNotesTabProps) {
       onDelete={(id) => {
         deleteNote.mutate(id);
       }}
-      onConvertToTask={(id) => {
-        convertToTask.mutate(id);
-      }}
+      onConvertToTask={mayMakeTask ? (id) => convertToTask.mutate(id) : undefined}
     />
   );
 
@@ -311,7 +311,7 @@ export function ClientNotesTab({ selectedClient }: ClientNotesTabProps) {
               onPin={handlePin}
               onArchive={handleArchive}
               onDelete={handleDelete}
-              onConvertToTask={handleConvertToTask}
+              onConvertToTask={mayMakeTask ? handleConvertToTask : undefined}
             />
           ))}
         </div>

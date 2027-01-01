@@ -9,11 +9,11 @@
 import { createModuleLogger } from '../stderr-logger.ts';
 import {
   buildBrandedImagePrompt,
-  drawImage,
-  imageSizeForPlatform,
   type GenerateImageInput,
   type ImageStyle,
 } from './social-media-ai-images.ts';
+import { drawImage } from './social-image-client.ts';
+import { socialImageSize } from '../../../../shared/social/imageFormats.ts';
 import { uploadPublicImage } from './social-assets-storage.ts';
 import type { SocialChannel } from './social-assets-types.ts';
 
@@ -49,9 +49,9 @@ export async function renderAssetImage(input: RenderAssetImageInput): Promise<Re
     quality: input.quality ?? 'standard',
   };
   const prompt = await buildBrandedImagePrompt(generateInput);
-  const size = imageSizeForPlatform(input.channel);
+  const size = socialImageSize(input.channel);
   const picture = await drawImage(prompt, size, generateInput.quality);
-  const publicUrl = await uploadPublicImage(picture, input.storagePath);
+  const publicUrl = await uploadPublicImage(picture.bytes, input.storagePath, picture.contentType);
   log.success('Rendered social asset image', { storagePath: input.storagePath, size });
   return { storagePath: input.storagePath, publicUrl, revisedPrompt: prompt, dimensions: size };
 }

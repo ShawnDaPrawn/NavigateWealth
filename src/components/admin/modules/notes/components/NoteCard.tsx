@@ -24,7 +24,8 @@ interface NoteCardProps {
   onPin: (note: Note) => void;
   onArchive: (note: Note) => void;
   onDelete: (note: Note) => void;
-  onConvertToTask: (note: Note) => void;
+  /** Left out for somebody who may not make a task. */
+  onConvertToTask?: (note: Note) => void;
   viewMode: 'grid' | 'list';
   /** Selection mode — show checkbox */
   isSelecting?: boolean;
@@ -91,7 +92,7 @@ export function NoteCard({
         >
           <Pin className="mr-2 h-4 w-4" /> {note.isPinned ? 'Unpin' : 'Pin'}
         </DropdownMenuItem>
-        {!isConverted && (
+        {!isConverted && onConvertToTask && (
           <DropdownMenuItem
             onClick={(e) => {
               e.stopPropagation();

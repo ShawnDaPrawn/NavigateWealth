@@ -11,7 +11,7 @@
  * calls useQueryClient to invalidate pending-counts queries).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, screen, waitFor, within, renderWithQueryClient } from '@/test/utils';
+import { cleanup, fireEvent, screen, waitFor, within, renderWithQueryClient } from '@/test/utils';
 import { summarizeQualityIssues } from '@/shared/quality/qualityIssues';
 import { emptyIssueInsights } from '@/shared/quality/issueInsights';
 import type { QualityIssue, QualityIssueSnapshot } from '../types';
@@ -31,6 +31,12 @@ vi.mock('@/components/admin/modules/issues/api', () => ({
   searchIssueEvents: vi.fn(),
   mergeQualityIssue: vi.fn(),
   unmergeQualityIssue: vi.fn(),
+}));
+
+/** Whether the reader has To-Do. */
+const may = vi.hoisted(() => ({ useTasks: true }));
+vi.mock('../../personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({ canDo: () => may.useTasks }),
 }));
 
 vi.mock('sonner', () => ({
@@ -105,6 +111,7 @@ const fixedBug = makeIssue({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  may.useTasks = true;
   vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(
     makeSnapshot([calendarCrash, policiesError, fixedBug]),
   );
@@ -228,9 +235,30 @@ describe('IssuesModule', () => {
       makeSnapshot([{ ...calendarCrash, linkedTaskId: 'task-1' }]),
     );
     await renderLoaded();
+    const task = '/admin?module=tasks&task=task-1';
+    const fromTheList = screen.getByRole('link', { name: 'Task linked' });
+    expect(fromTheList.getAttribute('href')).toBe(task);
     fireEvent.click(screen.getByRole('button', { name: 'Calendar crashed' }));
     const link = await screen.findByRole('link', { name: 'View linked task' });
-    expect(link.getAttribute('href')).toBe('/admin?module=tasks&task=task-1');
+    expect(link.getAttribute('href')).toBe(task);
+  });
+
+  it.each([
+    ['a new issue', undefined, 'Create remediation task'],
+    ['an issue with a task', 'task-1', 'View linked task'],
+  ])('offers the task of %s only to those who have To-Do', async (_, linkedTaskId, offer) => {
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(
+      makeSnapshot([{ ...calendarCrash, linkedTaskId }]),
+    );
+    for (const useTasks of [true, false]) {
+      may.useTasks = useTasks;
+      await renderLoaded();
+      expect(screen.queryByText('Task linked') !== null).toBe(useTasks && !!linkedTaskId);
+      fireEvent.click(screen.getByRole('button', { name: 'Calendar crashed' }));
+      expect(await screen.findByRole('button', { name: 'Save changes' })).toBeTruthy();
+      expect(screen.queryByText(offer) !== null).toBe(useTasks);
+      cleanup();
+    }
   });
 
   it('opens an issue and saves the owner from the review sheet', async () => {
