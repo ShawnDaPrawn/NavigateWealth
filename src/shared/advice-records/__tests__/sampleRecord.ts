@@ -60,6 +60,7 @@ export const untouched = (
   topics: topicsFor(ids.map(contractById)),
   decision: { kind: 'open', note: '' },
   notes: '',
+  toCheck: [],
 });
 
 export function sampleContent(): AdviceRecordContent {

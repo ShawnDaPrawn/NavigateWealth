@@ -36,5 +36,13 @@ export function mergeContent(
     topics,
     decision: sent.decision,
     notes: sent.notes,
+    // The browser can tick a figure off, and cannot add one.
+    toCheck: stored.toCheck.filter(
+      (one) =>
+        !sent.toCheck ||
+        sent.toCheck.some(
+          ({ topicId, figure }) => topicId === one.topicId && figure === one.figure,
+        ),
+    ),
   };
 }

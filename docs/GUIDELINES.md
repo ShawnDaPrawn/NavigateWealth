@@ -1785,7 +1785,9 @@ connections, routines and token-protected endpoints.
 - Models and providers are configured in `ai-model-config.ts`. A new provider
   is opt-in and added there, not hardcoded in a feature. The `wills` function
   is deployed apart from the main one and calls one model, Claude, which is
-  set in `wills/claude.ts` and nowhere else.
+  set in `wills/claude.ts` and nowhere else. Records of Advice are written by
+  ChatGPT, or by Claude through that same file when `ADVICE_RECORDS_MODEL`
+  names a Claude model (`advice-records/ask.ts`).
 - Never name a model from memory. A model name that did not exist once took
   every AI feature down. Vasco picks from a ranked list the account can
   actually serve.

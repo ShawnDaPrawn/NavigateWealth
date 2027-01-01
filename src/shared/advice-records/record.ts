@@ -96,6 +96,13 @@ export interface RecordOverview {
   nextSteps: string[];
 }
 
+/** An amount the assistant wrote that is in none of its sources. */
+export interface FigureToCheck {
+  /** The topic it stands in; null for the overview. */
+  topicId: string | null;
+  figure: string;
+}
+
 export interface AdviceRecordContent {
   people: RecordPerson[];
   adviser: RecordAdviser;
@@ -104,6 +111,8 @@ export interface AdviceRecordContent {
   decision: { kind: Decision; note: string };
   /** The adviser's own notes, which the assistant reads. Never printed. */
   notes: string;
+  /** For the adviser to check (`figures.ts`). Never printed. */
+  toCheck: FigureToCheck[];
 }
 
 export type AdviceRecordStatus = 'draft' | 'final';
