@@ -217,6 +217,9 @@ describe('integrations / products', () => {
     expect(productKeys.provider('p1')).toEqual(['product-management', 'providers', 'p1']);
     expect(productKeys.schemas()).toEqual(['product-management', 'schemas']);
     expect(productKeys.schema('cat')).toEqual(['product-management', 'schemas', 'cat']);
+    // Under the whole library's key, so a change to a fund renews both.
+    expect(productKeys.funds()).toEqual(['product-management', 'funds']);
+    expect(productKeys.fundsFirstPage()).toEqual(['product-management', 'funds', 'first-page']);
   });
 });
 

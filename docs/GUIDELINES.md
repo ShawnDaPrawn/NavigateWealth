@@ -1018,6 +1018,10 @@ React Query only.
   safe.
 - Handle error and loading states explicitly.
 - Query keys come from the factory in §19.1.
+- **One key, one content.** Two queries with the same key share what either of them
+  fetched, so they fetch the same thing. A screen that needs it in another form
+  uses `select`; one that fetches something else gets a key of its own.
+  **Enforced** — `queryKeys.contract.test.ts`.
 - **An answer belongs to the item it was asked for.** On a slow connection the
   answer for the record opened before can arrive last. React Query keeps the two
   apart by their keys. A screen that still fetches by hand checks, after every
@@ -1541,6 +1545,7 @@ are excluded. The warning allowance stays at zero.
 | Code that runs in an admin module's entry file (§13)                  | Enforced — `admin-entry-files.test.ts`                 |
 | SPA importing Edge Function source at runtime (type imports are fine) | Enforced — ESLint `no-restricted-imports`, depcruise   |
 | Importing another module's internals (§4.1)                           | Enforced — depcruise                                   |
+| Two different things kept under one query key (§11.2)                 | Enforced — `queryKeys.contract.test.ts`                |
 | Direct key-value calls outside a repository (§21.2)                   | Ratcheted — `kv-direct-access-baseline`                |
 | A route with no auth guard (§12.4)                                    | Ratcheted — `route-auth-baseline`                      |
 | A second token check, or a caller signed in and then ignored (§12.4)  | Enforced — `auth-consolidation`, `auth-without-authz`  |
@@ -1987,7 +1992,7 @@ compliance.
 | §4.4    | Added: which names storage takes, and how a chosen text file is read.                                                                                                                                                |
 | §8.3    | Added what a test now holds: names for fields and buttons, keyboard use, and one way to write dates and numbers. Added: ask before work is lost, claim nothing before the answer is there, and what Back returns to. |
 | §10     | Added: a failed read is not an empty answer, and what to look at before a `catch` is taken away.                                                                                                                     |
-| §11.2   | Added: a late answer belongs to the item it was asked for, an emptied text is sent as an empty text, and an editor holds only what was changed.                                                                      |
+| §11.2   | Added: one key holds one content, a late answer belongs to the item it was asked for, an emptied text is sent as an empty text, and an editor holds only what was changed.                                           |
 | §12.2   | Added: stored HTML is drawn through `safeHtml.ts` only.                                                                                                                                                              |
 | §12.3   | Added: what a missing security entry means, who writes the security log, and that no screen closes an account.                                                                                                       |
 | §13     | Added: a module's entry file only passes things on.                                                                                                                                                                  |
