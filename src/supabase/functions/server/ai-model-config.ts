@@ -46,7 +46,7 @@ export const OPENAI_FALLBACK_MODEL = readEnv('OPENAI_FALLBACK_MODEL') || 'gpt-4o
  * WHY THIS EXISTS
  * ---------------
  * `OPENAI_MODEL` is global: eleven services read `OPENAI_PRIMARY_MODEL`
- * (policy extraction, Vasco, will-chat, tax-agent, the RoA conversation,
+ * (policy extraction, Vasco, will-chat, tax-agent,
  * social-media text, ai-advisor, ai-intelligence, ai-management, the
  * integrations extraction routes and the document summariser). Moving it is
  * therefore an all-or-nothing act across the whole product, and most of those
@@ -283,9 +283,9 @@ export function getOpenAIKey(): string {
  * HOW A FEATURE OPTS IN
  * ---------------------
  * By model id. Any id that starts with `subq-` (e.g. `subq-savant-1.4`) is sent
- * to SubQ instead of OpenAI. That reuses the per-feature model vars that
- * already exist (`OPENAI_SUMMARY_MODEL`, `OPENAI_ROA_MODEL`), so moving one
- * feature to SubQ is setting one secret, and moving it back is clearing it.
+ * to SubQ instead of OpenAI. That reuses the per-feature model var that
+ * already exists (`OPENAI_SUMMARY_MODEL`), so moving that feature to SubQ is
+ * setting one secret, and moving it back is clearing it.
  *
  * WHY ONLY THROUGH `callResponses`
  * --------------------------------

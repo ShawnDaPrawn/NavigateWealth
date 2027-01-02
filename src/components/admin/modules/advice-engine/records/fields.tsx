@@ -97,12 +97,14 @@ export function PointsField({
   label,
   one,
   values,
+  maxLength = TEXT_LENGTH.line,
   onChange,
 }: {
   label: string;
   /** What one of them is called: "reason". */
   one: string;
   values: readonly string[];
+  maxLength?: number;
   onChange: (values: string[]) => void;
 }) {
   return (
@@ -113,7 +115,7 @@ export function PointsField({
             rows={1}
             className={GROWING}
             aria-label={`${label}, ${at + 1}`}
-            maxLength={TEXT_LENGTH.line}
+            maxLength={maxLength}
             value={value}
             onChange={(event) => onChange(replaced(values, at, event.target.value))}
           />
@@ -182,7 +184,7 @@ export function RowsField<Row extends { [Key in keyof Row]: string }>({
                   className={GROWING}
                   aria-label={`${label}, ${one} ${at + 1}: ${column.label}`}
                   placeholder={named ? undefined : column.label}
-                  maxLength={column.key === columns[0].key ? 300 : 1000}
+                  maxLength={column.key === columns[0].key ? TEXT_LENGTH.name : 1000}
                   value={row[column.key]}
                   onChange={(event) =>
                     onChange(replaced(rows, at, { ...row, [column.key]: event.target.value }))
@@ -227,7 +229,7 @@ export function BlocksField<Row extends { [Key in keyof Row]: string }>({
             <Input
               aria-label={`${label}, ${one} ${at + 1}: ${name.label}`}
               placeholder={name.label}
-              maxLength={300}
+              maxLength={TEXT_LENGTH.name}
               value={row[name.key]}
               onChange={(event) => set(at, row, name.key, event.target.value)}
             />
@@ -240,7 +242,7 @@ export function BlocksField<Row extends { [Key in keyof Row]: string }>({
                 rows={1}
                 className={GROWING}
                 aria-label={`${label}, ${one} ${at + 1}: ${column.label}`}
-                maxLength={column.key === 'cost' ? 300 : TEXT_LENGTH.line}
+                maxLength={column.key === 'cost' ? TEXT_LENGTH.name : TEXT_LENGTH.line}
                 value={row[column.key]}
                 onChange={(event) => set(at, row, column.key, event.target.value)}
               />

@@ -45,8 +45,7 @@ the source for conventions shared by every module.
 The screens are in [`advice-engine/records/`](../../src/components/admin/modules/advice-engine/records/)
 and talk to the `advice-records` function only. A record is one page with its own
 address: what is still open, the files and notes, each part of the text, and the
-document itself beside them. The older wizard's server code
-(`/advice-engine/roa/*` on the main function) has no screen any more.
+document itself beside them.
 
 - **Saving** ([`useRecordDraft.ts`](../../src/components/admin/modules/advice-engine/records/useRecordDraft.ts))
   happens while the adviser types, one save at a time, on the revision it was
@@ -58,7 +57,10 @@ document itself beside them. The older wizard's server code
   disclose, and the rules it follows. Nothing in a contract is required. An
   open question is a gap ([`gaps.ts`](../../src/shared/advice-records/gaps.ts)):
   the adviser sees it, and what is still open when the record is finished is
-  printed for the client.
+  printed for the client. A super admin changes, hides or adds contracts in the
+  admin; those are rows in `advice_contracts` that stand in for the file's
+  ([`contract-store.ts`](../../src/supabase/functions/advice-records/contract-store.ts)).
+  A record keeps the contract it was started with.
 - **The document**: [`document.ts`](../../src/shared/advice-records/document.ts)
   decides every part and word, and `record-pdf.ts` in the function draws it.
   Neither knows who or what wrote the text, so a different AI provider cannot

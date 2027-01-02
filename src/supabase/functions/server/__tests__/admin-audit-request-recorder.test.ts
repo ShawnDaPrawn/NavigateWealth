@@ -269,7 +269,6 @@ describe('what is not recorded', () => {
     ['POST', `/communication/read/${NOTE}`],
     ['POST', '/esign/me/notifications/read-all'],
     ['POST', '/quality-issues/runtime-client'],
-    ['PUT', `/advice-engine/roa/drafts/${NOTE}`],
   ])('%s %s, which changes nothing or is sent by the screen itself', async (method, path) => {
     const app = buildApp();
     expect((await send(app, method, path)).status).toBe(200);
@@ -281,14 +280,10 @@ describe('what is not recorded', () => {
   // would have hidden every one of these.
   it.each([
     ['POST', `/fna/retirement/${NOTE}/calculate`],
-    ['POST', `/advice-engine/roa/drafts/${NOTE}/generate`],
-    ['POST', `/advice-engine/roa/drafts/${NOTE}/validate`],
     ['POST', `/newsletter-studio/campaigns/${NOTE}/test`],
     ['POST', `/esign/envelopes/${NOTE}/materialize-preview`],
     ['POST', `/notes/${NOTE}/summarise`],
     ['POST', '/prefill/apply-audit'],
-    ['POST', '/advice-engine/roa/drafts'],
-    ['DELETE', `/advice-engine/roa/drafts/${NOTE}`],
     ['DELETE', '/ai-advisor/history'],
     ['POST', `/password-vault/${NOTE}/otp`],
     ['POST', '/reporting/client-overview-pdf'],

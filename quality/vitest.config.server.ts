@@ -324,10 +324,6 @@ export default defineConfig({
         'src/supabase/functions/server/requests-routes.ts': criticalCoverage,
         'src/supabase/functions/server/esign-signer-otp-routes.ts': criticalCoverage,
         'src/supabase/functions/server/investment-ina-calculations.ts': criticalCoverage,
-        'src/supabase/functions/server/advice-engine/advice-engine-roa-conversation.ts':
-          criticalCoverage,
-        'src/supabase/functions/server/advice-engine/advice-engine-roa-outcome.ts':
-          criticalCoverage,
         'src/supabase/functions/server/quality-issues-automation.ts': criticalCoverage,
         'src/supabase/functions/server/resources-zip-service.ts': {
           ...criticalCoverage,
