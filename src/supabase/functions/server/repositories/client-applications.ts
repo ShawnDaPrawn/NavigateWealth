@@ -54,6 +54,20 @@ export async function moveApplicationAddress(userId: string, email: string): Pro
   );
 }
 
+/**
+ * The invitation was sent again. Making the link and sending the email takes seconds, in
+ * which the client may open the earlier one and begin: only these fields are added.
+ */
+export async function noteInvitationResent(applicationId: string, by: string): Promise<void> {
+  const now = new Date().toISOString();
+  await applications.change(applicationId, 'updated_at', (application) => ({
+    ...application,
+    updated_at: now,
+    last_invite_resent_at: now,
+    last_invite_resent_by: by,
+  }));
+}
+
 /** How many clients are looked up at the same time: each of them is a query. */
 const LOOKUPS_AT_ONCE = 10;
 

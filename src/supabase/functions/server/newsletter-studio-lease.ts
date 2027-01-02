@@ -2,8 +2,10 @@
  * Newsletter Studio — the advisory campaign lease.
  *
  * Optimistic write → settle → read-back, identical in spirit to the
- * publications jobs engine. Split out of the processor (§20.1); the
- * behaviour is unchanged.
+ * publications jobs engine. Split out of the processor (§20.1).
+ *
+ * Every write here goes through `change()`: an admin can press "cancel" between the read
+ * and the write, and a record written back whole would put the newsletter in the queue again.
  */
 
 import { createModuleLogger } from './stderr-logger.ts';
@@ -20,6 +22,8 @@ export const CAMPAIGN_LOCK_TTL_MS = 60_000;
 export const CAMPAIGN_LOCK_SETTLE_MS = 80;
 /** How often an in-flight batch renews the lease it holds. */
 export const LEASE_HEARTBEAT_MS = 20_000;
+
+const leaseEnd = () => new Date(Date.now() + CAMPAIGN_LOCK_TTL_MS).toISOString();
 
 export async function acquireCampaignLease(
   scanned: NewsletterCampaign,
@@ -38,7 +42,7 @@ export async function acquireCampaignLease(
     startedAt: campaign.startedAt || nowIso(),
     updatedAt: nowIso(),
     lockId: crypto.randomUUID(),
-    lockExpiresAt: new Date(Date.now() + CAMPAIGN_LOCK_TTL_MS).toISOString(),
+    lockExpiresAt: leaseEnd(),
   };
   if (!(await newsletterCampaigns.putIf(campaign.id, claimed, 'updatedAt', campaign.updatedAt))) {
     return null;
@@ -50,36 +54,28 @@ export async function acquireCampaignLease(
   return latest;
 }
 
-export async function releaseCampaignLease(
-  campaign: NewsletterCampaign,
-  updates: Partial<NewsletterCampaign> = {},
-): Promise<void> {
-  await newsletterCampaigns.put(campaign.id, {
-    ...campaign,
-    ...updates,
-    updatedAt: nowIso(),
-    lockId: null,
-    lockExpiresAt: null,
-  });
-}
+const isActive = (campaign: NewsletterCampaign) =>
+  ACTIVE_CAMPAIGN_STATUSES.includes(campaign.status);
 
 /**
- * Release built on the LATEST stored record, never this tick's copy: an
- * admin cancel written while the processor held the lease must survive the
- * write (review finding). An admin-written non-active status always wins
- * over `fallbackStatus`.
+ * Give the lease back, on the LATEST stored record, never this tick's copy: an admin
+ * cancel written while the processor held the lease must survive the write (review
+ * finding). An admin-written non-active status always wins over `fallbackStatus`, and a
+ * newsletter that was deleted meanwhile stays deleted.
  */
 export async function releaseCampaignSafely(
   campaign: NewsletterCampaign,
   fallbackStatus: NewsletterCampaign['status'],
   updates: Partial<NewsletterCampaign> = {},
-): Promise<void> {
-  const latest = (await newsletterCampaigns.get(campaign.id)) ?? campaign;
-  const adminHalted = !ACTIVE_CAMPAIGN_STATUSES.includes(latest.status);
-  await releaseCampaignLease(latest, {
+): Promise<NewsletterCampaign | null> {
+  return newsletterCampaigns.change(campaign.id, 'updatedAt', (latest) => ({
+    ...latest,
     ...updates,
-    status: adminHalted ? latest.status : fallbackStatus,
-  });
+    status: isActive(latest) ? fallbackStatus : latest.status,
+    updatedAt: nowIso(),
+    lockId: null,
+    lockExpiresAt: null,
+  }));
 }
 
 /**
@@ -94,18 +90,15 @@ export async function persistProgress(
     'sentCount' | 'failedCount' | 'processedCount' | 'progressPercent'
   >,
 ): Promise<{ campaign: NewsletterCampaign; halted: boolean }> {
-  const latest = (await newsletterCampaigns.get(campaign.id)) ?? campaign;
-  const halted = !ACTIVE_CAMPAIGN_STATUSES.includes(latest.status);
-  const merged: NewsletterCampaign = {
+  const merged = await newsletterCampaigns.change(campaign.id, 'updatedAt', (latest) => ({
     ...latest,
     ...counters,
     lastProgressAt: nowIso(),
     updatedAt: nowIso(),
-    lockId: halted ? null : campaign.lockId,
-    lockExpiresAt: halted ? null : new Date(Date.now() + CAMPAIGN_LOCK_TTL_MS).toISOString(),
-  };
-  await newsletterCampaigns.put(campaign.id, merged);
-  return { campaign: merged, halted };
+    lockId: isActive(latest) ? campaign.lockId : null,
+    lockExpiresAt: isActive(latest) ? leaseEnd() : null,
+  }));
+  return { campaign: merged ?? campaign, halted: !merged || !isActive(merged) };
 }
 
 /**
@@ -123,13 +116,11 @@ export async function withLeaseHeartbeat<T>(
   const timer = setInterval(() => {
     void (async () => {
       try {
-        const latest = await newsletterCampaigns.get(campaign.id);
-        if (!latest || latest.lockId !== campaign.lockId) return;
-        if (!ACTIVE_CAMPAIGN_STATUSES.includes(latest.status)) return;
-        await newsletterCampaigns.put(campaign.id, {
-          ...latest,
-          lockExpiresAt: new Date(Date.now() + CAMPAIGN_LOCK_TTL_MS).toISOString(),
-        });
+        await newsletterCampaigns.change(campaign.id, 'updatedAt', (latest) =>
+          latest.lockId === campaign.lockId && isActive(latest)
+            ? { ...latest, lockExpiresAt: leaseEnd() }
+            : null,
+        );
       } catch (error) {
         log.warn('Lease heartbeat failed', {
           campaignId: campaign.id,

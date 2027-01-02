@@ -36,6 +36,22 @@ it('gives a record its envelope only in place of the one it was seen with', asyn
   ]);
 });
 
+it('says whether there was a draft to delete', async () => {
+  const answers = [[{ id: 'r1' }], []];
+  const gone: Record<string, unknown> = { select: async () => ({ data: answers.shift() }) };
+  const asked: unknown[][] = [];
+  gone.eq = (...what: unknown[]) => (asked.push(what), gone);
+  const store = createSupabaseRecordStore((() => ({
+    from: () => ({ delete: () => gone }),
+  })) as unknown as Parameters<typeof createSupabaseRecordStore>[0]);
+  expect(await store.remove('r1')).toBe(true);
+  expect(await store.remove('r1')).toBe(false);
+  expect(asked.slice(0, 2)).toEqual([
+    ['id', 'r1'],
+    ['status', 'draft'],
+  ]);
+});
+
 it('opens a record from before the assistant listed amounts to check', async () => {
   const { toCheck: _later, ...content } = sampleRecord().content;
   const store = createSupabaseRecordStore(tableWith({ id: 'r1', content }));

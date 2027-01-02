@@ -1614,9 +1614,15 @@ neighbours are.
   it or loading it dynamically in a route hides who owns the keys and fails CI.
 - Lower each affected baseline in the same pull request as the move. If
   splitting a module would add an importer, extract the repository first.
-- **Read again right before you write.** A function that reads a record, waits for
-  something slow and writes the record whole undoes what was saved meanwhile. See
-  `changeClientPolicies` in `client-policies-repository.ts`.
+- **Change a record with `change()`.** A function that reads a record, waits for
+  something slow and writes the record whole undoes what was saved meanwhile.
+  `change()` reads it again right before the write, writes only if nobody else was
+  first, and otherwise asks again with what they left. `changeClientPolicies` in
+  `client-policies-repository.ts` does the same for a client's list of policies.
+- Records that only make sense together are stored in one statement
+  (`putTogether`): all of them, or none.
+- A job that clears old rows deletes each only as it was read (`mdelUnchanged`).
+  Deleted by key, a row that was written in between goes too.
 - The database does not keep the order of an object's fields. Where the order
   matters, store a list or sort where it is shown.
 
@@ -2009,7 +2015,7 @@ compliance.
 | §13     | Added: a module's entry file only passes things on.                                                                                                                                                                  |
 | §19.4   | New. One place for each answer that used to be worked out in several.                                                                                                                                                |
 | §20.3   | Added fourteen patterns that a test holds.                                                                                                                                                                           |
-| §21.2   | Added: read a record again right before writing it whole.                                                                                                                                                            |
+| §21.2   | Added: change a record with `change()`, store in one statement what belongs together, and delete old rows only as they were read.                                                                                    |
 | §25     | Added: an email's text part, what moves with a changed address, which characters a PDF's fonts hold, and printing over several sheets.                                                                               |
 | §8.5    | Added rule 11: no ellipsis in a button, tab or menu, and no clipped label.                                                                                                                                           |
 | §15     | Added "a screen is opened before it ships": a browser check before the pull request, and a test for whatever it finds. Test data has the shape the app writes.                                                       |

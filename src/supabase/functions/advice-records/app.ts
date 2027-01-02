@@ -359,7 +359,8 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
       );
     }
     const own = (await sources.list([record.id])).map(({ path }) => path);
-    await store.remove(record.id);
+    // Finished by somebody else a moment ago: the advice rests on these files.
+    if (!(await store.remove(record.id))) return changed(c);
     await files.remove(own).catch((error: unknown) => {
       log.error('The files of a deleted draft were not removed', { error: getErrMsg(error) });
     });

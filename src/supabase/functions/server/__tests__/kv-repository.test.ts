@@ -28,6 +28,13 @@ vi.mock('../kv_store.tsx', () => ({
     calls.push(`set:${k}`);
     store.set(k, v);
   }),
+  setIfFieldEquals: vi.fn(async (k: string, v: unknown, field: string, was: string | null) => {
+    calls.push(`setIf:${k}:${field}=${was}`);
+    const held = (store.get(k) as Record<string, unknown> | undefined)?.[field] ?? null;
+    if (!store.has(k) || (held === null ? null : String(held)) !== was) return false;
+    store.set(k, v);
+    return true;
+  }),
   setIfAbsent: vi.fn(async (k: string, v: unknown) => {
     calls.push(`setIfAbsent:${k}`);
     if (store.has(k)) return false;
@@ -76,6 +83,8 @@ const { createKvRepository, MAX_PAGE_SIZE } = await import('../repositories/kv-r
 interface Widget {
   id: string;
   name: string;
+  savedAt?: string;
+  seen?: boolean;
 }
 const repo = createKvRepository<Widget>('widgets:');
 
@@ -224,5 +233,65 @@ describe('listAll() makes an unbounded scan deliberate', () => {
     await repo.put('b', { id: 'b', name: 'B' });
     const all = await repo.listAll('test needs the full set');
     expect(all).toHaveLength(2);
+  });
+});
+
+describe('change, when several people write to one record', () => {
+  const see = (widget: Widget): Widget => ({ ...widget, seen: true, savedAt: 'seen' });
+  /** `make`, with somebody else saving the record before its first answer is written. */
+  const interrupted = (by: () => void) =>
+    vi.fn(see).mockImplementationOnce((widget) => {
+      by();
+      return see(widget);
+    });
+
+  it('asks again with what somebody else left, and keeps it', async () => {
+    await repo.put('w1', { id: 'w1', name: 'first', savedAt: 'one' });
+    const make = interrupted(() =>
+      store.set('widgets:w1', { id: 'w1', name: 'renamed', savedAt: 'two' }),
+    );
+    const now = { id: 'w1', name: 'renamed', savedAt: 'seen', seen: true };
+    expect(await repo.change('w1', 'savedAt', make)).toEqual(now);
+    expect(await repo.get('w1')).toEqual(now);
+    expect(make).toHaveBeenCalledTimes(2);
+  });
+
+  it('knows a record that was never stamped from one that was stamped meanwhile', async () => {
+    await repo.put('w1', { id: 'w1', name: 'first' });
+    await repo.change('w1', 'savedAt', see);
+    expect(calls).toContain('setIf:widgets:w1:savedAt=null');
+
+    await repo.put('w2', { id: 'w2', name: 'first' });
+    const make = interrupted(() =>
+      store.set('widgets:w2', { id: 'w2', name: 'renamed', savedAt: 'two' }),
+    );
+    expect(await repo.change('w2', 'savedAt', make)).toMatchObject({ name: 'renamed' });
+  });
+
+  it('does not bring back what was deleted, nor make what was never there', async () => {
+    await repo.put('w1', { id: 'w1', name: 'first', savedAt: 'one' });
+    const make = interrupted(() => store.delete('widgets:w1'));
+    expect(await repo.change('w1', 'savedAt', make)).toBeNull();
+    expect(await repo.change('nope', 'savedAt', see)).toBeNull();
+    expect(store.size).toBe(0);
+  });
+
+  it('writes nothing when there is nothing to change', async () => {
+    await repo.put('w1', { id: 'w1', name: 'first', savedAt: 'one' });
+    calls.length = 0;
+    expect(await repo.change('w1', 'savedAt', () => null)).toMatchObject({ name: 'first' });
+    expect(calls).toEqual(['get:widgets:w1']);
+  });
+
+  it('gives up, and says so, when it is never first', async () => {
+    await repo.put('w1', { id: 'w1', name: 'first', savedAt: '0' });
+    let saves = 0;
+    const make = vi.fn((widget: Widget) => {
+      store.set('widgets:w1', { id: 'w1', name: 'first', savedAt: String(++saves) });
+      return see(widget);
+    });
+    await expect(repo.change('w1', 'savedAt', make)).rejects.toThrow('kept changing');
+    expect(make).toHaveBeenCalledTimes(5);
+    expect(await repo.get('w1')).not.toHaveProperty('seen');
   });
 });

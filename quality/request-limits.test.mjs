@@ -1,6 +1,7 @@
 // The limits on the public forms, Ask Vasco and saved drafts, asked of the real
-// take_from_limits_91ed8379 in a PostgreSQL in memory. The server's own tests use a
-// stand-in for it (`takeFromLimits` in contract-harness.ts), which must do the same.
+// take_from_limits_91ed8379 in a PostgreSQL in memory, and delete_unchanged_91ed8379, with
+// which the nightly cleanup clears them. The server's own tests use stand-ins for both
+// (`takeFromLimits` and `mdelUnchanged` in contract-harness.ts), which must do the same.
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
@@ -17,10 +18,11 @@ before(async () => {
     create table public.kv_store_91ed8379 (key text primary key, value jsonb not null);
     grant all on public.kv_store_91ed8379 to service_role;
   `);
-  // Every version of the function, in order, so the last one is what runs live.
+  // Every version of the two functions, in order, so the last one is what runs live.
   for (const file of (await readdir(migrations)).sort()) {
     const sql = await readFile(new URL(file, migrations), 'utf8');
-    if (/function public\.take_from_limits_91ed8379\(/.test(sql)) await db.exec(sql);
+    if (/function public\.(take_from_limits|delete_unchanged)_91ed8379\(/.test(sql))
+      await db.exec(sql);
   }
 });
 after(() => db.close());
@@ -29,6 +31,11 @@ beforeEach(() => db.exec('reset role; truncate public.kv_store_91ed8379; set rol
 const take = async (...limits) =>
   (await db.query('select public.take_from_limits_91ed8379($1) as taken', [JSON.stringify(limits)]))
     .rows[0].taken;
+const clear = async (rows) =>
+  (await db.query('select public.delete_unchanged_91ed8379($1) as gone', [JSON.stringify(rows)]))
+    .rows[0].gone;
+const store = (key, value) =>
+  db.query('insert into public.kv_store_91ed8379 values ($1, $2)', [key, JSON.stringify(value)]);
 const stored = async (key) =>
   (await db.query('select value from public.kv_store_91ed8379 where key = $1', [key])).rows[0]
     ?.value;
@@ -78,8 +85,30 @@ test('refuses a limit that cannot be one', async () => {
     await assert.rejects(take({ ...visits, ...wrong }), /Invalid limit 1/);
 });
 
+test('deletes a row only as it was read', async () => {
+  await store('over', { b: [1, { c: 2 }], a: 'x' });
+  await store('empty', null);
+  await store('used since', { uses: [[1, 1]] });
+  const read = [
+    // The order of an object's fields says nothing.
+    { key: 'over', value: { a: 'x', b: [1, { c: 2 }] } },
+    { key: 'empty', value: null },
+    { key: 'used since', value: { uses: [] } },
+    { key: 'gone already', value: {} },
+  ];
+  assert.deepEqual((await clear(read)).sort(), ['empty', 'over']);
+  assert.equal(await stored('over'), undefined);
+  assert.deepEqual(await stored('used since'), { uses: [[1, 1]] });
+  assert.deepEqual(await clear(read), []);
+});
+
 for (const role of ['anon', 'authenticated'])
-  test(role + ' cannot count, and so cannot use up a limit for someone else', async () => {
-    await db.exec('reset role; set role ' + role);
-    await assert.rejects(take(visits), { code: '42501' });
-  });
+  test(
+    role + ' cannot count or delete, and so cannot use up a limit for someone else',
+    async () => {
+      await store('a', {});
+      await db.exec('reset role; set role ' + role);
+      await assert.rejects(take(visits), { code: '42501' });
+      await assert.rejects(clear([{ key: 'a', value: {} }]), { code: '42501' });
+    },
+  );

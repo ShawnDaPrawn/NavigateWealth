@@ -45,6 +45,9 @@ export const DEFAULT_PAGE_SIZE = 100;
 /** Hard ceiling, so a caller cannot turn `list()` back into an unbounded scan. */
 export const MAX_PAGE_SIZE = 1000;
 
+/** How often `change()` starts again when somebody else was first. */
+const MAX_TRIES = 5;
+
 export interface Page<T> {
   items: T[];
   /** Pass back as `startAfter` to continue. `null` when the page is the last. */
@@ -65,6 +68,14 @@ export interface KvRepository<T> {
     equals: string,
     also?: Record<string, string | null>,
   ): Promise<boolean>;
+  /**
+   * Change the object as it stands now. `field` is one that each change renews, such as a
+   * time stamp: if it moved since the read, somebody else was first, and `make` is asked
+   * again with what they left. It answers null to leave the object alone.
+   *
+   * Resolves to the object as it then stands, or to null when nothing is stored.
+   */
+  change(id: string, field: keyof T & string, make: (stored: T) => T | null): Promise<T | null>;
   /**
    * Write `value` only if nothing is stored under `id` yet. False means
    * someone else created it first, and their value is untouched.
@@ -117,6 +128,18 @@ export function createKvRepository<T>(namespace: string): KvRepository<T> {
 
     async putIf(id, value, field, equals, also): Promise<boolean> {
       return kv.setIfFieldEquals(key(id), value, field, equals, also);
+    },
+
+    async change(id, field, make): Promise<T | null> {
+      for (let tries = 0; tries < MAX_TRIES; tries++) {
+        const stored = (await kv.get(key(id))) as T | null;
+        if (!stored) return null;
+        const next = make(stored);
+        if (!next) return stored;
+        const was = stored[field] == null ? null : String(stored[field]);
+        if (await kv.setIfFieldEquals(key(id), next, field, was)) return next;
+      }
+      throw new Error(`A record in ${namespace} kept changing and was left as it is`);
     },
 
     async putIfAbsent(id: string, value: T): Promise<boolean> {

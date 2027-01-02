@@ -9,8 +9,8 @@ import {
   normaliseIntegrationLabelList,
 } from '../../../shared/integrations/binding-utils.ts';
 import { uploadPortalLiveView } from './integrations-portal-runtime.ts';
+import { portalJobs } from './repositories/portal-automation-repository.ts';
 import type {
-  PortalSyncJob,
   PortalFlowField,
   PortalShadowExtractionComparison,
   PortalShadowExtractionFieldComparison,
@@ -98,7 +98,7 @@ export async function persistPortalLiveViewUpdate(
   jobId: string,
   formData: Record<string, string | File>,
 ) {
-  const job = (await kv.get(`portal-job:${jobId}`)) as PortalSyncJob | null;
+  const job = await portalJobs.get(jobId);
   if (!job) {
     return { error: 'Portal job not found', status: 404 as const };
   }
@@ -114,12 +114,16 @@ export async function persistPortalLiveViewUpdate(
     note: formData.note,
   });
 
-  const updatedJob: PortalSyncJob = {
-    ...job,
+  // The worker sends its pictures without waiting for an answer, so the job has often moved
+  // on while this one was stored: the job as it was before must not come back.
+  const updatedJob = await portalJobs.change(jobId, 'updatedAt', (latest) => ({
+    ...latest,
     liveView,
     updatedAt: new Date().toISOString(),
-  };
-  await kv.set(`portal-job:${jobId}`, updatedJob);
+  }));
+  if (!updatedJob) {
+    return { error: 'Portal job not found', status: 404 as const };
+  }
   await kv.set(`portal-job:latest:${job.providerId}:${job.categoryId}`, {
     jobId: job.id,
     updatedAt: updatedJob.updatedAt,

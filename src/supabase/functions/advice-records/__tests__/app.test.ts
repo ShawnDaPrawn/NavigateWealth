@@ -540,6 +540,20 @@ describe('the files a record is made from', () => {
     expect((await refused.json()).files).toHaveLength(1);
   });
 
+  it('stay when somebody finishes the record in the moment it is deleted', async () => {
+    const { start, call, upload, stored, store, rows } = setup();
+    const { id } = await start();
+    await upload(id, quote());
+    const { remove } = store;
+    store.remove = async (one) => {
+      await call('POST', `/${id}/finish`, { revision: 0 });
+      return remove(one);
+    };
+    expect((await call('DELETE', `/${id}`)).status).toBe(409);
+    expect(rows.get(id)?.status).toBe('final');
+    expect([...stored.keys()].filter((path) => path.includes('/files/'))).toHaveLength(1);
+  });
+
   it('are not there for somebody who may not see the record', async () => {
     const { start, call, upload, as } = setup();
     const { id } = await start();

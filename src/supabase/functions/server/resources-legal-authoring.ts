@@ -9,6 +9,7 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { NotFoundError, ValidationError } from './error.middleware.ts';
+import { putTogether } from './repositories/kv-repository.ts';
 import type { LegalDocumentDefinition, LegalDocumentVersion, Resource } from './resources-types.ts';
 import {
   LEGAL_DOCUMENTS_REGISTRY,
@@ -30,6 +31,26 @@ import {
 } from './resources-legal-read.ts';
 
 const log = createModuleLogger('resources-legal-authoring');
+
+/**
+ * A document and the versions that a step touches, in one statement. Stored one by one, a
+ * failure halfway would leave the public page naming a draft, or two versions live.
+ */
+async function store(
+  slug: string,
+  definition: LegalDocumentDefinition,
+  versions: LegalDocumentVersion[],
+) {
+  await putTogether([
+    ...versions.map((version) => [legalVersionKey(slug, version.id), version] as const),
+    [legalDefinitionKey(slug), definition] as const,
+  ]);
+  return await getLegalDocumentAdmin(slug);
+}
+
+/** The version that another one takes the place of. */
+const archived = (version: LegalDocumentVersion | null, now: string): LegalDocumentVersion[] =>
+  version ? [{ ...version, status: 'archived', updatedAt: now }] : [];
 
 export async function createLegalDocumentDraft(
   slug: string,
@@ -102,12 +123,7 @@ export async function createLegalDocumentDraft(
     updatedAt: now,
   };
 
-  await Promise.all([
-    kv.set(legalVersionKey(slug, versionId), draftVersion),
-    kv.set(legalDefinitionKey(slug), nextDefinition),
-  ]);
-
-  return await getLegalDocumentAdmin(slug);
+  return await store(slug, nextDefinition, [draftVersion]);
 }
 
 export async function updateLegalDocumentDraft(
@@ -169,12 +185,7 @@ export async function updateLegalDocumentDraft(
     createdBy: existingVersion.createdBy || actorId,
   };
 
-  await Promise.all([
-    kv.set(legalVersionKey(slug, versionId), updatedDraft),
-    kv.set(legalDefinitionKey(slug), nextDefinition),
-  ]);
-
-  return await getLegalDocumentAdmin(slug);
+  return await store(slug, nextDefinition, [updatedDraft]);
 }
 
 export async function publishLegalDocumentDraft(slug: string, versionId: string, actorId: string) {
@@ -213,23 +224,12 @@ export async function publishLegalDocumentDraft(slug: string, versionId: string,
   }
 
   const now = new Date().toISOString();
-  const writes: Promise<unknown>[] = [];
-
-  if (definition.currentPublishedVersionId && definition.currentPublishedVersionId !== versionId) {
-    const previousPublished = (await kv.get(
-      legalVersionKey(slug, definition.currentPublishedVersionId),
-    )) as LegalDocumentVersion | null;
-
-    if (previousPublished) {
-      writes.push(
-        kv.set(legalVersionKey(slug, previousPublished.id), {
-          ...previousPublished,
-          status: 'archived',
-          updatedAt: now,
-        } satisfies LegalDocumentVersion),
-      );
-    }
-  }
+  const previousPublished =
+    definition.currentPublishedVersionId && definition.currentPublishedVersionId !== versionId
+      ? ((await kv.get(
+          legalVersionKey(slug, definition.currentPublishedVersionId),
+        )) as LegalDocumentVersion | null)
+      : null;
 
   const publishedVersion: LegalDocumentVersion = {
     ...draftVersion,
@@ -248,13 +248,7 @@ export async function publishLegalDocumentDraft(slug: string, versionId: string,
     updatedAt: now,
   };
 
-  writes.push(
-    kv.set(legalVersionKey(slug, versionId), publishedVersion),
-    kv.set(legalDefinitionKey(slug), nextDefinition),
-  );
-
-  await Promise.all(writes);
-  return await getLegalDocumentAdmin(slug);
+  return await store(slug, nextDefinition, [...archived(previousPublished, now), publishedVersion]);
 }
 
 export async function archiveLegalDocumentVersion(slug: string, versionId: string) {
@@ -345,23 +339,11 @@ export async function duplicateLegalDocumentVersionToDraft(
         : `Draft created from version v${sourceVersion.versionNumber}.${normalizedLegacyCopy ? ' Converted from legacy builder content.' : ''}`,
   };
 
-  const writes: Promise<unknown>[] = [kv.set(legalVersionKey(slug, nextDraftId), nextDraft)];
-
-  if (definition.currentDraftVersionId) {
-    const existingDraft = (await kv.get(
-      legalVersionKey(slug, definition.currentDraftVersionId),
-    )) as LegalDocumentVersion | null;
-
-    if (existingDraft) {
-      writes.push(
-        kv.set(legalVersionKey(slug, existingDraft.id), {
-          ...existingDraft,
-          status: 'archived',
-          updatedAt: now,
-        } satisfies LegalDocumentVersion),
-      );
-    }
-  }
+  const existingDraft = definition.currentDraftVersionId
+    ? ((await kv.get(
+        legalVersionKey(slug, definition.currentDraftVersionId),
+      )) as LegalDocumentVersion | null)
+    : null;
 
   const nextDefinition: LegalDocumentDefinition = {
     ...definition,
@@ -369,10 +351,7 @@ export async function duplicateLegalDocumentVersionToDraft(
     updatedAt: now,
   };
 
-  writes.push(kv.set(legalDefinitionKey(slug), nextDefinition));
-  await Promise.all(writes);
-
-  return await getLegalDocumentAdmin(slug);
+  return await store(slug, nextDefinition, [nextDraft, ...archived(existingDraft, now)]);
 }
 
 export async function migrateLegacyLegalDocumentToDraft(slug: string, actorId: string) {
@@ -436,28 +415,13 @@ export async function migrateLegacyLegalDocumentToDraft(slug: string, actorId: s
     },
   };
 
-  const writes: Promise<unknown>[] = [kv.set(legalVersionKey(slug, versionId), draftVersion)];
-
-  if (currentDraft) {
-    writes.push(
-      kv.set(legalVersionKey(slug, currentDraft.id), {
-        ...currentDraft,
-        status: 'archived',
-        updatedAt: now,
-      } satisfies LegalDocumentVersion),
-    );
-  }
-
   const nextDefinition: LegalDocumentDefinition = {
     ...definition,
     currentDraftVersionId: versionId,
     updatedAt: now,
   };
 
-  writes.push(kv.set(legalDefinitionKey(slug), nextDefinition));
-  await Promise.all(writes);
-
-  return await getLegalDocumentAdmin(slug);
+  return await store(slug, nextDefinition, [draftVersion, ...archived(currentDraft, now)]);
 }
 
 export async function migratePriorityLegacyLegalDocuments(actorId: string): Promise<{

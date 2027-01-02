@@ -84,6 +84,13 @@ export function makeKvMock() {
         return current?.[field] != null && current[field] !== value && kvStore.delete(key);
       }),
     ),
+    /** Faithful to `delete_unchanged_91ed8379`: a row goes only as it was read. */
+    mdelUnchanged: vi.fn(async (rows: { key: string; value: unknown }[]) =>
+      rows
+        .filter(({ key, value }) => JSON.stringify(kvStore.get(key)) === JSON.stringify(value))
+        .map(({ key }) => key)
+        .filter((key) => kvStore.delete(key)),
+    ),
     del: vi.fn(async (key: string) => {
       kvStore.delete(key);
     }),
@@ -167,6 +174,23 @@ export function makeKvMock() {
       },
     ),
   };
+}
+
+/**
+ * Somebody else changes the store right after `key` was read, once: whoever read it goes
+ * on with what is the older copy by then. For suites that use `makeKvMock`.
+ */
+export async function afterReading(key: string, change: () => unknown): Promise<void> {
+  const get = vi.mocked((await import('../../kv_store.tsx')).get);
+  const read = get.getMockImplementation()!;
+  get.mockImplementation(async (asked) => {
+    const value = await read(asked);
+    if (asked === key) {
+      get.mockImplementation(read);
+      await change();
+    }
+    return value;
+  });
 }
 
 const quiet = () => ({

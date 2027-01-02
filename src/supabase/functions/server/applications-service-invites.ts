@@ -12,6 +12,7 @@ import type { ApplicationData } from './types.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type { KvApplication } from './applications-types.ts';
 import { createServiceClient, verifyUserExists } from './applications-service-helpers.ts';
+import { noteInvitationResent } from './repositories/client-applications.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 
 const log = createModuleLogger('admin-applications-service');
@@ -254,13 +255,7 @@ export async function resendInvite(
     };
   }
 
-  // Update the application's updated_at timestamp for audit
-  await kv.set(`application:${applicationId}`, {
-    ...application,
-    updated_at: new Date().toISOString(),
-    last_invite_resent_at: new Date().toISOString(),
-    last_invite_resent_by: adminUserId,
-  });
+  await noteInvitationResent(applicationId, adminUserId);
 
   log.info('Invitation re-sent for application', { applicationId });
   return { success: true };

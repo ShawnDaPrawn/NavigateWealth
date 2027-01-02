@@ -15,13 +15,21 @@ const state = vi.hoisted(() => ({
 }));
 
 const kv = vi.hoisted(() => ({
-  mdel: vi.fn(async (_keys: string[]) => undefined),
+  // Postgres compares and deletes in one step (`quality/request-limits.test.mjs`).
+  mdelUnchanged: vi.fn(async (read: { key: string; value: unknown }[]) => {
+    const gone = read.filter((was) =>
+      state.rows.some((row) => JSON.stringify(row) === JSON.stringify(was)),
+    );
+    state.rows = state.rows.filter((row) => !gone.some(({ key }) => key === row.key));
+    return gone.map(({ key }) => key);
+  }),
   set: vi.fn(async (_key: string, _value: unknown) => undefined),
   get: vi.fn(async (_key: string) => null as unknown),
   listByPrefix: vi.fn(async (prefix: string, options?: { limit?: number }) => {
     if (state.readError) throw state.readError;
     // 100 rows unless asked for more, like the real one.
-    return state.rows.filter((row) => row.key.startsWith(prefix)).slice(0, options?.limit ?? 100);
+    const rows = state.rows.filter((row) => row.key.startsWith(prefix));
+    return structuredClone(rows.slice(0, options?.limit ?? 100));
   }),
 }));
 
@@ -39,14 +47,13 @@ const DAY = 24 * HOUR;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 function deletedKeys(): string[] {
-  return kv.mdel.mock.calls.flatMap((call) => call[0] as string[]);
+  return kv.mdelUnchanged.mock.calls.flatMap(([rows]) => rows.map(({ key }) => key));
 }
 
 beforeEach(() => {
   state.rows = [];
   state.readError = null;
-  kv.mdel.mockClear();
-  kv.mdel.mockResolvedValue(undefined);
+  kv.mdelUnchanged.mockClear();
   kv.set.mockReset();
   kv.set.mockResolvedValue(undefined);
   kv.get.mockReset();
@@ -93,13 +100,13 @@ describe('rate-limit buckets', () => {
 
     const result = await runKvCleanup({ dryRun: false });
 
-    expect(kv.mdel).toHaveBeenCalledTimes(2);
-    expect(kv.mdel.mock.calls[0][0]).toHaveLength(100);
-    expect(kv.mdel.mock.calls[1][0]).toEqual(['rate_limit:contact:stale-100']);
+    expect(kv.mdelUnchanged).toHaveBeenCalledTimes(2);
+    expect(kv.mdelUnchanged.mock.calls[0][0]).toHaveLength(100);
+    expect(deletedKeys()[100]).toBe('rate_limit:contact:stale-100');
     expect(result.categories.rateLimits).toMatchObject({
       keysFound: 101,
       keysDeleted: 101,
-      sampleKeys: state.rows.slice(0, 10).map((row) => row.key),
+      sampleKeys: deletedKeys().slice(0, 10),
     });
   });
 });
@@ -283,6 +290,30 @@ describe('answers kept for a repeated request', () => {
   });
 });
 
+it('leaves what somebody writes between the reading and the deleting', async () => {
+  const subscribedAt = iso(NOW - 3 * DAY);
+  const over = { uses: [[NOW - 2 * HOUR, 1]] };
+  state.rows = [
+    { key: 'newsletter:a@example.com', value: { confirmed: false, subscribedAt } },
+    { key: 'newsletter:b@example.com', value: { confirmed: false, subscribedAt } },
+    { key: 'rate_limit:contact:a', value: over },
+    { key: 'rate_limit:contact:b', value: over },
+  ];
+  const now = [
+    { key: 'newsletter:b@example.com', value: { confirmed: true, subscribedAt } },
+    { key: 'rate_limit:contact:b', value: { uses: [[NOW, 1]] } },
+  ];
+  kv.mdelUnchanged.mockImplementationOnce(async (read) => {
+    state.rows = [...state.rows.filter(({ key }) => !now.some((row) => row.key === key)), ...now];
+    return kv.mdelUnchanged(read);
+  });
+
+  const result = await runKvCleanup({ dryRun: false });
+
+  expect(state.rows).toEqual(now);
+  expect(result).toMatchObject({ totalKeysFound: 4, totalKeysDeleted: 2 });
+});
+
 describe('dry run and last-run status', () => {
   beforeEach(() => {
     state.rows = [{ key: 'rate_limit:contact:stale', value: { uses: [[NOW - 2 * HOUR, 1]] } }];
@@ -296,7 +327,7 @@ describe('dry run and last-run status', () => {
     expect(result.auditRetentionDays).toBe(365);
     expect(result.totalKeysFound).toBe(1);
     expect(result.totalKeysDeleted).toBe(0);
-    expect(kv.mdel).not.toHaveBeenCalled();
+    expect(kv.mdelUnchanged).not.toHaveBeenCalled();
     expect(kv.set).not.toHaveBeenCalled();
   });
 
@@ -323,7 +354,7 @@ describe('dry run and last-run status', () => {
     await expect(runKvCleanup({ dryRun: false })).rejects.toThrow(
       /KV fetch failed for prefix ".*": statement timeout/,
     );
-    expect(kv.mdel).not.toHaveBeenCalled();
+    expect(kv.mdelUnchanged).not.toHaveBeenCalled();
     expect(kv.set).not.toHaveBeenCalled();
   });
 });

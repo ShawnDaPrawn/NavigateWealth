@@ -376,6 +376,28 @@ describe('live view', () => {
     expect(kvStore.get(`portal-job:latest:${PROVIDER}:${CATEGORY}`)).toMatchObject({ jobId: JOB });
   });
 
+  it.each([
+    ['moved on', { status: 'waiting_for_otp', updatedAt: '2030-01-01T00:00:00.000Z' }, 200],
+    ['was deleted', null, 404],
+  ])('leaves a job as it is that %s while the picture was stored', async (_what, now, answer) => {
+    seedJob();
+    const key = `portal-job:${JOB}`;
+    const upload = runtime.uploadLiveView.getMockImplementation()!;
+    runtime.uploadLiveView.mockImplementationOnce(async (...args: unknown[]) => {
+      if (now) kvStore.set(key, { ...(kvStore.get(key) as object), ...now });
+      else kvStore.delete(key);
+      return upload(...args);
+    });
+    const res = await req(`/portal-jobs/${JOB}/live-view`, { method: 'POST', form: screenshot() });
+    expect(res.status).toBe(answer);
+    if (now)
+      expect(kvStore.get(key)).toMatchObject({
+        status: 'waiting_for_otp',
+        liveView: { url: 'https://storage/shot.png' },
+      });
+    else expect(kvStore.has(key)).toBe(false);
+  });
+
   it('explains itself when a multipart body is truncated or corrupt', async () => {
     // The realistic failure: the worker's upload is cut off mid-stream, so the
     // Content-Type promises multipart and the body cannot be parsed as it.

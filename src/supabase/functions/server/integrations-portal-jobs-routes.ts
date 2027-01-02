@@ -3,7 +3,8 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { requireAdmin } from './auth-mw.ts';
-import { normaliseRunMode, uploadPortalLiveView } from './integrations-portal-runtime.ts';
+import { normaliseRunMode } from './integrations-portal-runtime.ts';
+import { persistPortalLiveViewUpdate } from './integrations-portal-worker-shared.ts';
 import {
   portalJobIsUnderWay,
   portalJobToShow,
@@ -52,36 +53,6 @@ import type { IntegrationSyncRun } from './integrations-core-types.ts';
 const log = createModuleLogger('integrations-portal-jobs-routes');
 
 const app = new Hono();
-
-async function persistPortalLiveViewUpdate(jobId: string, formData: Record<string, string | File>) {
-  const job = (await kv.get(`portal-job:${jobId}`)) as PortalSyncJob | null;
-  if (!job) {
-    return { error: 'Portal job not found', status: 404 as const };
-  }
-
-  const file = formData.file;
-  if (!file || !(file instanceof File)) {
-    return { error: 'No screenshot file provided', status: 400 as const };
-  }
-
-  const liveView = await uploadPortalLiveView(job, file, {
-    pageUrl: formData.pageUrl,
-    pageTitle: formData.pageTitle,
-    note: formData.note,
-  });
-
-  const updatedJob: PortalSyncJob = {
-    ...job,
-    liveView,
-    updatedAt: new Date().toISOString(),
-  };
-  await kv.set(`portal-job:${jobId}`, updatedJob);
-  await kv.set(`portal-job:latest:${job.providerId}:${job.categoryId}`, {
-    jobId: job.id,
-    updatedAt: updatedJob.updatedAt,
-  });
-  return { job: updatedJob };
-}
 
 // POST /portal-jobs
 app.post('/portal-jobs', requireAdmin, async (c) => {

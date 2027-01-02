@@ -72,7 +72,7 @@ export function memoryStore() {
           return envelopeId ? [[id, envelopeId] as const] : [];
         }),
       ),
-    remove: async (id) => void rows.delete(id),
+    remove: async (id) => rows.get(id)?.status === 'draft' && rows.delete(id),
   };
   return { store, rows };
 }

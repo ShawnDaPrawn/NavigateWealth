@@ -27,7 +27,8 @@
  *    — full reply bodies, of use for a day (see `idempotency.ts`). They were only
  *      taken away when the same key came again, which it hardly ever does.
  *
- * All mutations are idempotent and safe to re-run.
+ * All mutations are idempotent and safe to re-run. A row goes only as it was read: one that
+ * somebody writes while this runs (confirms a newsletter, say) stays.
  * Client-profile and security-entry cleanup is handled separately by
  * `client-cleanup-service.ts`.
  */
@@ -69,6 +70,11 @@ interface CategoryResult {
   sampleKeys: string[];
 }
 
+interface Row {
+  key: string;
+  value: unknown;
+}
+
 export interface KvCleanupResult {
   dryRun: boolean;
   retentionDays: number;
@@ -94,7 +100,7 @@ export interface KvCleanupResult {
 /**
  * Every row under a prefix, with its key (`kv.getByPrefix` returns values only).
  */
-async function fetchKeyValuesByPrefix(prefix: string): Promise<{ key: string; value: unknown }[]> {
+async function fetchKeyValuesByPrefix(prefix: string): Promise<Row[]> {
   try {
     return await kv.listByPrefix(prefix, { limit: Infinity });
   } catch (error) {
@@ -105,22 +111,18 @@ async function fetchKeyValuesByPrefix(prefix: string): Promise<{ key: string; va
   }
 }
 
-/**
- * Delete keys in batches of 100 to avoid overly large IN clauses.
- */
-async function batchDelete(keys: string[]): Promise<void> {
+/** Delete what a category found, 100 at a time, unless this is only a preview. */
+async function clear(stale: Row[], dryRun: boolean): Promise<CategoryResult> {
   const BATCH = 100;
-  for (let i = 0; i < keys.length; i += BATCH) {
-    const batch = keys.slice(i, i + BATCH);
-    await kv.mdel(batch);
+  let keysDeleted = 0;
+  for (let i = 0; i < stale.length && !dryRun; i += BATCH) {
+    keysDeleted += (await kv.mdelUnchanged(stale.slice(i, i + BATCH))).length;
   }
-}
-
-/**
- * Truncate an array to at most `n` items for the sample output.
- */
-function sample(keys: string[], n = 10): string[] {
-  return keys.slice(0, n);
+  return {
+    keysFound: stale.length,
+    keysDeleted,
+    sampleKeys: stale.slice(0, 10).map((row) => row.key),
+  };
 }
 
 // ============================================================================
@@ -156,22 +158,14 @@ const lastMoment = (row: LimitRow | null) =>
 /** 1. Rate-limit entries whose window is over. */
 async function cleanRateLimits(dryRun: boolean): Promise<CategoryResult> {
   const now = Date.now();
-  const staleKeys: string[] = [];
+  const stale: Row[] = [];
   for (const { prefix, windowMs } of LIMITS) {
     for (const row of await fetchKeyValuesByPrefix(prefix)) {
-      if (now - lastMoment(row.value as LimitRow | null) >= windowMs) staleKeys.push(row.key);
+      if (now - lastMoment(row.value as LimitRow | null) >= windowMs) stale.push(row);
     }
   }
 
-  if (!dryRun && staleKeys.length > 0) {
-    await batchDelete(staleKeys);
-  }
-
-  return {
-    keysFound: staleKeys.length,
-    keysDeleted: dryRun ? 0 : staleKeys.length,
-    sampleKeys: sample(staleKeys),
-  };
+  return clear(stale, dryRun);
 }
 
 /**
@@ -183,7 +177,7 @@ async function cleanExpiredNewsletterTokens(dryRun: boolean): Promise<CategoryRe
 
   const now = Date.now();
   const fortyEightHours = 48 * 60 * 60 * 1000;
-  const staleKeys: string[] = [];
+  const stale: Row[] = [];
 
   for (const row of rows) {
     const val = row.value as Record<string, unknown> | null;
@@ -194,20 +188,12 @@ async function cleanExpiredNewsletterTokens(dryRun: boolean): Promise<CategoryRe
     if (val.confirmed === false && val.subscribedAt && !val.unsubscribedAt) {
       const subscribedAt = new Date(val.subscribedAt as string).getTime();
       if (now - subscribedAt > fortyEightHours) {
-        staleKeys.push(row.key);
+        stale.push(row);
       }
     }
   }
 
-  if (!dryRun && staleKeys.length > 0) {
-    await batchDelete(staleKeys);
-  }
-
-  return {
-    keysFound: staleKeys.length,
-    keysDeleted: dryRun ? 0 : staleKeys.length,
-    sampleKeys: sample(staleKeys),
-  };
+  return clear(stale, dryRun);
 }
 
 /**
@@ -223,30 +209,22 @@ async function cleanOldContactForms(
   ];
 
   const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
-  const staleKeys: string[] = [];
+  const stale: Row[] = [];
 
   for (const row of rows) {
     const val = row.value as Record<string, unknown> | null;
     if (!val) {
-      staleKeys.push(row.key);
+      stale.push(row);
       continue;
     }
 
     const submittedAt = val.submittedAt ? new Date(val.submittedAt as string).getTime() : 0;
     if (submittedAt > 0 && submittedAt < cutoff) {
-      staleKeys.push(row.key);
+      stale.push(row);
     }
   }
 
-  if (!dryRun && staleKeys.length > 0) {
-    await batchDelete(staleKeys);
-  }
-
-  return {
-    keysFound: staleKeys.length,
-    keysDeleted: dryRun ? 0 : staleKeys.length,
-    sampleKeys: sample(staleKeys),
-  };
+  return clear(stale, dryRun);
 }
 
 /**
@@ -259,30 +237,22 @@ async function cleanOldQuoteRequests(
   const rows = await fetchKeyValuesByPrefix('quote_request:');
 
   const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
-  const staleKeys: string[] = [];
+  const stale: Row[] = [];
 
   for (const row of rows) {
     const val = row.value as Record<string, unknown> | null;
     if (!val) {
-      staleKeys.push(row.key);
+      stale.push(row);
       continue;
     }
 
     const submittedAt = val.submittedAt ? new Date(val.submittedAt as string).getTime() : 0;
     if (submittedAt > 0 && submittedAt < cutoff) {
-      staleKeys.push(row.key);
+      stale.push(row);
     }
   }
 
-  if (!dryRun && staleKeys.length > 0) {
-    await batchDelete(staleKeys);
-  }
-
-  return {
-    keysFound: staleKeys.length,
-    keysDeleted: dryRun ? 0 : staleKeys.length,
-    sampleKeys: sample(staleKeys),
-  };
+  return clear(stale, dryRun);
 }
 
 /**
@@ -295,12 +265,12 @@ async function cleanStaleAuditEntries(
   const rows = await fetchKeyValuesByPrefix('audit:');
 
   const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
-  const staleKeys: string[] = [];
+  const stale: Row[] = [];
 
   for (const row of rows) {
     const val = row.value as Record<string, unknown> | null;
     if (!val) {
-      staleKeys.push(row.key);
+      stale.push(row);
       continue;
     }
 
@@ -308,19 +278,11 @@ async function cleanStaleAuditEntries(
     const ts = (val.timestamp || val.createdAt) as string | undefined;
     const entryTime = ts ? new Date(ts).getTime() : 0;
     if (entryTime > 0 && entryTime < cutoff) {
-      staleKeys.push(row.key);
+      stale.push(row);
     }
   }
 
-  if (!dryRun && staleKeys.length > 0) {
-    await batchDelete(staleKeys);
-  }
-
-  return {
-    keysFound: staleKeys.length,
-    keysDeleted: dryRun ? 0 : staleKeys.length,
-    sampleKeys: sample(staleKeys),
-  };
+  return clear(stale, dryRun);
 }
 
 /**
@@ -328,17 +290,11 @@ async function cleanStaleAuditEntries(
  */
 async function cleanExpiredReplies(dryRun: boolean): Promise<CategoryResult> {
   const now = Date.now();
-  const staleKeys = (await fetchKeyValuesByPrefix('idempotency:'))
-    .filter((row) => !(Number((row.value as { expiresAt?: number } | null)?.expiresAt) > now))
-    .map((row) => row.key);
+  const stale = (await fetchKeyValuesByPrefix('idempotency:')).filter(
+    (row) => !(Number((row.value as { expiresAt?: number } | null)?.expiresAt) > now),
+  );
 
-  if (!dryRun && staleKeys.length > 0) await batchDelete(staleKeys);
-
-  return {
-    keysFound: staleKeys.length,
-    keysDeleted: dryRun ? 0 : staleKeys.length,
-    sampleKeys: sample(staleKeys),
-  };
+  return clear(stale, dryRun);
 }
 
 // ============================================================================
