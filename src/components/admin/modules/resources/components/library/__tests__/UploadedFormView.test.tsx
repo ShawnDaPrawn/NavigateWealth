@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/services/form-prefill-api', () => api);
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock('../PdfPreview', () => ({
+vi.mock('../../../../../../shared/pdf/PdfPreview', () => ({
   PdfPreview: ({ bytes, title }: { bytes: Uint8Array; title: string }) => (
     <div>
       Pages of {title}: {new TextDecoder().decode(bytes)}

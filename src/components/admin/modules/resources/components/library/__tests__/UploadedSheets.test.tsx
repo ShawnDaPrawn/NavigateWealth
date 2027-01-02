@@ -14,7 +14,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/services/form-prefill-api', () => api);
 
 // The preview draws when told to, and says so as the real one does.
-vi.mock('@/components/admin/modules/resources/components/library/PdfPreview', () => ({
+vi.mock('@/components/shared/pdf/PdfPreview', () => ({
   PdfPreview: ({
     bytes,
     title,

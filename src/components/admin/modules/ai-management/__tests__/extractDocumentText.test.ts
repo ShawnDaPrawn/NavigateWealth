@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import {
-  DocumentReadError,
-  extractDocumentText,
-  normaliseExtractedText,
-  splitIntoParts,
-} from '../extractDocumentText';
+import { DocumentReadError, extractDocumentText, splitIntoParts } from '../extractDocumentText';
+import { normaliseExtractedText } from '../../../../../utils/documents/pdfText';
 
 describe('splitIntoParts', () => {
   it('leaves text that fits in one entry alone', () => {

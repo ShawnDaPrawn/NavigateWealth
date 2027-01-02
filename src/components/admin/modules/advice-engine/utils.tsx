@@ -5,22 +5,12 @@
  * - Message formatting and manipulation
  * - Client data formatting
  * - Conversation history management
- * - RoA form validation
  * - Date/time formatting
  *
  * @module advice-engine/utils
  */
 
-import type {
-  Message,
-  Client,
-  ConversationHistory,
-  RoAFormData,
-  RoAFormValidationResult,
-  RoAField,
-  RoADraft,
-  ApiKeyStatus,
-} from './types';
+import type { Message, Client, ConversationHistory, ApiKeyStatus } from './types';
 import { formatTime } from '@/shared/formatting/format';
 
 // ============================================================================
@@ -201,146 +191,6 @@ export function validateChatInput(input: string): boolean {
   return trimmed.length > 0 && trimmed.length <= 4000;
 }
 
-/**
- * Validate RoA form data
- *
- * @param data - Form data
- * @param fields - Field definitions
- * @returns Validation result
- *
- * @example
- * const result = validateRoAForm(formData, fields);
- * if (!result.valid) {
- *   console.log(result.errors);
- * }
- */
-export function validateRoAForm(data: RoAFormData, fields: RoAField[]): RoAFormValidationResult {
-  const errors: Record<string, string> = {};
-
-  fields.forEach((field) => {
-    const value = data[field.key] as unknown;
-
-    // Required field validation
-    if (field.required && (value === undefined || value === null || value === '')) {
-      errors[field.key] = `${field.label} is required`;
-      return;
-    }
-
-    // Skip further validation if field is empty and not required
-    if (!field.required && (value === undefined || value === null || value === '')) {
-      return;
-    }
-
-    // Type-specific validation
-    if (field.type === 'text' || field.type === 'textarea') {
-      const strValue = String(value);
-
-      if (field.validation?.minLength && strValue.length < field.validation.minLength) {
-        errors[field.key] =
-          `${field.label} must be at least ${field.validation.minLength} characters`;
-      }
-
-      if (field.validation?.maxLength && strValue.length > field.validation.maxLength) {
-        errors[field.key] =
-          `${field.label} must be at most ${field.validation.maxLength} characters`;
-      }
-
-      if (field.validation?.pattern && !field.validation.pattern.test(strValue)) {
-        errors[field.key] = `${field.label} format is invalid`;
-      }
-    }
-
-    if (field.type === 'number') {
-      const numValue = Number(value);
-
-      if (isNaN(numValue)) {
-        errors[field.key] = `${field.label} must be a number`;
-        return;
-      }
-
-      if (field.validation?.min !== undefined && numValue < field.validation.min) {
-        errors[field.key] = `${field.label} must be at least ${field.validation.min}`;
-      }
-
-      if (field.validation?.max !== undefined && numValue > field.validation.max) {
-        errors[field.key] = `${field.label} must be at most ${field.validation.max}`;
-      }
-    }
-
-    if (field.type === 'select' && field.options) {
-      if (!field.options.includes(value as string)) {
-        errors[field.key] = `${field.label} must be one of the available options`;
-      }
-    }
-  });
-
-  return {
-    valid: Object.keys(errors).length === 0,
-    errors,
-    message:
-      Object.keys(errors).length > 0
-        ? `Please fix ${Object.keys(errors).length} validation error(s)`
-        : undefined,
-  };
-}
-
-// ============================================================================
-// RoA Draft Utilities
-// ============================================================================
-
-/**
- * Calculate RoA draft completion percentage
- *
- * @param draft - RoA draft
- * @param totalFields - Total number of fields
- * @returns Completion percentage (0-100)
- *
- * @example
- * const completion = calculateDraftCompletion(draft, 20); // 75
- */
-export function calculateDraftCompletion(draft: RoADraft, totalFields: number): number {
-  if (totalFields === 0) return 0;
-
-  const filledFields = Object.keys(draft.moduleData).filter(
-    (key) =>
-      draft.moduleData[key] !== undefined &&
-      draft.moduleData[key] !== null &&
-      (draft.moduleData[key] as unknown) !== '',
-  ).length;
-
-  return Math.round((filledFields / totalFields) * 100);
-}
-
-/**
- * Check if draft can be submitted
- *
- * @param draft - RoA draft
- * @param requiredFields - Required field keys
- * @returns Whether draft can be submitted
- *
- * @example
- * const canSubmit = canSubmitDraft(draft, requiredFields);
- */
-export function canSubmitDraft(draft: RoADraft, requiredFields: string[]): boolean {
-  // Must have at least one module selected
-  if (draft.selectedModules.length === 0) {
-    return false;
-  }
-
-  // Must have client ID or client data
-  if (!draft.clientId && !draft.clientData) {
-    return false;
-  }
-
-  // All required fields must be filled
-  return requiredFields.every(
-    (key) =>
-      draft.moduleData[key] !== undefined &&
-      draft.moduleData[key] !== null &&
-      (draft.moduleData[key] as unknown) !== '',
-  );
-}
-
 // ============================================================================
 // Formatting Utilities
 // ============================================================================
@@ -506,11 +356,4 @@ export function isSystemMessage(message: Message): boolean {
  */
 export function isApiKeyConfigured(status: ApiKeyStatus | null): boolean {
   return status?.configured === true;
-}
-
-/**
- * Check if RoA draft is complete
- */
-export function isRoAComplete(draft: RoADraft): boolean {
-  return draft.status === 'complete' || draft.status === 'submitted';
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Message, Client, RoADraft, RoAField, RoAFormData } from '../types';
+import type { Message, Client } from '../types';
 import {
   truncateMessage,
   countConversationCharacters,
@@ -11,9 +11,6 @@ import {
   formatClientDisplay,
   getClientInitials,
   validateChatInput,
-  validateRoAForm,
-  calculateDraftCompletion,
-  canSubmitDraft,
   formatDate,
   formatDateTime,
   getRelativeTime,
@@ -23,7 +20,6 @@ import {
   isAssistantMessage,
   isSystemMessage,
   isApiKeyConfigured,
-  isRoAComplete,
 } from '../utils';
 
 const makeMessage = (
@@ -42,18 +38,6 @@ const makeClient = (overrides: Partial<Client> = {}): Client => ({
   first_name: 'John',
   last_name: 'Smith',
   email: 'john@example.com',
-  ...overrides,
-});
-
-const makeDraft = (overrides: Partial<RoADraft> = {}): RoADraft => ({
-  id: 'd1',
-  selectedModules: ['risk'],
-  moduleData: {},
-  status: 'draft',
-  createdAt: new Date(),
-  updatedAt: new Date(),
-  version: 1,
-  clientId: 'c1',
   ...overrides,
 });
 
@@ -239,172 +223,6 @@ describe('validateChatInput', () => {
   });
 });
 
-// ── validateRoAForm ──────────────────────────────────────────────────────────
-
-describe('validateRoAForm', () => {
-  const textField = (key: string, required = true): RoAField => ({
-    key,
-    label: key,
-    type: 'text',
-    required,
-  });
-
-  it('returns valid=true with no errors when all required fields filled', () => {
-    const result = validateRoAForm({ name: 'Alice' } as RoAFormData, [textField('name')]);
-    expect(result.valid).toBe(true);
-    expect(result.errors).toEqual({});
-    expect(result.message).toBeUndefined();
-  });
-
-  it('returns error for missing required field', () => {
-    const result = validateRoAForm({} as RoAFormData, [textField('name')]);
-    expect(result.valid).toBe(false);
-    expect(result.errors.name).toContain('required');
-    expect(result.message).toContain('1 validation error');
-  });
-
-  it('skips empty optional fields', () => {
-    const field: RoAField = { key: 'bio', label: 'Bio', type: 'text', required: false };
-    const result = validateRoAForm({ bio: '' } as RoAFormData, [field]);
-    expect(result.valid).toBe(true);
-  });
-
-  it('enforces minLength on text field', () => {
-    const field: RoAField = {
-      key: 'desc',
-      label: 'Desc',
-      type: 'text',
-      required: true,
-      validation: { minLength: 10 },
-    };
-    const result = validateRoAForm({ desc: 'short' } as RoAFormData, [field]);
-    expect(result.valid).toBe(false);
-    expect(result.errors.desc).toContain('at least 10');
-  });
-
-  it('enforces maxLength on text field', () => {
-    const field: RoAField = {
-      key: 'desc',
-      label: 'Desc',
-      type: 'text',
-      required: true,
-      validation: { maxLength: 5 },
-    };
-    const result = validateRoAForm({ desc: 'toolongvalue' } as RoAFormData, [field]);
-    expect(result.errors.desc).toContain('at most 5');
-  });
-
-  it('enforces pattern on text field', () => {
-    const field: RoAField = {
-      key: 'code',
-      label: 'Code',
-      type: 'text',
-      required: true,
-      validation: { pattern: /^\d+$/ },
-    };
-    const result = validateRoAForm({ code: 'abc' } as RoAFormData, [field]);
-    expect(result.errors.code).toContain('invalid');
-  });
-
-  it('validates number field', () => {
-    const field: RoAField = {
-      key: 'age',
-      label: 'Age',
-      type: 'number',
-      required: true,
-      validation: { min: 18, max: 120 },
-    };
-    expect(validateRoAForm({ age: 17 } as RoAFormData, [field]).valid).toBe(false);
-    expect(validateRoAForm({ age: 25 } as RoAFormData, [field]).valid).toBe(true);
-    expect(validateRoAForm({ age: 121 } as RoAFormData, [field]).valid).toBe(false);
-  });
-
-  it('catches NaN number values', () => {
-    const field: RoAField = { key: 'n', label: 'N', type: 'number', required: true };
-    const result = validateRoAForm({ n: 'not-a-number' } as RoAFormData, [field]);
-    expect(result.errors.n).toContain('must be a number');
-  });
-
-  it('validates select field against options', () => {
-    const field: RoAField = {
-      key: 'color',
-      label: 'Color',
-      type: 'select',
-      required: true,
-      options: ['red', 'blue'],
-    };
-    expect(validateRoAForm({ color: 'green' } as RoAFormData, [field]).valid).toBe(false);
-    expect(validateRoAForm({ color: 'red' } as RoAFormData, [field]).valid).toBe(true);
-  });
-
-  it('reports multiple errors', () => {
-    const fields = [textField('a'), textField('b')];
-    const result = validateRoAForm({} as RoAFormData, fields);
-    expect(result.message).toContain('2 validation error');
-  });
-});
-
-// ── calculateDraftCompletion ─────────────────────────────────────────────────
-
-describe('calculateDraftCompletion', () => {
-  it('returns 0 when totalFields is 0', () => {
-    expect(
-      calculateDraftCompletion(makeDraft({ moduleData: { a: 'x' } as RoADraft['moduleData'] }), 0),
-    ).toBe(0);
-  });
-
-  it('calculates percentage of filled fields', () => {
-    const draft = makeDraft({
-      moduleData: { a: 'filled', b: '', c: null, d: 'also' } as unknown as RoADraft['moduleData'],
-    });
-    expect(calculateDraftCompletion(draft, 4)).toBe(50);
-  });
-
-  it('returns 100 when all fields filled', () => {
-    const draft = makeDraft({ moduleData: { a: '1', b: '2' } as RoADraft['moduleData'] });
-    expect(calculateDraftCompletion(draft, 2)).toBe(100);
-  });
-});
-
-// ── canSubmitDraft ───────────────────────────────────────────────────────────
-
-describe('canSubmitDraft', () => {
-  it('returns false when no modules selected', () => {
-    const draft = makeDraft({ selectedModules: [] });
-    expect(canSubmitDraft(draft, [])).toBe(false);
-  });
-
-  it('returns false when no client id and no client data', () => {
-    const draft = makeDraft({ clientId: undefined, clientData: undefined });
-    expect(canSubmitDraft(draft, [])).toBe(false);
-  });
-
-  it('returns false when required field is missing', () => {
-    const draft = makeDraft({ moduleData: {} });
-    expect(canSubmitDraft(draft, ['requiredField'])).toBe(false);
-  });
-
-  it('returns true when all conditions met', () => {
-    const draft = makeDraft({ moduleData: { field: 'value' } as RoADraft['moduleData'] });
-    expect(canSubmitDraft(draft, ['field'])).toBe(true);
-  });
-
-  it('accepts draft with clientData instead of clientId', () => {
-    const draft = makeDraft({
-      clientId: undefined,
-      clientData: {
-        firstName: 'A',
-        lastName: 'B',
-        email: 'a@b.com',
-        mobile: '0',
-        idOrDob: '1',
-        advisorId: 'adv',
-      },
-    });
-    expect(canSubmitDraft(draft, [])).toBe(true);
-  });
-});
-
 // ── formatDate / formatDateTime ──────────────────────────────────────────────
 
 describe('formatDate', () => {
@@ -545,23 +363,5 @@ describe('isApiKeyConfigured', () => {
 
   it('returns false for null', () => {
     expect(isApiKeyConfigured(null)).toBe(false);
-  });
-});
-
-describe('isRoAComplete', () => {
-  it('returns true for complete status', () => {
-    expect(isRoAComplete(makeDraft({ status: 'complete' }))).toBe(true);
-  });
-
-  it('returns true for submitted status', () => {
-    expect(isRoAComplete(makeDraft({ status: 'submitted' }))).toBe(true);
-  });
-
-  it('returns false for draft status', () => {
-    expect(isRoAComplete(makeDraft({ status: 'draft' }))).toBe(false);
-  });
-
-  it('returns false for archived status', () => {
-    expect(isRoAComplete(makeDraft({ status: 'archived' }))).toBe(false);
   });
 });

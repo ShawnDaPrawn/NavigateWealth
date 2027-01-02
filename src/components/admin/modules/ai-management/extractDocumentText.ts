@@ -8,6 +8,7 @@
  */
 
 import { fileText } from '../../../../shared/formatting/fileText';
+import { normaliseExtractedText, pdfToText } from '../../../../utils/documents/pdfText';
 import { KB_MAX_LONG_CONTENT_CHARS } from './constants';
 
 export const REFERENCE_FILE_ACCEPT =
@@ -26,21 +27,6 @@ export class DocumentReadError extends Error {
   }
 }
 
-interface PdfTextItem {
-  str?: string;
-  hasEOL?: boolean;
-}
-
-/** Tidy extracted text: collapse runs of spaces, keep paragraph breaks. */
-export function normaliseExtractedText(raw: string): string {
-  return raw
-    .replace(/\r\n?/g, '\n')
-    .replace(/[ \t\u00a0]+/g, ' ')
-    .replace(/ *\n */g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
-
 /** Visible text of an HTML document, using the browser's own parser. */
 function htmlToText(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -48,28 +34,6 @@ function htmlToText(html: string): string {
   doc.querySelectorAll('td,th').forEach((cell) => cell.append(' | '));
   doc.querySelectorAll('tr,p,div,li,h1,h2,h3,h4,h5,h6,br').forEach((n) => n.append('\n'));
   return doc.body?.textContent ?? '';
-}
-
-async function pdfToText(file: File, onProgress?: (page: number, pages: number) => void) {
-  const [pdfjs, worker] = await Promise.all([
-    import('pdfjs-dist'),
-    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
-  ]);
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  const pages: string[] = [];
-  for (let n = 1; n <= doc.numPages; n++) {
-    const page = await doc.getPage(n);
-    const content = await page.getTextContent();
-    pages.push(
-      (content.items as PdfTextItem[]).map((i) => (i.str ?? '') + (i.hasEOL ? '\n' : ' ')).join(''),
-    );
-    page.cleanup();
-    onProgress?.(n, doc.numPages);
-  }
-  const numPages = doc.numPages;
-  await doc.destroy();
-  return { text: pages.join('\n\n'), pages: numPages };
 }
 
 /**

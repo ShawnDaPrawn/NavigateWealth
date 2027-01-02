@@ -119,6 +119,7 @@ const NOT_FETCHED: Record<string, string> = {
   // ever requested from them.
   'schema.org': 'JSON-LD vocabulary URI in structured data',
   'www.w3.org': 'XML/SVG namespace URI',
+  'schemas.openxmlformats.org': 'Word document XML namespace',
 
   // Values handed to a server-side proxy, so the browser contacts our own
   // origin and the Edge Function makes the outbound call.

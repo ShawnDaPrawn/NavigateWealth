@@ -139,6 +139,14 @@ describe('Dashboard', () => {
     expect(onModuleChange).toHaveBeenCalledWith('issues');
   });
 
+  it('goes straight to a new Record of Advice', () => {
+    renderAt();
+    fireEvent.click(screen.getByRole('button', { name: 'New advice record' }));
+    expect(screen.getByTestId('search').textContent).toBe(
+      '?module=advice-engine&tab=records&record=new',
+    );
+  });
+
   it('leaves out the cards and links of modules that the person cannot open', () => {
     open.only = ['clients', 'calendar'];
     renderAt();

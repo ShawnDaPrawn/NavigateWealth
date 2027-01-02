@@ -5,10 +5,8 @@
  * that file remains the barrel every consumer imports from.
  */
 import { type ApiKeyStatus } from './chat';
-import { type Client } from './clients';
-import { type ClientSearchResult } from './conversation';
+import { type Client, type ClientSearchResult } from './clients';
 import { type Message } from './messaging';
-import { type RoADraft, type RoAModule } from './roa';
 
 // Hook Options and Return Types
 // ============================================================================
@@ -121,52 +119,6 @@ export interface UseChatHistoryReturn {
 
   /** Whether history has been loaded */
   hasLoaded: boolean;
-}
-
-/**
- * Options for useRoADraft hook
- */
-export interface UseRoADraftOptions {
-  /** Draft ID to load */
-  draftId?: string;
-
-  /** Auto-save enabled */
-  autoSave?: boolean;
-
-  /** Auto-save delay in ms */
-  autoSaveDelay?: number;
-}
-
-/**
- * Return type for useRoADraft hook
- */
-export interface UseRoADraftReturn {
-  /** Current draft */
-  draft: RoADraft | null;
-
-  /** Loading state */
-  isLoading: boolean;
-
-  /** Saving state */
-  isSaving: boolean;
-
-  /** Error message */
-  error: string | null;
-
-  /** Save draft */
-  saveDraft: (data: Partial<RoADraft>) => Promise<void>;
-
-  /** Submit draft */
-  submitDraft: () => Promise<void>;
-
-  /** Available modules */
-  modules: RoAModule[];
-
-  /** Update draft data */
-  updateDraft: (updates: Partial<RoADraft>) => void;
-
-  /** Create new draft */
-  createNewDraft: () => void;
 }
 
 // ============================================================================

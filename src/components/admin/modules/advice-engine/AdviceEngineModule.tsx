@@ -1,111 +1,101 @@
 /**
- * Advice Engine Module - Main Index
- *
- * Centralized exports for the advice engine module.
- * Provides clean public API for consuming code.
+ * Advice Engine: Ask Vasco, the Records of Advice, and for a super admin the
+ * contracts the records follow.
  *
  * @module advice-engine
  */
 
 import React, { Suspense } from 'react';
-import { useSearchParams } from 'react-router';
+import { Loader2 } from 'lucide-react';
+import { useAuth } from '../../../auth/AuthContext';
 import { Tabs, TabsContent } from '../../../ui/tabs';
 import {
-  PageHeader,
   NavTabsList,
   NavTabsTrigger,
+  PageHeader,
   useBreadcrumbTrail,
   useUrlState,
 } from '../../layout/page';
 import { AskAIInterface } from './components/AskAIInterface';
-import { Loader2 } from 'lucide-react';
-import { useAuth } from '../../../auth/AuthContext';
+import { useOpenRecord } from './records/useOpenRecord';
 
-// Heavy sub-component — lazy-loaded (only shown on tab switch)
-const DraftRoAInterface = React.lazy(() =>
-  import('./components/DraftRoAInterface').then((m) => ({ default: m.DraftRoAInterface })),
+// Only loaded once their tab is opened.
+const RecordsTab = React.lazy(() =>
+  import('./records/RecordsTab').then((m) => ({ default: m.RecordsTab })),
 );
-const RoAModuleContractManager = React.lazy(() =>
-  import('./components/RoAModuleContractManager').then((m) => ({
-    default: m.RoAModuleContractManager,
-  })),
+const ContractLibrary = React.lazy(() =>
+  import('./records/ContractLibrary').then((m) => ({ default: m.ContractLibrary })),
 );
+
+const TABS = ['ask-vasco', 'records', 'roa-contracts'] as const;
+type Tab = (typeof TABS)[number];
+
+const LABELS: Record<Tab, string> = {
+  'ask-vasco': 'Ask Vasco',
+  records: 'Records of Advice',
+  'roa-contracts': 'RoA contracts',
+};
 
 function TabFallback() {
   return (
-    <div className="flex items-center justify-center py-16">
-      <Loader2 className="h-6 w-6 animate-spin text-purple-600" />
+    <div className="flex items-center justify-center py-16" role="status" aria-label="Loading">
+      <Loader2 className="h-6 w-6 animate-spin text-nw-violet" aria-hidden="true" />
     </div>
   );
 }
 
-// ============================================================================
-// Module Entry Point (only public export — no external barrel consumers)
-// ============================================================================
-
-const ADVICE_ENGINE_TABS = ['ask-vasco', 'draft-roa', 'roa-contracts'] as const;
-
-const CONTRACT_TAB_LABELS: Record<string, string> = {
-  basic: 'Basic',
-  conversation: 'Conversation',
-  fields: 'Fields',
-  evidence: 'Evidence',
-  document: 'Document',
-  disclosures: 'Disclosures',
-  json: 'JSON',
-  preview: 'Preview',
-};
+/** Names the tab in the top bar. Records of Advice name themselves. */
+function TabTrail({ tab, children }: { tab: Tab; children: React.ReactNode }) {
+  useBreadcrumbTrail([{ label: LABELS[tab] }]);
+  return children;
+}
 
 export function AdviceEngineModule() {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'super_admin' || user?.role === 'super-admin';
-  const allowedTabs = isSuperAdmin ? ADVICE_ENGINE_TABS : ADVICE_ENGINE_TABS.slice(0, 2);
-  const [tab, setTab] = useUrlState('tab', 'ask-vasco', allowedTabs);
-  // Advice Engine sets the trail in one place: the tab, and for RoA contracts
-  // the open editor section ("RoA contracts / Basic").
-  const [searchParams] = useSearchParams();
-  const contractTab = searchParams.get('contractTab') || 'basic';
-  useBreadcrumbTrail(
-    tab === 'roa-contracts'
-      ? [{ label: 'RoA contracts' }, { label: CONTRACT_TAB_LABELS[contractTab] ?? 'Basic' }]
-      : [{ label: tab === 'draft-roa' ? 'Draft RoA' : 'Ask Vasco' }],
-  );
+  const tabs = isSuperAdmin ? TABS : TABS.slice(0, 2);
+  const [tab, setTab] = useUrlState<Tab>('tab', 'ask-vasco', tabs, { clears: ['record'] });
+  const openRecord = useOpenRecord();
+
+  // A record is a page of its own: it has the whole width, without the tabs.
+  if (tab === 'records' && openRecord) {
+    return (
+      <Suspense fallback={<TabFallback />}>
+        <RecordsTab />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="ds-page">
       <PageHeader
         title="Advice Engine"
-        description="AI-powered advisory tools for client consultation and compliant record keeping."
+        description="Ask Vasco about a client, and write Records of Advice."
       />
-
-      {/* Main Interface */}
-      <Tabs
-        value={tab}
-        onValueChange={(v) => setTab(v as (typeof ADVICE_ENGINE_TABS)[number])}
-        className="gap-5"
-      >
+      <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="gap-5">
         <NavTabsList aria-label="Advice Engine">
-          <NavTabsTrigger value="ask-vasco">Ask Vasco</NavTabsTrigger>
-          <NavTabsTrigger value="draft-roa">Draft RoA</NavTabsTrigger>
-          {isSuperAdmin && <NavTabsTrigger value="roa-contracts">RoA contracts</NavTabsTrigger>}
+          {tabs.map((id) => (
+            <NavTabsTrigger key={id} value={id}>
+              {LABELS[id]}
+            </NavTabsTrigger>
+          ))}
         </NavTabsList>
-
-        {/* Ask Vasco Tab */}
         <TabsContent value="ask-vasco">
-          <AskAIInterface />
+          <TabTrail tab="ask-vasco">
+            <AskAIInterface />
+          </TabTrail>
         </TabsContent>
-
-        {/* Draft RoA Tab */}
-        <TabsContent value="draft-roa">
+        <TabsContent value="records">
           <Suspense fallback={<TabFallback />}>
-            <DraftRoAInterface />
+            <RecordsTab />
           </Suspense>
         </TabsContent>
-
         {isSuperAdmin && (
           <TabsContent value="roa-contracts">
             <Suspense fallback={<TabFallback />}>
-              <RoAModuleContractManager />
+              <TabTrail tab="roa-contracts">
+                <ContractLibrary />
+              </TabTrail>
             </Suspense>
           </TabsContent>
         )}

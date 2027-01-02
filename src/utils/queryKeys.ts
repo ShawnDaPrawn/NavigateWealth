@@ -234,7 +234,7 @@ export const vascoKeys = {
 } as const;
 
 // ============================================================================
-// ADVICE ENGINE (AI Intelligence + RoA)
+// ADVICE ENGINE (Ask Vasco + Records of Advice)
 // ============================================================================
 
 export const adviceEngineKeys = {
@@ -244,20 +244,15 @@ export const adviceEngineKeys = {
     history: () => [...adviceEngineKeys.ai.all, 'history'] as const,
     searchClients: (term: string) => [...adviceEngineKeys.ai.all, 'search-clients', term] as const,
   },
-  roa: {
-    all: ['roa'] as const,
-    drafts: () => [...adviceEngineKeys.roa.all, 'drafts'] as const,
-    draft: (id: string) => [...adviceEngineKeys.roa.all, 'draft', id] as const,
-    modules: () => [...adviceEngineKeys.roa.all, 'modules'] as const,
-    moduleContracts: (filters?: Record<string, unknown>) =>
-      [...adviceEngineKeys.roa.all, 'module-contracts', filters ?? {}] as const,
-    moduleContract: (moduleId: string) =>
-      [...adviceEngineKeys.roa.all, 'module-contract', moduleId] as const,
-    moduleContractSchema: () => [...adviceEngineKeys.roa.all, 'module-contract-schema'] as const,
-    clientContext: (clientId: string) =>
-      [...adviceEngineKeys.roa.all, 'client-context', clientId] as const,
+  records: {
+    all: ['advice-records'] as const,
+    contracts: () => [...adviceEngineKeys.records.all, 'contracts'] as const,
+    lists: () => [...adviceEngineKeys.records.all, 'list'] as const,
+    list: (q: string) => [...adviceEngineKeys.records.lists(), q] as const,
+    record: (id: string) => [...adviceEngineKeys.records.all, 'record', id] as const,
+    pdf: (id: string, revision: number) =>
+      [...adviceEngineKeys.records.all, 'pdf', id, revision] as const,
   },
-  client: (clientId: string) => ['client', clientId] as const,
   personnel: () => ['personnel'] as const,
 } as const;
 

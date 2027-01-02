@@ -57,6 +57,9 @@ vi.mock('../../../esign', () => ({
   QUERY_GC_TIME: 0,
   QUERY_STALE_TIME: 0,
 }));
+vi.mock('../../../personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({ can: () => true }),
+}));
 vi.mock('../ClientAvatar', () => ({ ClientAvatar: () => null }));
 vi.mock('../AskVascoPortalTab', () => ({ AskVascoPortalTab: () => null }));
 const downloadPdf = vi.hoisted(() => vi.fn(async () => undefined));
@@ -316,6 +319,18 @@ describe('Client page', () => {
     });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Key inspector' }));
     expect(await screen.findByText('client keys')).toBeTruthy();
+  });
+
+  it('starts a Record of Advice for this client, without the name in the address', async () => {
+    renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'Aaron Teng' });
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions' }), { button: 0 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'New Record of Advice' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('search').textContent).toBe(
+        '?module=advice-engine&tab=records&record=new',
+      ),
+    );
   });
 
   it('sets the breadcrumb to the client and the open tab', async () => {

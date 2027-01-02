@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router';
 
 // The router keeps the page it was made with, so what is rendered now reaches it from outside.
 const Rendered = createContext<ReactNode>(null);
@@ -14,7 +14,7 @@ export function DataRouter({
   initialEntries,
 }: {
   children: ReactNode;
-  initialEntries?: string[];
+  initialEntries?: InitialEntry[];
 }) {
   const [router] = useState(() =>
     createMemoryRouter([{ path: '*', element: <Page /> }], { initialEntries }),

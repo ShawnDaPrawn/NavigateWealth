@@ -11,7 +11,7 @@ import { Loader2 } from 'lucide-react';
 import { ErrorState } from '../../../../layout/page';
 import type { FormDefinition } from '../../types';
 import type { PickedClient } from './clientRecord';
-import { PdfPreview, type DrawState } from './PdfPreview';
+import { PdfPreview, type DrawState } from '../../../../../shared/pdf/PdfPreview';
 import { useUploadedPdf } from './uploadedPdf';
 
 /** A sheet's width, so a note in the stack is as wide as a page. */

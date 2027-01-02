@@ -20,7 +20,7 @@ import { BackLink } from '../BackLink';
 import { BreadcrumbTrail } from '../BreadcrumbTrail';
 import type { PickedClient } from './clientRecord';
 import { downloadTitle, formatDay, isArchived, kindOf } from './formLibrary';
-import { PdfPreview } from './PdfPreview';
+import { PdfPreview } from '../../../../../shared/pdf/PdfPreview';
 import { UploadedFillNote } from './UploadedFillNote';
 import { fromBase64, useUploadedPdf } from './uploadedPdf';
 

@@ -5,7 +5,7 @@ import { Skeleton } from '../../../../ui/skeleton';
  *
  * Mirrors the AdviceEngineModule layout:
  * - Header (title + subtitle)
- * - 2-column tab bar (Ask Vasco / Draft RoA)
+ * - 2-column tab bar (Ask Vasco / Records of Advice)
  * - Chat interface area
  */
 
