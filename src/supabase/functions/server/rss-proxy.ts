@@ -1,6 +1,6 @@
 import { Hono } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
-import { assertPublicHttpUrl } from './ssrf-guard.ts';
+import { assertPublicHttpUrl, fetchPublic, readText } from './ssrf-guard.ts';
 
 const app = new Hono();
 const log = createModuleLogger('rss-proxy');
@@ -43,12 +43,11 @@ app.get('/', async (c) => {
     log.info('Fetching RSS feed:', { url });
 
     // Fetch the RSS feed
-    const response = await fetch(url, {
+    const response = await fetchPublic(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
         Accept: 'application/rss+xml, application/xml, text/xml, */*',
       },
-      signal: AbortSignal.timeout(15000),
     });
 
     if (!response.ok) {
@@ -61,7 +60,7 @@ app.get('/', async (c) => {
       );
     }
 
-    const xmlText = await response.text();
+    const xmlText = await readText(response);
     log.info(`Received ${xmlText.length} bytes of XML`);
 
     // Parse XML to JSON

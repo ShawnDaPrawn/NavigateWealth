@@ -27,6 +27,7 @@ const profile = { id: 'demo', localizedFirstName: 'Test', localizedLastName: 'Ed
 const text = 'A sample market update';
 const url = 'https://site.example.test/news';
 const imageUrl = 'https://site.example.test/photo.png';
+const inner = 'http://169.254.169.254/latest/meta-data/';
 const posts = 'https://api.linkedin.com/rest/posts';
 const me = 'https://api.linkedin.com/v2/me';
 const postId = 'urn:li:share:demo';
@@ -275,7 +276,7 @@ describe('LinkedIn publishing', () => {
       posts,
     ]);
     expect(jsonBody(0)).toEqual({ initializeUploadRequest: { owner: personUrn } });
-    expect(http.mock.calls[1]).toEqual([imageUrl]);
+    expect(http.mock.calls[1][1]?.headers).toBeUndefined();
     const put = http.mock.calls[2][1];
     expect(put).toMatchObject({
       method: 'PUT',
@@ -299,6 +300,24 @@ describe('LinkedIn publishing', () => {
     expect((await call('/share/image', { text, imageUrl }, status)).code).toBe(code);
     expect(http).toHaveBeenCalledTimes(step + 1);
   });
+
+  it.each([
+    ['names', () => call('/share/image', { text, imageUrl: inner }, 400)],
+    [
+      'redirects to',
+      () => {
+        reply(new Response(null, { status: 302, headers: { location: inner } }));
+        return call('/share/image', { text, imageUrl }, 400);
+      },
+    ],
+  ])(
+    'asks for no picture at an address of our own network that the person %s',
+    async (_how, post) => {
+      reply(init());
+      expect((await post()).code).toBe('LINKEDIN_IMAGE_DOWNLOAD_ERROR');
+      expect(http.mock.calls.map(([endpoint]) => endpoint)).not.toContain(inner);
+    },
+  );
 
   it.each([
     ['text', { text, visibility: 'CONNECTIONS' }],

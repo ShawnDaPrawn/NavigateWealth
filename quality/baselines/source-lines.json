@@ -108,7 +108,7 @@
   "src/supabase/functions/server/__tests__/vasco-rag-service.contract.test.ts": 611,
   "src/supabase/functions/server/admin-client-onboarding-service.ts": 639,
   "src/supabase/functions/server/auto-content-pipelines.ts": 836,
-  "src/supabase/functions/server/auto-content-service.ts": 660,
+  "src/supabase/functions/server/auto-content-service.ts": 659,
   "src/supabase/functions/server/compliance-records-routes.ts": 658,
   "src/supabase/functions/server/compliance-reports-service.ts": 683,
   "src/supabase/functions/server/compliance-routes.ts": 673,

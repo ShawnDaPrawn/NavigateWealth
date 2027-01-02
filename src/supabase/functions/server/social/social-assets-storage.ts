@@ -16,6 +16,9 @@
  */
 
 import { createClient } from '../supabase-sdk.ts';
+import { ValidationError } from '../error.middleware.ts';
+import { getErrMsg } from '../shared-logger-utils.ts';
+import { fetchPublic, readUpTo } from '../ssrf-guard.ts';
 import { createModuleLogger } from '../stderr-logger.ts';
 
 const log = createModuleLogger('social-assets-storage');
@@ -179,33 +182,31 @@ export async function removePublicObject(storagePath: string): Promise<void> {
   }
 }
 
+/** A video of 50 MB takes a while. */
+const DOWNLOAD_MS = 60_000;
+
 /**
  * Fetch a remote file so its bytes can be checked before they are stored.
  *
  * The `sourceUrl` path exists for agents that produce a file somewhere else
  * (ChatGPT hands over a link rather than a multipart body). The bytes are
  * validated exactly like an upload — the caller does the sniffing — so a URL
- * is not a way around the type and size rules.
+ * is not a way around the type and size rules. Nor is it a way into this
+ * server's own network: only a public address is asked.
  */
 export async function downloadForUpload(
   sourceUrl: string,
   maxBytes: number,
 ): Promise<{ bytes: Uint8Array; contentType: string }> {
-  const response = await fetch(sourceUrl);
-  if (!response.ok) {
-    throw new Error(`Could not fetch ${sourceUrl}: HTTP ${response.status}`);
+  try {
+    const response = await fetchPublic(sourceUrl, { timeoutMs: DOWNLOAD_MS });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return {
+      bytes: await readUpTo(response, maxBytes),
+      contentType: (response.headers.get('content-type') || '').split(';')[0].trim(),
+    };
+  } catch (error) {
+    // The address is the caller's, so what is wrong with it is theirs to read.
+    throw new ValidationError(`Could not fetch ${sourceUrl}: ${getErrMsg(error)}`);
   }
-  // Trust the header only as an early refusal; the byte signature decides.
-  const declaredLength = Number(response.headers.get('content-length') ?? '0');
-  if (declaredLength > maxBytes) {
-    throw new Error(`The file at ${sourceUrl} is larger than the limit.`);
-  }
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.length > maxBytes) {
-    throw new Error(`The file at ${sourceUrl} is larger than the limit.`);
-  }
-  return {
-    bytes,
-    contentType: (response.headers.get('content-type') || '').split(';')[0].trim(),
-  };
 }

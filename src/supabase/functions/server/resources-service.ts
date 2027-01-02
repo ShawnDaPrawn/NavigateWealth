@@ -31,6 +31,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { ValidationError, NotFoundError, APIError } from './error.middleware.ts';
 import type { Resource, ResourceFilters } from './resources-types.ts';
 import { parseRSStoJSON, type RSSItem } from './resources-helpers.ts';
+import { fetchPublic, readText } from './ssrf-guard.ts';
 import {
   getLegalDocument,
   getLegalDocumentAdmin,
@@ -78,12 +79,11 @@ export class ResourcesService {
 
     try {
       // Fetch RSS feed
-      const response = await fetch(url, {
+      const response = await fetchPublic(url, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
           Accept: 'application/rss+xml, application/xml, text/xml, */*',
         },
-        signal: AbortSignal.timeout(15000),
       });
 
       if (!response.ok) {
@@ -94,7 +94,7 @@ export class ResourcesService {
         );
       }
 
-      const xmlText = await response.text();
+      const xmlText = await readText(response);
       log.info('RSS feed fetched', { bytes: xmlText.length });
 
       // Parse to JSON

@@ -20,6 +20,7 @@
 import { pdfText } from './pdf-text.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import { isPublicHttpUrl, readUpTo } from './ssrf-guard.ts';
 import { textOf } from '../../../shared/formatting/fileText.ts';
 import { decodeEntities } from '../../../shared/formatting/htmlEntities.ts';
 
@@ -55,22 +56,6 @@ export interface FetchedLink {
 // URL CHECKS
 // ============================================================================
 
-function isPrivateIPv4(host: string): boolean {
-  const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!m) return false;
-  const [a, b] = [Number(m[1]), Number(m[2])];
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) || // carrier-grade NAT
-    (a === 169 && b === 254) || // link-local, cloud metadata
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    a >= 224 // multicast and reserved
-  );
-}
-
 /**
  * Parse and check a URL an admin wants to link to. Returns the normalised URL
  * or throws a LinkFetchError whose message can be shown to the admin.
@@ -88,19 +73,8 @@ export function validateLinkUrl(raw: string): string {
   if (url.username || url.password) {
     throw new LinkFetchError('Web addresses with a username or password cannot be linked.');
   }
-  const host = url.hostname.toLowerCase();
-  if (
-    !host ||
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal') ||
-    !host.includes('.')
-  ) {
-    throw new LinkFetchError('That address is not a public website.');
-  }
-  // IPv6 literals ([…]) and private IPv4 literals: a public page has a name.
-  if (host.startsWith('[') || host.includes(':') || isPrivateIPv4(host)) {
+  // A public page has a name, or at the least a public IPv4 address.
+  if (url.hostname.startsWith('[') || !isPublicHttpUrl(url.toString())) {
     throw new LinkFetchError('That address is not a public website.');
   }
   url.hash = '';
@@ -166,33 +140,7 @@ export function htmlToText(html: string): { text: string; title: string | null }
 // FETCH
 // ============================================================================
 
-async function readCapped(response: Response): Promise<Uint8Array> {
-  const declared = Number(response.headers.get('content-length') ?? '0');
-  if (declared > MAX_BYTES) {
-    throw new LinkFetchError('That page is too large to link (over 5 MB).');
-  }
-  if (!response.body) return new Uint8Array(await response.arrayBuffer());
-  const reader = response.body.getReader();
-  const parts: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_BYTES) {
-      await reader.cancel();
-      throw new LinkFetchError('That page is too large to link (over 5 MB).');
-    }
-    parts.push(value);
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const p of parts) {
-    out.set(p, offset);
-    offset += p.byteLength;
-  }
-  return out;
-}
+const tooLarge = () => new LinkFetchError('That page is too large to link (over 5 MB).');
 
 export interface FetchedBytes {
   bytes: Uint8Array;
@@ -288,7 +236,7 @@ export async function fetchLinkedBytes(
   }
 
   const contentType = servedType(response);
-  const bytes = await readCapped(response);
+  const bytes = await readUpTo(response, MAX_BYTES, tooLarge);
   const isPdf =
     contentType === 'application/pdf' || new URL(url).pathname.toLowerCase().endsWith('.pdf');
   return { bytes, contentType, isPdf, finalUrl: url };

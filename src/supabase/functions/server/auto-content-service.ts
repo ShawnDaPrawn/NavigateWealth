@@ -22,7 +22,7 @@
  */
 
 import * as kv from './kv_store.tsx';
-import { assertPublicHttpUrl } from './ssrf-guard.ts';
+import { assertPublicHttpUrl, fetchPublic, readText } from './ssrf-guard.ts';
 import { generateFullArticle } from './publications-ai-service.ts';
 import type { GenerateArticleBrief } from './publications-ai-service.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -705,14 +705,13 @@ export const AutoContentService = {
     assertPublicHttpUrl(url);
 
     try {
-      const response = await fetch(url, {
+      const response = await fetchPublic(url, {
         headers: {
           'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
           Accept:
             'text/html, application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
         },
-        signal: AbortSignal.timeout(15000),
       });
 
       if (!response.ok) {
@@ -721,7 +720,7 @@ export const AutoContentService = {
       }
 
       const contentType = response.headers.get('content-type') || '';
-      const body = await response.text();
+      const body = await readText(response);
 
       // ── Check if this IS an RSS/Atom feed already ──────────────────
       const isXmlContent =
@@ -801,12 +800,12 @@ export const AutoContentService = {
         const probes = commonPaths.map(async (path) => {
           try {
             const probeUrl = `${base.protocol}//${base.host}${path}`;
-            const probeResp = await fetch(probeUrl, {
+            const probeResp = await fetchPublic(probeUrl, {
               method: 'HEAD',
               headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
               },
-              signal: AbortSignal.timeout(5000),
+              timeoutMs: 5000,
             });
             if (probeResp.ok) {
               const ct = probeResp.headers.get('content-type') || '';
