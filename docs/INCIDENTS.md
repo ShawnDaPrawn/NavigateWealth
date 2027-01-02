@@ -12,6 +12,23 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2027-01-01 - Quick Presses On "Send Reminder" Sent A Signer Several Emails
+
+- **What was wrong:** in a client's file, "Send Reminder" on a document that waits for a
+  signature stayed on while the reminder was on its way. Three quick presses sent three
+  emails. Each reminder makes the link in the one before it invalid, so only one of the
+  three worked. "New chat" with Vasco made three empty chats, "Use" on a signature
+  template counted three uses, and deleting a document asked for it three times. In the
+  Form Mapping Studio, a field mapped right after another one put that one back.
+- **Why it was not caught:** the same button in E-Signature is off while it waits, and has
+  a test. Nobody pressed this one twice. The server has a guard for double presses
+  (`requireIdempotency()`), but it needs a key from the browser, and only the signing page
+  sends one.
+- **Fix:** each of these screens. And the request client no longer sends a write that
+  repeats one still on its way (`repeatedWrite.ts`).
+- **Lesson:** "switch the button off while it waits" is a rule that every new button has
+  to remember. Where one place sees every request, the rule belongs there as well.
+
 ### 2026-12-29 - "Manage Pages" Never Showed A Page
 
 - **What was wrong:** before a document is sent for signature, its pages can be moved,

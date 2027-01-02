@@ -49,6 +49,7 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [packDeleteDialogOpen, setPackDeleteDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [resendDialogOpen, setResendDialogOpen] = useState(false);
   const [uploadSuccessDialogOpen, setUploadSuccessDialogOpen] = useState(false);
   const [emailComposeDialogOpen, setEmailComposeDialogOpen] = useState(false);
@@ -193,6 +194,7 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
   const handleDelete = async () => {
     if (!documentToDelete) return;
 
+    setDeleting(true);
     try {
       logger.info(`Deleting: ${documentToDelete.title}`);
 
@@ -206,6 +208,8 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
     } catch (error) {
       console.error('❌ Error deleting:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to delete document');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -223,6 +227,7 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
 
     const toastId = toast.loading('Deleting document pack...');
 
+    setDeleting(true);
     try {
       logger.info(`Deleting pack: ${packToDelete.id} (${docsToDelete.length} documents)`);
 
@@ -256,6 +261,8 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
       toast.error('Failed to delete some documents in the pack');
       // Refresh to ensure consistency
       fetchDocuments();
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -453,6 +460,7 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}
         onConfirm={handleDelete}
+        deleting={deleting}
       />
 
       {/* Pack Delete Confirmation */}
@@ -461,6 +469,7 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
         onOpenChange={setPackDeleteDialogOpen}
         count={packToDelete?.count || 0}
         onConfirm={handleDeletePack}
+        deleting={deleting}
       />
 
       {/* Resend Pack Dialog */}

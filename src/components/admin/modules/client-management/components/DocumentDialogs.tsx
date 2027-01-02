@@ -18,10 +18,12 @@ export function DeleteDocumentDialog({
   open,
   onOpenChange,
   onConfirm,
+  deleting,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
+  deleting: boolean;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -36,8 +38,8 @@ export function DeleteDocumentDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={onConfirm}>
-            Delete
+          <Button variant="destructive" onClick={onConfirm} disabled={deleting}>
+            {deleting ? 'Deleting' : 'Delete'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -51,11 +53,13 @@ export function DeletePackDialog({
   onOpenChange,
   count,
   onConfirm,
+  deleting,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   count: number;
   onConfirm: () => void;
+  deleting: boolean;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -74,8 +78,8 @@ export function DeletePackDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={onConfirm}>
-            Delete Pack
+          <Button variant="destructive" onClick={onConfirm} disabled={deleting}>
+            {deleting ? 'Deleting' : 'Delete Pack'}
           </Button>
         </DialogFooter>
       </DialogContent>

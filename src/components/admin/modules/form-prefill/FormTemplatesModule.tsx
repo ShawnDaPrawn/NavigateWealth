@@ -2,7 +2,7 @@
  * External Form Templates - upload PDFs, map fields, fill from client data.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { FileUp, Loader2, Sparkles } from 'lucide-react';
 import { Link } from 'react-router';
@@ -157,6 +157,35 @@ export function FormTemplatesModule({
     }
   };
 
+  /**
+   * Saves every field of a template. They stand on the screen at once, so a field that is
+   * mapped while the one before is still being saved adds to it. The saves go out one after
+   * another, and each brings what the ones before may have failed to bring. So the screen
+   * waits for the last one: then it shows what is stored.
+   */
+  const lastSave = useRef(new Map<string, Promise<boolean>>());
+  const saveFields = (id: string, fields: FormTemplateRecord['fields']) => {
+    const show = (change: Partial<FormTemplateRecord>) =>
+      setTemplates((prev) => prev.map((one) => (one.id === id ? { ...one, ...change } : one)));
+    show({ fields });
+    const before = lastSave.current.get(id);
+    const save: Promise<boolean> = (async () => {
+      await before;
+      const isLast = () => lastSave.current.get(id) === save;
+      try {
+        const saved = await updateTemplateMappings(id, fields);
+        if (isLast()) show(saved);
+        forgetFormsPageCopy();
+        return true;
+      } catch {
+        if (isLast()) await loadTemplates();
+        return false;
+      }
+    })();
+    lastSave.current.set(id, save);
+    return save;
+  };
+
   const handleAutoMap = async () => {
     if (!selectedTemplate) return;
 
@@ -171,14 +200,9 @@ export function FormTemplatesModule({
       return;
     }
 
-    try {
-      const updated = await updateTemplateMappings(selectedTemplate.id, fields);
-      setTemplates((prev) =>
-        prev.map((template) => (template.id === updated.id ? updated : template)),
-      );
-      forgetFormsPageCopy();
+    if (await saveFields(selectedTemplate.id, fields)) {
       toast.success(`Auto-assigned ${assignedCount} ${assignedCount === 1 ? 'field' : 'fields'}`);
-    } catch {
+    } else {
       toast.error('Failed to auto-assign fields');
     }
   };
@@ -190,16 +214,8 @@ export function FormTemplatesModule({
       field.id === fieldId ? { ...field, canonicalKey } : field,
     );
 
-    try {
-      const updated = await updateTemplateMappings(selectedTemplate.id, fields);
-      setTemplates((prev) =>
-        prev.map((template) => (template.id === updated.id ? updated : template)),
-      );
-      forgetFormsPageCopy();
-      toast.success('Field mapping saved');
-    } catch {
-      toast.error('Failed to save mapping');
-    }
+    if (await saveFields(selectedTemplate.id, fields)) toast.success('Field mapping saved');
+    else toast.error('Failed to save mapping');
   };
 
   const handleFillPreview = async () => {

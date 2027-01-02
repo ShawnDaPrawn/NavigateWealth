@@ -419,6 +419,26 @@ describe('client document actions', () => {
     expect(screen.getByText('Terms')).toBeTruthy();
   });
 
+  it('deletes a document and a pack once, however often the button is pressed', async () => {
+    mockDocuments(pack);
+    render(<DocumentsTab selectedClient={client} />);
+    fireEvent.click(await screen.findByText('Welcome'));
+    const press = async (name: string) => {
+      const answer = Promise.withResolvers<object>();
+      vi.mocked(api.delete).mockClear().mockReturnValue(answer.promise);
+      click(name);
+      click('Deleting');
+      expect(api.delete).toHaveBeenCalledTimes(1);
+      answer.resolve({});
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+    fireEvent.click(screen.getAllByTitle('Delete')[0]);
+    await press('Delete');
+    action('Delete Entire Pack');
+    await press('Delete Pack');
+    expect(screen.queryByText('Welcome')).toBeNull();
+  });
+
   it('refreshes after partial deletion and removes only the remaining pack members on retry', async () => {
     const single = makeDoc();
     mockDocuments([single, ...pack]);

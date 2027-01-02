@@ -166,18 +166,16 @@ export function TemplateLibrary({
     }
   };
 
-  const handleUseTemplate = async (template: EsignTemplateRecord) => {
-    try {
-      // Increment usage count on server
-      await esignApi.useTemplate(template.id);
-      // Update local state
-      setTemplates((prev) =>
-        prev.map((t) => (t.id === template.id ? { ...t, usageCount: (t.usageCount || 0) + 1 } : t)),
-      );
-    } catch {
-      // Non-critical — still proceed
-    }
+  const handleUseTemplate = (template: EsignTemplateRecord) => {
+    // Opens at once. Waiting for the count left the button on, and each
+    // further press counted again.
     onUseTemplate(template);
+    const counted = (t: EsignTemplateRecord) =>
+      t.id === template.id ? { ...t, usageCount: (t.usageCount || 0) + 1 } : t;
+    esignApi.useTemplate(template.id).then(
+      () => setTemplates((prev) => prev.map(counted)),
+      () => undefined, // Only a number in the list.
+    );
   };
 
   const handleEditSave = async (updated: EsignTemplateRecord) => {

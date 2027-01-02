@@ -140,6 +140,18 @@ describe('envelope details dialog', () => {
     expect(props.onVoidEnvelope).toHaveBeenCalledWith(base.id, 'Wrong terms');
   });
 
+  it('sends one reminder for several quick presses, and is ready for the next once it went out', async () => {
+    const pending = Promise.withResolvers<void>();
+    props.onSendReminder.mockReturnValue(pending.promise);
+    render(<EnvelopeDetailsDialog {...props} envelope={base} />);
+    click('Send Reminder');
+    click('Sending');
+    expect(button('Sending').disabled).toBe(true);
+    expect(props.onSendReminder).toHaveBeenCalledTimes(1);
+    await act(async () => pending.resolve());
+    expect(button('Send Reminder').disabled).toBe(false);
+  });
+
   it('leaves a failed activity request at "Try again" until the user retries', async () => {
     api.getAuditTrail
       .mockRejectedValueOnce(new Error('temporarily offline'))
