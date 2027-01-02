@@ -17,6 +17,8 @@ vi.mock('../auth-mw.ts', async () => ({
     ['admin'],
     'FORBIDDEN',
   ),
+  // Who may do what on whose account: account-of-another.contract.test.ts.
+  callerMay: () => true,
 }));
 vi.mock('../cron-auth.ts', async () => ({
   requireCronAuth: (await import('./helpers/contract-harness.ts')).makeRoleGate(

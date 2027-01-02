@@ -139,7 +139,7 @@ app.post('/:userId/suspend', requireAuth, async (c) => {
     const denied = ensureAdmin(c);
     if (denied) return denied;
     // An admin cannot suspend a super-admin (or lift a super-admin's suspension).
-    const deniedTarget = await ensureCanAdministerTarget(c, userId);
+    const deniedTarget = await ensureCanAdministerTarget(c, userId, 'delete');
     if (deniedTarget) return deniedTarget;
     const body = await c.req.json();
 

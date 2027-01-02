@@ -11,12 +11,13 @@
  * Updated Phase 3 - Increment 3.3: Added comprehensive validation
  */
 
-import { Hono } from 'npm:hono';
+import { Hono, type Context, type Next } from 'npm:hono';
 import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { requireCronAuth } from './cron-auth.ts';
 import { ClientsService } from './client-management-service.ts';
+import { ensureCanAdministerTarget } from './security-shared.ts';
 import { runClientCleanup, getLastClientCleanupRun } from './client-cleanup-service.ts';
 import { runClientRetentionSweep } from './client-retention-service.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
@@ -35,6 +36,13 @@ const app = new Hono();
 const log = createModuleLogger('clients');
 const service = new ClientsService();
 const snapshotService = new NetWorthSnapshotService();
+
+/** For what changes the account itself: any id can stand in the address, a colleague's too. */
+async function aClientsAccount(c: Context, next: Next) {
+  const refused = await ensureCanAdministerTarget(c, c.req.param('id')!);
+  if (refused) return refused;
+  await next();
+}
 
 // ============================================================================
 // DATA MAINTENANCE & CLEANUP
@@ -272,6 +280,7 @@ app.get(
 app.put(
   '/:id',
   requireAdmin,
+  aClientsAccount,
   asyncHandler(async (c) => {
     const adminUserId = c.get('userId') as string;
     const { id: clientId } = ClientIdParamSchema.parse(c.req.param());
@@ -300,6 +309,7 @@ app.put(
 app.delete(
   '/:id',
   requireAdmin,
+  aClientsAccount,
   asyncHandler(async (c) => {
     const adminUserId = c.get('userId') as string;
     const { id: clientId } = ClientIdParamSchema.parse(c.req.param());
@@ -441,6 +451,7 @@ app.get(
 app.post(
   '/:id/suspend',
   requireAdmin,
+  aClientsAccount,
   asyncHandler(async (c) => {
     const adminUserId = c.get('userId') as string;
     const { id: clientId } = ClientIdParamSchema.parse(c.req.param());
@@ -480,6 +491,7 @@ app.post(
 app.post(
   '/:id/unsuspend',
   requireAdmin,
+  aClientsAccount,
   asyncHandler(async (c) => {
     const adminUserId = c.get('userId') as string;
     const { id: clientId } = ClientIdParamSchema.parse(c.req.param());
@@ -522,6 +534,7 @@ app.post(
 app.post(
   '/:id/close',
   requireAdmin,
+  aClientsAccount,
   asyncHandler(async (c) => {
     const adminUserId = c.get('userId') as string;
     const { id: clientId } = ClientIdParamSchema.parse(c.req.param());
@@ -565,6 +578,7 @@ app.post(
 app.post(
   '/:id/reinstate',
   requireAdmin,
+  aClientsAccount,
   asyncHandler(async (c) => {
     const adminUserId = c.get('userId') as string;
     const { id: clientId } = ClientIdParamSchema.parse(c.req.param());

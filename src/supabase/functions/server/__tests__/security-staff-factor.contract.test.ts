@@ -28,7 +28,7 @@ vi.mock('../auth-mw.ts', async () => {
       await next();
     });
   };
-  return { requireAuth: gate, requirePrimaryAuth: gate };
+  return { requireAuth: gate, requirePrimaryAuth: gate, callerMay: () => true };
 });
 vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: { record: vi.fn() } }));
 vi.mock('../rateLimiter.ts', () => ({ checkRateLimit: vi.fn(async () => ({ allowed: true })) }));

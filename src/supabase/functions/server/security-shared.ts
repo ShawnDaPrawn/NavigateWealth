@@ -22,6 +22,9 @@ import { moveApplicationAddress } from './repositories/client-applications.ts';
 import { resolveClientFirstName } from './client-display-name.ts';
 import { requiresStaffFactor } from './staff-two-factor-policy.ts';
 import { resolveTrustedRole, type RoleResolvableUser } from './constants.ts';
+import { callerMay } from './auth-mw.ts';
+import { personnelProfiles } from './repositories/client-adviser-repository.ts';
+import { isStaffRole } from '../../../shared/personnel-permissions.ts';
 import { secureRandomDigits } from './crypto-utils.ts';
 import { sha256Hex } from './sha256.ts';
 
@@ -196,15 +199,22 @@ function isSuperAdminRole(role: string | undefined): boolean {
  * the admin chose to send the email), sign in as the owner, and hold every
  * super-admin power. One phished admin was the whole platform.
  *
- * Run AFTER `ensureSelfOrAdmin`. Self-service passes; a super-admin passes; a
- * plain admin passes for every account except one whose TRUSTED role is
- * super-admin. The target is looked up fresh rather than taken from anything
- * the request says about it. If the lookup fails, the answer is no: a guard
- * that opens when its dependency is down is not a guard.
+ * The same goes between colleagues. Each has only the modules they were given,
+ * and whoever sets a colleague's password has that colleague's modules. So a
+ * colleague's account is for whoever has Personnel (to suspend it: with its
+ * `delete`), and a client's for whoever has Clients, as far as the route is part
+ * of that module. Having the one says nothing about the other.
+ *
+ * Run AFTER `ensureSelfOrAdmin`, by every route that changes an account it is given
+ * the id of. Self-service passes; a super-admin passes; nobody else passes for a
+ * super-admin. The target is looked up fresh rather than taken from anything the
+ * request says about it. If the lookup fails, the answer is no: a guard that opens
+ * when its dependency is down is not a guard.
  */
 export async function ensureCanAdministerTarget(
   c: Context,
   targetUserId: string,
+  onAColleague: 'edit' | 'delete' = 'edit',
 ): Promise<Response | null> {
   const actorId = c.get('userId') as string | undefined;
   const actorRole = c.get('userRole') as string | undefined;
@@ -230,7 +240,8 @@ export async function ensureCanAdministerTarget(
   }
   if (!data?.user) return null;
 
-  if (isSuperAdminRole(resolveTrustedRole(data.user))) {
+  const role = resolveTrustedRole(data.user);
+  if (isSuperAdminRole(role)) {
     return c.json(
       {
         success: false,
@@ -240,7 +251,21 @@ export async function ensureCanAdministerTarget(
       403,
     );
   }
-  return null;
+  // An invitation from before the role was kept on the account has only the record.
+  const colleague = isStaffRole(role) || (await personnelProfiles.get(targetUserId)) !== null;
+  if (colleague ? callerMay(c, onAColleague, 'personnel') : callerMay(c, 'change', 'clients')) {
+    return null;
+  }
+  return c.json(
+    {
+      success: false,
+      error: colleague
+        ? "Your access does not include a colleague's account, which is managed in Personnel. Ask a super admin."
+        : "Your access does not include a client's account, which is managed in Clients. Ask a super admin.",
+      code: colleague ? 'FORBIDDEN_COLLEAGUE_TARGET' : 'FORBIDDEN_CLIENT_TARGET',
+    },
+    403,
+  );
 }
 
 /**

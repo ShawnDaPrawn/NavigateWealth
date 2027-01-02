@@ -1,6 +1,6 @@
 import { PERSONNEL_ROLES, isSuperAdminEmail } from './constants.ts';
 
-interface AuthUserLike {
+export interface AuthUserLike {
   id: string;
   email?: string;
   user_metadata?: Record<string, unknown>;
