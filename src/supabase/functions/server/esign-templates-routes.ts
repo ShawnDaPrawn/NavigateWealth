@@ -22,6 +22,7 @@ import { createEnvelope, getEnvelopeDetails } from './esign-services.ts';
 import { setEnvelopeDocuments } from './esign-documents.ts';
 import { getDocumentUrl } from './esign-storage.ts';
 import { NO_CLIENT } from './esign-client-link.ts';
+import { notText } from './shared-validation-utils.ts';
 import {
   createTemplate,
   cloneTemplateDocumentsToEnvelope,
@@ -39,6 +40,15 @@ import {
 const log = createModuleLogger('esign-templates-routes');
 
 const templatesRoutes = new Hono();
+
+/** Why no template can be made of this, or nothing. */
+function wrongKind(body: Record<string, unknown>): string | undefined {
+  const notList = ['recipients', 'documents', 'fields'].find(
+    (field) => body[field] != null && !Array.isArray(body[field]),
+  );
+  if (notList) return `Expected a list for ${notList}`;
+  return notText(body, 'name', 'description', 'category', 'defaultMessage');
+}
 
 /** A refusal goes out with its own status, anything else as a 500 that is logged. */
 function failed(c: Context, error: unknown, fallback: string) {
@@ -60,6 +70,8 @@ templatesRoutes.post(
     try {
       const auth = await getAuthContext(c);
       const body = await c.req.json();
+      const wrong = wrongKind(body);
+      if (wrong) return c.json({ error: wrong }, 400);
 
       if (!body.name || !body.name.trim()) {
         return c.json({ error: 'Template name is required' }, 400);
@@ -138,6 +150,8 @@ templatesRoutes.put('/templates/:templateId', requireAdmin, async (c) => {
   try {
     const templateId = c.req.param('templateId')!;
     const body = await c.req.json();
+    const wrong = wrongKind(body);
+    if (wrong) return c.json({ error: wrong }, 400);
 
     const updated = await updateTemplate(templateId, body);
     if (!updated) {

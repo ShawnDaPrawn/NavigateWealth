@@ -136,6 +136,15 @@ export function sanitizePhone(phone: string): string {
 }
 
 /**
+ * Says which of these fields holds something else than text, or nothing when none does.
+ * A missing field and null are fine: whether it is needed is the route's to say.
+ */
+export function notText(given: Record<string, unknown>, ...fields: string[]): string | undefined {
+  const wrong = fields.find((field) => given[field] != null && typeof given[field] !== 'string');
+  return wrong && `Expected text for ${wrong}`;
+}
+
+/**
  * Normalize whitespace: replace multiple spaces with single space, trim
  */
 export function normalizeWhitespace(text: string): string {

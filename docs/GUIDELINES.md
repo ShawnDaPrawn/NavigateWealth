@@ -1045,6 +1045,11 @@ React Query only.
 - Server-side validation is for security: every input is validated again with a
   Zod schema in `{domain}-validation.ts`. **Ratcheted** —
   `route-validation-baseline`.
+- A route of the main function can rely on `c.req.json()` to give an object or a list.
+  `lazy-router.ts` answers 400 to a body that is neither, and hands on an empty form
+  when there is no body. What stands in it is still the route's to check: an odd form
+  may be refused, but it never ends in a 500, which is an entry on the Issues screen.
+  **Enforced** — `every-route.contract.test.ts`.
 - Error messages are clear, specific and suited to financial professionals.
 
 ### 12.2 Security
@@ -1556,6 +1561,7 @@ are excluded. The warning allowance stays at zero.
 | A route for staff that does not ask for the module (§12.4)            | Enforced — `every-route-module.contract.test.ts`       |
 | A route that changes an account without asking whose it is (§12.4)    | Enforced — `account-of-another.contract.test.ts`       |
 | A route with an unvalidated body (§12.1)                              | Ratcheted — `route-validation-baseline`                |
+| A route that fails on an odd form (§12.1)                             | Enforced — `every-route.contract.test.ts`              |
 | Asking an address somebody else named without `fetchPublic` (§12.4)   | Enforced — `outgoing-addresses.contract.test.ts`       |
 | Authorising on an email literal (§12.2)                               | Reviewed                                               |
 | A native `type="number"` input (§8.3)                                 | Enforced — ESLint                                      |

@@ -24,6 +24,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { withheldNumbers } from './withheld-numbers.ts';
+import { notText } from './shared-validation-utils.ts';
 import { aiUsageLimit } from './ai-usage-limit.ts';
 import * as kv from './kv_store.tsx';
 import { PermissionsService } from './personnel-permissions-service.ts';
@@ -245,6 +246,8 @@ app.put(
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     const body = await c.req.json();
+    const wrong = notText(body, 'title', 'content');
+    if (wrong) return c.json({ error: wrong }, 400);
     const existing = await noteFor(c);
 
     if (!existing) {
@@ -273,12 +276,12 @@ app.put(
 
     const updated: KvNote = {
       ...existing,
-      title: body.title !== undefined ? body.title.trim() : existing.title,
-      content: body.content !== undefined ? body.content : existing.content,
+      title: body.title?.trim() ?? existing.title,
+      content: body.content ?? existing.content,
       // Task conversion prefers the summary. A changed body invalidates it even
       // when an older editor does not explicitly send summary: null.
       summary:
-        body.content !== undefined && body.content !== existing.content
+        body.content != null && body.content !== existing.content
           ? null
           : body.summary !== undefined
             ? body.summary

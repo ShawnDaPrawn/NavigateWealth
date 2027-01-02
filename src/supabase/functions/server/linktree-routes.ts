@@ -135,8 +135,8 @@ async function saveSettings(settings: LinktreeSettings): Promise<void> {
 }
 
 /**
- * What an edit may change, and nothing else. An empty description or icon takes
- * the old one away.
+ * What somebody may fill in on a link, and nothing else. An empty description or icon
+ * takes the old one away.
  */
 function changedFields(body: Record<string, unknown>): Partial<LinktreeLink> {
   const changes: Partial<LinktreeLink> = {};
@@ -177,11 +177,9 @@ app.get('/links', async (c) => {
 
 app.post('/links', async (c) => {
   try {
-    const body = await c.req.json();
-    const { title, icon, description, enabled = true } = body;
-    const url = toLink(String(body.url ?? ''));
+    const { title, url, enabled = true, ...rest } = changedFields(await c.req.json());
 
-    if (!title?.trim() || !url) {
+    if (!title || !url) {
       return c.json({ success: false, error: 'Title and URL are required' }, 400);
     }
 
@@ -190,10 +188,9 @@ app.post('/links', async (c) => {
 
     const newLink: LinktreeLink = normalizeLink({
       id: generateId(),
-      title: title.trim(),
+      title,
       url,
-      icon: icon?.trim() || undefined,
-      description: description?.trim() || undefined,
+      ...rest,
       enabled,
       order: maxOrder + 1,
       clicks: 0,

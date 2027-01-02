@@ -115,8 +115,10 @@ app.post(
   '/',
   asyncHandler(async (c) => {
     const body = await c.req.json();
+    const name = String(body?.name ?? '').trim();
+    if (!name) return c.json({ error: 'Cluster name is required' }, 400);
     const cluster = await RefundClustersService.createCluster({
-      name: String(body?.name ?? ''),
+      name,
       description: String(body?.description ?? ''),
       vatPeriod: body?.vatPeriod,
       vatYearEndMonth: body?.vatYearEndMonth,
