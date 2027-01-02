@@ -91,7 +91,28 @@ describe('the contracts', () => {
         name: 'Undo the changes',
       }),
     );
-    await waitFor(() => expect(api.resetContract).toHaveBeenCalledWith(gap.id));
+    await waitFor(() => expect(api.resetContract).toHaveBeenCalledWith(gap.id, 4));
+  });
+
+  it('are changed on the newest version, also when an older one is at hand', async () => {
+    const theirs = entry({ contract: { ...gap, about: 'Theirs' }, from: 'changed', version: 7 });
+    api.contractEntries.mockResolvedValueOnce([entry()]).mockResolvedValue([theirs]);
+    open();
+    await press(/^Gap cover/);
+    await press('Edit contract');
+    const about = await screen.findByLabelText('In one line');
+    expect(about).toHaveProperty('value', 'Theirs');
+    fireEvent.change(about, { target: { value: 'Ours' } });
+    await press('Save');
+    await waitFor(() => expect(api.saveContract.mock.calls[0]?.[1].version).toBe(7));
+  });
+
+  it('say so when one did not load, and when there is no such one', async () => {
+    api.contractEntries.mockRejectedValueOnce(new Error('No connection'));
+    open('&contract=made-up');
+    expect(await screen.findByText('The contract did not load')).toBeTruthy();
+    await press('Try again');
+    expect(await screen.findByText('This contract does not exist')).toBeTruthy();
   });
 
   it('keep what was typed when a save is refused', async () => {

@@ -348,7 +348,9 @@ describe('the practice’s own contracts', () => {
     const old = (await (await call('GET', `/${before.id}`)).json()).record as typeof before;
     expect(old.content.topics[0].contract.disclosures).toEqual(contract.disclosures);
 
-    await call('DELETE', '/contracts/gap-cover');
+    expect((await call('DELETE', '/contracts/gap-cover?version=0')).status).toBe(409);
+    expect((await call('DELETE', '/contracts/gap-cover')).status).toBe(409);
+    await call('DELETE', '/contracts/gap-cover?version=1');
     expect(await entry('gap-cover')).toEqual({
       ...{ contract, version: 2, hidden: false, from: 'library' },
     });
@@ -373,7 +375,7 @@ describe('the practice’s own contracts', () => {
     await call('PUT', '/contracts/gap-cover-2', { version: 1, hidden: true, contract });
     expect(await ids()).not.toContain('gap-cover-2');
     expect(await entry('gap-cover-2')).toMatchObject({ from: 'own', hidden: true });
-    await call('DELETE', '/contracts/gap-cover-3');
+    await call('DELETE', '/contracts/gap-cover-3?version=1');
     expect(await entry('gap-cover-3')).toBeUndefined();
     expect(await add()).toBe('gap-cover-4');
   });

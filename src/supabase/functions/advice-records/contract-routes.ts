@@ -107,6 +107,8 @@ export function contractRoutes(app: Hono, store: ContractStore): void {
       ({ contract }) => contract.id === c.req.param('contract'),
     );
     if (!current) return c.json({ error: 'No such contract', code: 'NOT_FOUND' }, 404);
+    // Named like a save does, so that nobody undoes a change they have not seen.
+    if (c.req.query('version') !== String(current.version)) return contractChanged(c);
     if (current.from === 'library')
       return c.json({ id: current.contract.id, contracts: await entries() });
     const [action, summary] =

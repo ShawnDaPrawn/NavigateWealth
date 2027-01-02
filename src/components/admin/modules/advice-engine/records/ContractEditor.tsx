@@ -54,16 +54,13 @@ interface Question {
 }
 
 export function ContractEditor({
-  entry: newest,
+  entry,
   onClose,
 }: {
-  /** Null for a new one. */
+  /** The version it was opened at, and the same one until it is closed. Null for a new one. */
   entry: ContractEntry | null;
   onClose: () => void;
 }) {
-  // The one that was opened: a version a colleague saves meanwhile must not
-  // pass for the one these changes were made to.
-  const [entry] = useState(newest);
   const client = useQueryClient();
   const id = useId();
   const { confirm, confirmDialog } = useConfirm();
@@ -123,7 +120,7 @@ export function ContractEditor({
     });
     if (ok) {
       await during(
-        () => adviceRecordsApi.resetContract(entry.contract.id),
+        () => adviceRecordsApi.resetContract(entry.contract.id, entry.version),
         own ? 'Contract deleted' : 'The original wording is back',
       );
     }

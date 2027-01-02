@@ -147,7 +147,8 @@ export const adviceRecordsApi = {
     call<ContractsChanged>('PUT', `/contracts${at(id)}`, sent),
 
   /** Back to the wording it came with; one that was added here goes. */
-  resetContract: (id: string) => call<ContractsChanged>('DELETE', `/contracts${at(id)}`),
+  resetContract: (id: string, version: number) =>
+    call<ContractsChanged>('DELETE', `/contracts${at(id)}?version=${version}`),
 
   list: ({ q = '', offset = 0 }: { q?: string; offset?: number } = {}) =>
     call<RecordPage>('GET', `?q=${encodeURIComponent(q)}&offset=${offset}`),
