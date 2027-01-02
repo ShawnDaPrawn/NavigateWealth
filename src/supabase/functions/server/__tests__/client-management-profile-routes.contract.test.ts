@@ -10,7 +10,6 @@
  *   GET/PUT  /super-admin                      (no explicit auth middleware)
  *   POST     /super-admin/enable-personal-client  (requireSuperAdmin)
  *   GET      /all-users
- *   PUT      /users/:userId/metadata
  *   GET      /personal-info                    (query: ?key=...)
  *   POST     /personal-info
  *   PUT      /
@@ -313,30 +312,6 @@ describe('client-management-profile-routes.ts route contracts', () => {
       expect(body.success).toBe(true);
       expect('total' in body).toBe(true);
       expect('totalPages' in body).toBe(true);
-    });
-  });
-
-  // ── PUT /users/:userId/metadata ────────────────────────────────────────────
-  describe('PUT /users/:userId/metadata', () => {
-    it('returns 400 when metadata field is missing', async () => {
-      const res = await profileRouter.request(`/users/${TEST_UUID}/metadata`, {
-        method: 'PUT',
-        body: JSON.stringify({}),
-        headers: { ...AUTH, 'Content-Type': 'application/json' },
-      });
-      expect(res.status).toBe(400);
-    });
-
-    it('returns 200 with { success, user } when metadata is updated', async () => {
-      const res = await profileRouter.request(`/users/${TEST_UUID}/metadata`, {
-        method: 'PUT',
-        body: JSON.stringify({ metadata: { role: 'admin' } }),
-        headers: { ...AUTH, 'Content-Type': 'application/json' },
-      });
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as Record<string, unknown>;
-      expect(body.success).toBe(true);
-      expect('user' in body).toBe(true);
     });
   });
 

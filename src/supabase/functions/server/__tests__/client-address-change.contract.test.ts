@@ -18,6 +18,7 @@ vi.mock('../stderr-logger.ts', async () =>
 );
 vi.mock('../auth-mw.ts', async () => ({
   requireAuth: (await import('./helpers/contract-harness.ts')).makeRoleGate(['client', 'admin']),
+  callerMay: () => true,
 }));
 vi.mock('../rateLimiter.ts', () => ({ checkRateLimit: async () => ({ allowed: true }) }));
 vi.mock('../supabase-sdk.ts', () => ({

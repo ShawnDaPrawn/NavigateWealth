@@ -3,7 +3,6 @@ import { logger } from '../../../../utils/logger';
 import {
   ApiUser,
   GetClientsResponse,
-  UpdateClientMetadataResponse,
   GetClientProfileResponse,
   ProfileData,
   CleanupResult,
@@ -101,23 +100,6 @@ export const clientApi = {
   },
 
   /**
-   * Update client metadata
-   */
-  updateClientMetadata: async (
-    userId: string,
-    metadata: Record<string, unknown>,
-  ): Promise<UpdateClientMetadataResponse> => {
-    try {
-      return await api.put<UpdateClientMetadataResponse>(ENDPOINTS.USER_METADATA(userId), {
-        metadata,
-      });
-    } catch (error) {
-      logger.error('Failed to update client metadata', error, { userId });
-      throw error;
-    }
-  },
-
-  /**
    * Run client data cleanup / maintenance job.
    * Reconciles orphaned profiles, backfills missing accountStatus values.
    */
@@ -160,11 +142,5 @@ export function getClientProfileQueryOptions(userId: string) {
 }
 
 // Export individual functions for convenience
-export const {
-  getClients,
-  fetchClientProfile,
-  updateClientProfile,
-  updateClientMetadata,
-  runCleanup,
-  runKvCleanup,
-} = clientApi;
+export const { getClients, fetchClientProfile, updateClientProfile, runCleanup, runKvCleanup } =
+  clientApi;

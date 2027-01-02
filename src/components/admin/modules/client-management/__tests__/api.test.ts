@@ -160,23 +160,6 @@ describe('clientApi', () => {
     });
   });
 
-  describe('updateClientMetadata', () => {
-    it('puts metadata update and returns response', async () => {
-      const metaResponse = { success: true };
-      mockApiPut.mockResolvedValue(metaResponse);
-      const result = await clientApi.updateClientMetadata('u-001', { tier: 'premium' });
-      expect(result).toEqual(metaResponse);
-      expect(mockApiPut).toHaveBeenCalledWith('profile/users/u-001/metadata', {
-        metadata: { tier: 'premium' },
-      });
-    });
-
-    it('throws on API error', async () => {
-      mockApiPut.mockRejectedValue(new Error('Update failed'));
-      await expect(clientApi.updateClientMetadata('u-001', {})).rejects.toThrow('Update failed');
-    });
-  });
-
   describe('runCleanup', () => {
     it('runs cleanup with dryRun=false by default', async () => {
       mockApiPost.mockResolvedValue({ success: true, processed: 5 });

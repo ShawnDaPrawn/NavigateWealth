@@ -18,9 +18,10 @@ import {
   readSharedEmailLink,
   type SharedEmailLink,
 } from './client-email-identity.ts';
-import { isSuperAdminEmail } from './constants.ts';
+import { resolveTrustedRole, type RoleResolvableUser } from './constants.ts';
+import { isStaffRole } from '../../../shared/personnel-permissions.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
-import { isPersonnelAuthUser } from './client-management-visibility.ts';
+import { isPersonnelAuthUser, type AuthUserLike } from './client-management-visibility.ts';
 
 const log = createModuleLogger('admin-onboarding');
 
@@ -232,11 +233,7 @@ async function findAuthUserByEmail(
   email: string,
 ): Promise<{ id: string; name: string; email: string; isClient: boolean } | null> {
   try {
-    const users = (await listAllAuthUsers(supabase)) as Array<{
-      id?: string;
-      email?: string;
-      user_metadata?: Record<string, unknown>;
-    }>;
+    const users = await listAllAuthUsers(supabase);
 
     const match = users.find((u) => normalizeEmail(u?.email) === normalizeEmail(email));
     if (!match?.id) return null;
@@ -258,7 +255,7 @@ async function findAuthUserByEmail(
       // Whether the caller may offer to re-key this holder. Staff and the super
       // admin hold their addresses for authorization reasons, so the UI must not
       // present "free this address" against them.
-      isClient: await isRekeyableClient({ id: match.id, email: match.email, user_metadata: meta }),
+      isClient: await isRekeyableClient(match),
     };
   } catch (err) {
     log.error('Failed to resolve the holder of a duplicate email', err as Error);
@@ -272,16 +269,11 @@ async function findAuthUserByEmail(
  * Only clients. Re-keying an adviser or admin would change the login of a staff
  * member the admin never meant to touch, and the super admin's address is the
  * allowlist that `isSuperAdminEmail` checks — moving it would revoke their own
- * access. Personnel are identified the same way Client Management identifies
- * them, from the `personnel:profile:` rows rather than from client-editable
- * `user_metadata` alone.
+ * access. Staff are who their account says they are, and whoever Client
+ * Management leaves out of its list because of a `personnel:profile:` row.
  */
-async function isRekeyableClient(user: {
-  id: string;
-  email?: string;
-  user_metadata?: Record<string, unknown>;
-}): Promise<boolean> {
-  if (isSuperAdminEmail(user.email)) return false;
+async function isRekeyableClient(user: AuthUserLike & RoleResolvableUser): Promise<boolean> {
+  if (isStaffRole(resolveTrustedRole(user))) return false;
 
   const personnelProfiles = (await kv.getByPrefix('personnel:profile:')) as Array<
     Record<string, unknown>
@@ -737,7 +729,7 @@ export class AdminClientOnboardingService {
     // allowlist — moving it would revoke their own access. The route takes a
     // raw user id, so this gate is the only thing standing between a mistyped
     // id and either outcome.
-    if (!(await isRekeyableClient({ id: userId, email: user.email, user_metadata: meta }))) {
+    if (!(await isRekeyableClient(user))) {
       return {
         success: false,
         error: 'That address belongs to a staff account and cannot be re-keyed',

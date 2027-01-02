@@ -15,8 +15,8 @@ describe('client-management ENDPOINTS', () => {
     expect(typeof ENDPOINTS.PERSONAL_INFO).toBe('string');
   });
 
-  it('USER_METADATA returns a URL containing the userId', () => {
-    expect(ENDPOINTS.USER_METADATA('user-123')).toContain('user-123');
+  it('CLIENT_RECORD returns a URL containing the userId', () => {
+    expect(ENDPOINTS.CLIENT_RECORD('user-123')).toContain('user-123');
   });
 });
 

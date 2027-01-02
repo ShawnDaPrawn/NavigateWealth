@@ -14,7 +14,7 @@ import { resolveTrustedRole } from './constants.ts';
 import * as kv from './kv_store.tsx';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
 import { noteRequestActor } from './request-context.ts';
-import { isStaffRole } from '../../../shared/personnel-permissions.ts';
+import { isStaffRole, type AssignableModule } from '../../../shared/personnel-permissions.ts';
 import {
   actionFor,
   allows,
@@ -188,6 +188,7 @@ export async function enforceAccountSecurity(
 const VERIFIED_AUTH = 'verifiedAuth';
 /** Where the sign-in check leaves what the caller may do on this route (`callerMay`). */
 const MAY = 'callerMay';
+type May = (needed: Needed, module?: AssignableModule) => boolean;
 
 interface VerifiedAuth {
   user: any;
@@ -310,17 +311,19 @@ async function roleHere(c: Context, { userId, role }: VerifiedAuth): Promise<str
   }
   const open = (needs ?? []).filter((module) => modules?.[module]?.access === true);
   if (!modules || open.length === 0) return WITHOUT_MODULE;
-  const may = (needed: Needed) => allows(open, modules, needed);
+  const may: May = (needed, module) =>
+    allows(module ? open.filter((one) => one === module) : open, modules, needed);
   c.set(MAY, may);
   return may(actionFor(c.req.method, address)) ? role : WITHOUT_ACTION;
 }
 
 /**
  * Whether the caller may also do this, for a route that does more than one thing: saving an
- * article can publish it. Only after `requireAdmin`.
+ * article can publish it. With a module: whether that module lets them, on a route that it
+ * shares with another. Only after `requireAdmin`.
  */
-export const callerMay = (c: Context, needed: Needed): boolean =>
-  (c.get(MAY) as ((needed: Needed) => boolean) | undefined)?.(needed) ?? false;
+export const callerMay = (c: Context, needed: Needed, module?: AssignableModule): boolean =>
+  (c.get(MAY) as May | undefined)?.(needed, module) ?? false;
 
 /**
  * Who sent this request, and which role they have on this route. Throws AuthError on

@@ -2,14 +2,13 @@ import { Hono } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import * as kv from './kv_store.tsx';
-import { asyncHandler } from './error.middleware.ts';
 import {
   shouldIncludeInClientManagement,
   shouldLoadClientManagementProfile,
 } from './client-management-visibility.ts';
 import { listAllAuthUsers } from './auth-admin-list-users.ts';
 import { createServiceClient } from './client-management-utils.ts';
-import { requireAdmin, requireSuperAdmin } from './auth-mw.ts';
+import { requireAdmin } from './auth-mw.ts';
 import { directoryEntryFor } from './client-directory-fields.ts';
 import { normalizeEmail, resolveContactEmail } from './client-email-identity.ts';
 import { readClientDirectory } from './repositories/client-file-repository.ts';
@@ -240,70 +239,5 @@ app.get('/client-record/:userId', requireAdmin, async (c) => {
     return c.json({ error: 'Failed to fetch client', details: getErrMsg(error) }, 500);
   }
 });
-
-/**
- * PUT /users/:userId/metadata
- * Update a client's Supabase Auth user_metadata.
- *
- * §4.2 — Route handler is a thin dispatcher; delegates to Supabase Admin API.
- * §12.2 — Only accessible by authenticated admins.
- *
- * Body: { metadata: Record<string, unknown> }
- * Merges the provided fields into the user's existing user_metadata.
- */
-app.put(
-  '/users/:userId/metadata',
-  requireAdmin,
-  async (c, next) => {
-    const body = await c.req.json().catch(() => ({}));
-    const requestedRole = body?.metadata?.role;
-    if (requestedRole === 'super_admin' || requestedRole === 'super-admin') {
-      return requireSuperAdmin(c, next);
-    }
-    await next();
-  },
-  asyncHandler(async (c) => {
-    const { userId } = c.req.param();
-    if (!userId) {
-      return c.json({ error: 'Missing userId parameter' }, 400);
-    }
-
-    const body = await c.req.json();
-    const metadata = body?.metadata;
-    if (!metadata || typeof metadata !== 'object') {
-      return c.json({ error: 'Request body must include a `metadata` object' }, 400);
-    }
-
-    log.info('Updating user metadata', { userId, fields: Object.keys(metadata) });
-
-    const supabase = createServiceClient();
-
-    const { data, error } = await supabase.auth.admin.updateUserById(userId, {
-      user_metadata: metadata,
-      // If the admin is changing the role, mirror it into app_metadata — the
-      // auth middleware only trusts app_metadata for privileged roles
-      // (user_metadata is client-editable). See resolveTrustedRole.
-      ...(typeof metadata.role === 'string' ? { app_metadata: { role: metadata.role } } : {}),
-    });
-
-    if (error) {
-      log.error('Failed to update user metadata', error, { userId });
-      return c.json(
-        {
-          error: 'Failed to update user metadata',
-          details: getErrMsg(error),
-        },
-        500,
-      );
-    }
-
-    log.success('User metadata updated', { userId });
-
-    return c.json({
-      success: true,
-      user: { id: data.user.id, user_metadata: data.user.user_metadata },
-    });
-  }),
-);
 
 export default app;
