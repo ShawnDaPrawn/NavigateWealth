@@ -24,7 +24,7 @@ function placeInPage(): HTMLElement | null {
   return place instanceof HTMLElement && place !== document.body ? place : null;
 }
 
-/** A tab that opens a window would open it again on getting the focus: the tab open now stands for it. */
+/** A tab that opened a window is left again when the window closes: the tab open now stands for it. */
 function openTab(place: HTMLElement): HTMLElement {
   const tabs = place.closest('[role="tablist"]');
   return tabs?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? place;
