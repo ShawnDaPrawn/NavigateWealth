@@ -47,7 +47,9 @@ const add = (...names: string[]) =>
   fireEvent.change(document.querySelector('input[type=file]')!, {
     target: { files: names.map((name) => new File(['x'], name)) },
   });
-const shown = { record: sampleRecord(), files: [], versions: [], filed: false } as ShownRecord;
+const shown: ShownRecord = {
+  ...{ record: sampleRecord(), files: [], versions: [], filed: false, places: [], signing: null },
+};
 
 beforeEach(() => {
   create.mockReset().mockResolvedValue(shown);

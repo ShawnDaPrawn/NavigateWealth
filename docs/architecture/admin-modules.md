@@ -78,6 +78,13 @@ document itself beside them. The older wizard's server code
 - **Amounts**: one in the assistant's text that is in none of its sources is
   listed for the adviser to check
   ([`figures.ts`](../../src/shared/advice-records/figures.ts)). It may be right.
+- **Signatures**: `record-pdf.ts` returns where each person signs while it draws
+  the page, and [`signing.ts`](../../src/shared/advice-records/signing.ts) turns
+  those boxes into fields for the E-Signature module. The browser gives the issued
+  PDF to that module, links its envelope to the record, and only then has the
+  emails sent. How far the signatures are is read from the envelope each time and
+  never copied. Where the record leaves the decision open, the client chooses
+  while signing.
 - **The model** is the first one in `ask.ts` that the account serves.
   `ADVICE_RECORDS_MODEL` sets another, a Claude one too. Both answer in the
   same JSON schema.

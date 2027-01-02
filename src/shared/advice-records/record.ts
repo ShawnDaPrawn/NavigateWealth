@@ -9,6 +9,7 @@
  * in yet, and `gaps.ts` says which ones those are.
  */
 import type { AdviceContract } from './contract.ts';
+import type { SigningState } from './signing.ts';
 
 export interface Line {
   label: string;
@@ -139,6 +140,8 @@ export interface AdviceRecordSummary {
   topics: string[];
   updatedAt: string;
   finalisedAt: string | null;
+  /** How far its signatures are, in the list. */
+  signing?: SigningState | null;
 }
 
 export interface AdviceRecord extends AdviceRecordSummary {

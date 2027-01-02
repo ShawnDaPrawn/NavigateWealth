@@ -73,6 +73,8 @@ export const SaveSchema = z.object({
 
 export const FinishSchema = z.object({ revision: z.number().int().min(0) });
 
+export const SentSchema = z.object({ envelopeId: z.string().uuid() });
+
 export const WriteSchema = z.object({
   /** Topic ids and `overview`. Left out: everything that is not complete. */
   parts: z.array(z.string().max(80)).max(13).optional(),

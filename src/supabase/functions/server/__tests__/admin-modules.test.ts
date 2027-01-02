@@ -25,6 +25,16 @@ describe('modulesFor', () => {
     expect(main('POST', '/communication/groups')).not.toContain('esign');
   });
 
+  it('lets a Record of Advice go out for signature without E-Sign, and nothing more of it', () => {
+    expect(main('POST', '/esign/envelopes/upload')).toContain('advice-engine');
+    expect(main('POST', '/esign/envelopes/e-1/invites')).toContain('advice-engine');
+    expect(main('GET', '/esign/envelopes/e-1/download')).toContain('advice-engine');
+    for (const other of ['/esign/envelopes', '/esign/envelopes/e-1', '/esign/templates']) {
+      expect(main('GET', other)).toEqual(['esign', 'clients']);
+    }
+    expect(main('POST', '/esign/envelopes/e-1/recall')).toEqual(['esign', 'clients']);
+  });
+
   it('reads a HEAD request as the GET that answers it', () => {
     expect(main('HEAD', '/clients/c-1')).toEqual(main('GET', '/clients/c-1'));
   });

@@ -26,16 +26,9 @@ import {
   TableHeader,
   TableRow,
 } from '../../../../ui/table';
-import { DsButton, DsCard, DsPill, DsState, ErrorState, useConfirm } from '../../../layout/page';
+import { DsButton, DsCard, DsState, ErrorState, useConfirm } from '../../../layout/page';
 import { namesLine } from './namesLine';
-
-function StatusPill({ status }: Pick<AdviceRecordSummary, 'status'>) {
-  return status === 'final' ? (
-    <DsPill tone="ok">Finished</DsPill>
-  ) : (
-    <DsPill tone="info">Draft</DsPill>
-  );
-}
+import { StandPill } from './StandPill';
 
 function Row({
   record,
@@ -72,7 +65,7 @@ function Row({
         <div className="mt-1.5 grid justify-items-start gap-1.5 text-[13px] text-nw-text-3 md:hidden">
           <span>{record.topics.join(', ')}</span>
           <span className="flex flex-wrap items-center gap-2">
-            <StatusPill status={record.status} />
+            <StandPill status={record.status} signing={record.signing} />
             {changed}
           </span>
         </div>
@@ -81,7 +74,7 @@ function Row({
         {record.topics.join(', ')}
       </TableCell>
       <TableCell className="hidden md:table-cell">
-        <StatusPill status={record.status} />
+        <StandPill status={record.status} signing={record.signing} />
       </TableCell>
       <TableCell className="hidden whitespace-normal lg:table-cell">{record.adviserName}</TableCell>
       <TableCell className="hidden md:table-cell">{changed}</TableCell>

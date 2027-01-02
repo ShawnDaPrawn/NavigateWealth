@@ -3,14 +3,16 @@ import type { ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { formatDay, SA_TIME } from '../../../../../shared/formatting/format';
 import { recordReference, type AdviceRecord } from '../../../../../shared/advice-records/record';
+import type { SigningState } from '../../../../../shared/advice-records/signing';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../../../ui/dropdown-menu';
-import { DsButton, DsPill } from '../../../layout/page';
+import { DsButton } from '../../../layout/page';
 import { namesLine } from './namesLine';
+import { StandPill } from './StandPill';
 
 export interface MenuAction {
   label: string;
@@ -21,12 +23,14 @@ export interface MenuAction {
 export function RecordHeader({
   record,
   adviserName,
+  signing,
   saved,
   actions,
   menu,
 }: {
   record: AdviceRecord;
   adviserName: string;
+  signing?: SigningState | null;
   /** "Saved", "Saving". */
   saved?: string;
   actions: ReactNode;
@@ -43,7 +47,7 @@ export function RecordHeader({
     <div className="relative flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
       <div className="grid min-w-0 justify-items-start gap-2">
         <div className="flex items-center gap-3">
-          <DsPill tone={final ? 'ok' : 'info'}>{final ? 'Finished' : 'Draft'}</DsPill>
+          <StandPill status={record.status} signing={signing} />
           {saved && (
             <span className="text-[13px] text-nw-text-3" role="status">
               {saved}

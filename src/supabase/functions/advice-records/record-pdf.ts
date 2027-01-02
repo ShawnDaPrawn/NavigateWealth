@@ -17,8 +17,8 @@ import type {
   AdviceDocument,
   DocumentBlock,
   DocumentSection,
-  SignerRole,
 } from '../../../shared/advice-records/document.ts';
+import type { SignaturePlace } from '../../../shared/advice-records/signing.ts';
 import { FIRM } from '../../../shared/advice-records/standing.ts';
 import {
   ACCENT,
@@ -63,17 +63,6 @@ const byPage = (lines: string[]) =>
   );
 /** A table that is taller than this may start low on a page and run on. */
 const LONG_TABLE = 62;
-
-/** Where somebody signs: the page (from 1), and a box in per cent of the page from its top left. */
-export interface SignaturePlace {
-  role: SignerRole;
-  kind: 'signature' | 'date';
-  page: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
 
 export interface RecordPdf {
   bytes: Uint8Array<ArrayBuffer>;
@@ -360,8 +349,29 @@ class Writer {
     this.y += 2;
   }
 
-  private choices(choices: Array<{ text: string; chosen: boolean }>) {
+  /** A box for the e-signature module to put something in, in per cent of the page. */
+  private place(
+    { role, kind, options }: Pick<SignaturePlace, 'role' | 'kind' | 'options'>,
+    box: { x: number; bottom: number; width: number; height: number },
+  ) {
+    this.places.push({
+      ...{ role, kind, page: this.doc.getNumberOfPages() },
+      x: (box.x / W) * 100,
+      y: ((box.bottom - box.height) / H) * 100,
+      width: (box.width / W) * 100,
+      height: (box.height / H) * 100,
+      ...(options ? { options } : {}),
+    });
+  }
+
+  private choices({ choices, open }: Extract<DocumentBlock, { kind: 'choices' }>) {
     const { doc } = this;
+    if (open) {
+      this.place(
+        { role: 'client', kind: 'choice', options: choices.map(({ text }) => text) },
+        { x: LEFT + 24, bottom: this.y - 2.5, width: WIDTH - 24, height: 6.5 },
+      );
+    }
     this.room(choices.length * 8);
     for (const { text, chosen } of choices) {
       doc.setDrawColor(...INK);
@@ -397,19 +407,8 @@ class Writer {
       setText(doc, 8, MUTED);
       doc.text(as, LEFT, line + 8.3);
       doc.text('Date', dateX, line + 4.5);
-      const page = doc.getNumberOfPages();
-      const place = (kind: SignaturePlace['kind'], x: number, width: number) => {
-        const boxH = kind === 'signature' ? 12 : 7;
-        this.places.push({
-          ...{ role, kind, page },
-          x: (x / W) * 100,
-          y: ((line - boxH) / H) * 100,
-          width: (width / W) * 100,
-          height: (boxH / H) * 100,
-        });
-      };
-      place('signature', LEFT, signW);
-      place('date', dateX, dateW);
+      this.place({ role, kind: 'signature' }, { x: LEFT, bottom: line, width: signW, height: 12 });
+      this.place({ role, kind: 'date' }, { x: dateX, bottom: line, width: dateW, height: 7 });
       this.y += height;
     }
     this.y += 4;
@@ -434,7 +433,7 @@ class Writer {
       case 'small':
         return this.small(block.items);
       case 'choices':
-        return this.choices(block.choices);
+        return this.choices(block);
     }
   }
 

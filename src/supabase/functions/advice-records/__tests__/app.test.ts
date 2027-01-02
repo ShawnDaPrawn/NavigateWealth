@@ -7,6 +7,11 @@ import type { Context } from 'npm:hono';
 const h = vi.hoisted(() => ({
   documents: new Map<string, Record<string, unknown>>(),
   audited: [] as Array<Record<string, unknown>>,
+  kv: new Map<string, unknown>(),
+}));
+vi.mock('../../server/kv_store.tsx', () => ({
+  get: async (key: string) => h.kv.get(key) ?? null,
+  mget: async (keys: string[]) => keys.map((key) => h.kv.get(key)),
 }));
 vi.mock('../../server/admin-audit-service.ts', () => ({
   AdminAuditService: { record: async (entry: Record<string, unknown>) => h.audited.push(entry) },
@@ -78,6 +83,7 @@ function memoryStore() {
         finalisedAt: null,
         pdfPath: null,
         filedAt: null,
+        envelopeId: null,
         places: [],
       };
       rows.set(row.id, structuredClone(row));
@@ -89,6 +95,19 @@ function memoryStore() {
         ...{ content, status: 'final', finalisedAt: at, pdfPath: pdf.path, places: pdf.places },
       }),
     filed: async (id, at) => void rows.set(id, { ...rows.get(id)!, filedAt: at }),
+    sentIn: async (id, envelopeId, before) => {
+      const row = rows.get(id)!;
+      if (row.envelopeId !== before) return false;
+      rows.set(id, { ...row, envelopeId });
+      return true;
+    },
+    envelopesOf: async (ids) =>
+      new Map(
+        ids.flatMap((id) => {
+          const envelopeId = rows.get(id)?.envelopeId;
+          return envelopeId ? [[id, envelopeId] as const] : [];
+        }),
+      ),
     remove: async (id) => void rows.delete(id),
   };
   return { store, rows };
@@ -188,6 +207,7 @@ function setup(ask?: Ask) {
 
 beforeEach(() => {
   h.documents.clear();
+  h.kv.clear();
   h.audited.length = 0;
 });
 
@@ -304,7 +324,7 @@ describe('finishing a record', () => {
     const answer = await call('POST', `/${id}/finish`, { revision: 0 });
     expect(answer.status).toBe(200);
     expect(await answer.json()).toMatchObject({ filed: true, record: { status: 'final' } });
-    expect(rows.get(id)!.places).toHaveLength(6);
+    expect(rows.get(id)!.places).toHaveLength(7);
 
     const document = new Uint8Array(await (await call('GET', `/${id}/pdf`)).arrayBuffer());
     for (const client of ['cedar', 'maple']) {
@@ -385,6 +405,88 @@ describe('finishing a record', () => {
       ...['advice_record_started', 'advice_record_finished', 'advice_record_version'],
     ]);
     expect(JSON.stringify(h.audited)).not.toContain('Cedar');
+  });
+});
+
+describe('the signatures of a finished record', () => {
+  const ENVELOPE = '11111111-1111-4111-8111-111111111111';
+  const LATER = '22222222-2222-4222-8222-222222222222';
+  /** The e-signature module's own records, as it keeps them. */
+  const envelope = (id: string, status: string, client_id = 'cedar') => {
+    h.kv.set(`esign:envelope:${id}`, { id, status, client_id });
+    h.kv.set(`esign:envelope:${id}:signers`, [`${id}-2`, `${id}-1`]);
+    h.kv.set(`esign:signer:${id}-1`, { name: 'Cedar Example', order: 1, status: 'viewed' });
+    h.kv.set(`esign:signer:${id}-2`, { name: 'Avery Adviser', order: 2, status: 'pending' });
+  };
+  const finished = async () => {
+    const made = setup();
+    const { id } = await made.start();
+    await made.call('POST', `/${id}/finish`, { revision: 0 });
+    return { ...made, id };
+  };
+
+  it('are read from the e-signature module each time, for the page and the list', async () => {
+    const { call, id } = await finished();
+    envelope(ENVELOPE, 'draft');
+    const linked = await (await call('POST', `/${id}/envelope`, { envelopeId: ENVELOPE })).json();
+    expect(linked.signing).toMatchObject({ envelopeId: ENVELOPE, state: null });
+
+    envelope(ENVELOPE, 'completed');
+    const signed = { status: 'signed', signed_at: '2026-06-02T08:00:00.000Z' };
+    h.kv.set(`esign:signer:${ENVELOPE}-1`, { name: 'Cedar Example', order: 1, ...signed });
+    h.kv.set(`esign:envelope:${ENVELOPE}:fields`, ['f1', 'f2']);
+    h.kv.set('esign:field:f1', { type: 'signature', value: 'data:image/png;base64,AA' });
+    h.kv.set('esign:field:f2', { type: 'radio', value: 'I do not want to go ahead now.' });
+    const { signing, places } = await (await call('GET', `/${id}`)).json();
+    expect(places.length).toBeGreaterThan(3);
+    expect(signing).toEqual({
+      ...{ envelopeId: ENVELOPE, state: 'signed', decision: 'I do not want to go ahead now.' },
+      people: [
+        { name: 'Cedar Example', state: 'signed', at: '2026-06-02T08:00:00.000Z' },
+        { name: 'Avery Adviser', state: 'waiting', at: null },
+      ],
+    });
+    expect((await (await call('GET', '')).json()).items[0].signing).toBe('signed');
+  });
+
+  it('are asked for once: a document that is out or signed is not put up again', async () => {
+    const { call, id } = await finished();
+    envelope(ENVELOPE, 'draft');
+    envelope(LATER, 'draft');
+    const put = async (envelopeId: string) =>
+      (await call('POST', `/${id}/envelope`, { envelopeId })).status;
+    expect(await put(ENVELOPE)).toBe(200);
+    for (const status of ['sent', 'partially_signed', 'completed']) {
+      envelope(ENVELOPE, status);
+      expect(await put(LATER), status).toBe(409);
+    }
+    envelope(ENVELOPE, 'declined');
+    expect(await put(LATER)).toBe(200);
+  });
+
+  it('are asked for in one envelope when two windows send at the same moment', async () => {
+    const { call, id } = await finished();
+    envelope(ENVELOPE, 'draft');
+    envelope(LATER, 'draft');
+    const put = async (envelopeId: string): Promise<string> =>
+      (await (await call('POST', `/${id}/envelope`, { envelopeId })).json()).signing.envelopeId;
+    const [first, second] = await Promise.all([put(ENVELOPE), put(LATER)]);
+    expect(second).toBe(first);
+    // Also later, for as long as the first one has not gone out.
+    expect(await put(first === ENVELOPE ? LATER : ENVELOPE)).toBe(first);
+  });
+
+  it('cannot be another client’s document, one that is out already, or a draft’s', async () => {
+    const { call, start, id } = await finished();
+    envelope(ENVELOPE, 'draft', 'somebody-else');
+    envelope(LATER, 'sent');
+    for (const envelopeId of [ENVELOPE, LATER, crypto.randomUUID(), 'nothing']) {
+      expect((await call('POST', `/${id}/envelope`, { envelopeId })).status).toBe(400);
+    }
+    envelope(ENVELOPE, 'draft');
+    const draft = await start();
+    const answer = await call('POST', `/${draft.id}/envelope`, { envelopeId: ENVELOPE });
+    expect(answer.status).toBe(400);
   });
 });
 
