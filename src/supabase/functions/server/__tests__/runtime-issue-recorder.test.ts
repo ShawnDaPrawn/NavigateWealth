@@ -61,6 +61,7 @@ import {
   scheduleRuntimeServerIssue,
   getRuntimeServerIssues,
 } from '../quality-issues-runtime-server.ts';
+import { MAX_REFUSALS_A_MINUTE } from '../refused-jobs.ts';
 
 const anError = (name: string) => Object.assign(new Error(`${name} failed`), { name });
 
@@ -161,6 +162,71 @@ describe('one row per issue, and one event per occurrence', () => {
     });
     expect(recordedEvents[1].requestIds).toEqual(['req-87654321']);
     expect(recordedEvents[0].fingerprint).toBe(recordedEvents[1].fingerprint);
+  });
+});
+
+describe('a scheduled job that was refused', () => {
+  const MAIN = '/make-server-91ed8379';
+  const refused = (path: string, statusCode = 401, words = 'Unauthorized — cron auth required') =>
+    recordRuntimeServerIssue({
+      refusedJob: true,
+      responseBody: JSON.stringify({ error: words }),
+      path,
+      method: 'POST',
+      statusCode,
+    });
+  const titles = async () =>
+    (await getRuntimeServerIssues()).map((issue) => `${issue.title} × ${issue.occurrences}`).sort();
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is one entry for each status, which keeps every job among its events', async () => {
+    vi.setSystemTime('2027-01-02T04:00:00Z');
+    await refused(`${MAIN}/esign/cron/expiry-sweep`);
+    await refused(`${MAIN}/calendar-digest/send-daily`);
+    await refused('/wills/jobs/gone', 404, 'Not found');
+
+    expect(await titles()).toEqual([
+      'Scheduled job refused (401): POST /calendar-digest/send-daily × 2',
+      'Scheduled job refused (404): POST /wills/jobs/gone × 1',
+    ]);
+    const entries = Object.fromEntries(
+      (await getRuntimeServerIssues()).map((issue) => [issue.ruleId, issue]),
+    );
+    expect(entries['http-401']).toMatchObject({
+      summary:
+        'The server refused a scheduled job, so it did nothing: Unauthorized — cron auth required. ' +
+        'Job: POST /calendar-digest/send-daily.',
+      likelyCause: 'The job sends another token than the server expects.',
+      area: 'Scheduled jobs',
+      priority: 'high',
+    });
+    expect(entries['http-404'].likelyCause).toBe(
+      'The job calls an address that was changed or taken out.',
+    );
+    expect(recordedEvents.map(({ kind, path }) => [kind, path])).toEqual([
+      ['scheduled-job-refused', `${MAIN}/esign/cron/expiry-sweep`],
+      ['scheduled-job-refused', `${MAIN}/calendar-digest/send-daily`],
+      ['scheduled-job-refused', '/wills/jobs/gone'],
+    ]);
+  });
+
+  it('is written down only so often a minute: anybody can send such a request', async () => {
+    vi.setSystemTime('2027-01-02T05:00:00Z');
+    for (let n = 0; n < MAX_REFUSALS_A_MINUTE + 25; n += 1) await refused(`/made-up/${n}`, 404);
+    expect(recordedEvents).toHaveLength(MAX_REFUSALS_A_MINUTE);
+
+    vi.setSystemTime('2027-01-02T05:01:00Z');
+    await refused(`${MAIN}/esign/cron/expiry-sweep`);
+    expect(recordedEvents).toHaveLength(MAX_REFUSALS_A_MINUTE + 1);
+    // A failure of the server itself is never held back.
+    await recordRuntimeServerIssue({ error: anError('RealError'), path: '/a', statusCode: 500 });
+    expect(recordedEvents).toHaveLength(MAX_REFUSALS_A_MINUTE + 2);
   });
 });
 

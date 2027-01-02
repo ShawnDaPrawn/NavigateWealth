@@ -50,6 +50,7 @@ import { resolveAllowedOrigins } from './cors-origin.ts';
 import { mountCoreRoutes } from './mount-core.ts';
 import { mountFnaRoutes } from './mount-fna.ts';
 import { mountModuleRoutes } from './mount-modules.ts';
+import { isRefusedJob } from './refused-jobs.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 
 /** Reported by all three health probes. Single source so they cannot drift. */
@@ -244,6 +245,9 @@ async function recordStaffRequest(c: Context, requestContext: RequestContext): P
  * Recording happens here, at the root, because only here is the FULL path
  * known — lazily-mounted sub-routers see a stripped one.
  *
+ * A scheduled job that is refused (4xx) is recorded as well: see
+ * `refused-jobs.ts`.
+ *
  * Never blocks and never throws: the recorder is imported on demand (it is not
  * part of the boot payload), keeps its KV write alive past the response with
  * `EdgeRuntime.waitUntil`, and any failure is swallowed. Monitoring must not
@@ -263,13 +267,17 @@ export async function observeServerErrorResponse(
       // Immutable headers: harmless, the marker carries nothing sensitive.
     }
   }
-  if (response.status < 500 || alreadyRecorded || c.req.method === 'OPTIONS') return;
+  const refusedJob = isRefusedJob(c);
+  if ((response.status < 500 && !refusedJob) || alreadyRecorded || c.req.method === 'OPTIONS') {
+    return;
+  }
 
   try {
     const { scheduleRuntimeServerIssue, readErrorBody } =
       await import('./quality-issues-runtime-server.ts');
     const clone = requestContext.capturedError ? null : response.clone();
     await scheduleRuntimeServerIssue({
+      refusedJob,
       error: requestContext.capturedError,
       responseBody: clone ? readErrorBody(clone) : undefined,
       path: new URL(c.req.url).pathname,

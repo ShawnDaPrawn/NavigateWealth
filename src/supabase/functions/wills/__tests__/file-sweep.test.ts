@@ -37,6 +37,7 @@ vi.mock('../../server/supabase-sdk.ts', () => ({
   createClient: () => ({ rpc: async () => ({ data: false, error: null }) }),
 }));
 
+import { scheduleRuntimeServerIssue } from '../../server/quality-issues-runtime-server.ts';
 import { createWillsApp } from '../app';
 import {
   createSupabaseUnclaimedFiles,
@@ -64,11 +65,13 @@ function setUp({ cron = true, unclaimed = listing([GONE]) } = {}) {
     unclaimed,
     allowCron: async () => cron,
   });
-  const sweep = () => app.request('/wills/jobs/sweep-files', { method: 'POST' });
+  const sweep = (headers = {}) =>
+    app.request('/wills/jobs/sweep-files', { method: 'POST', headers });
   return { files, sweep, unclaimed };
 }
 
 beforeEach(() => {
+  vi.mocked(scheduleRuntimeServerIssue).mockClear();
   rpc.calls.length = 0;
   rpc.answer = { data: [], error: null };
   for (const method of ['log', 'warn', 'error'] as const) {
@@ -98,6 +101,21 @@ describe('POST /wills/jobs/sweep-files', () => {
     expect(await response.json()).toMatchObject({ code: 'CRON_AUTH_REQUIRED' });
     expect(unclaimed.list).not.toHaveBeenCalled();
     expect(files.stored.has(GONE)).toBe(true);
+  });
+
+  it('puts a scheduled run that is refused on the Issues screen, and no other caller', async () => {
+    const { sweep } = setUp({ cron: false });
+    await sweep();
+    expect(scheduleRuntimeServerIssue).not.toHaveBeenCalled();
+
+    await sweep({ 'user-agent': 'pg_net/0.19.5' });
+    expect(scheduleRuntimeServerIssue).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        refusedJob: true,
+        path: '/wills/jobs/sweep-files',
+        statusCode: 401,
+      }),
+    );
   });
 
   it('is not reached by a signed-in session alone: the real check wants the token', async () => {

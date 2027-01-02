@@ -707,6 +707,24 @@ describe('createApp: every 5xx reaches the issues dashboard', () => {
     expect(scheduleRuntimeServerIssue).not.toHaveBeenCalled();
   });
 
+  it('records a scheduled job that is refused: the database that asks never looks', async () => {
+    const app = createApp({ mounts: [failingMount] });
+    const headers = { 'user-agent': 'pg_net/0.19.5' };
+
+    await get(app, PREFIX, { headers });
+    expect(scheduleRuntimeServerIssue).not.toHaveBeenCalled();
+    await get(app, `${PREFIX}/not-found`, { headers });
+
+    expect(scheduleRuntimeServerIssue).toHaveBeenCalledTimes(1);
+    const input = vi.mocked(scheduleRuntimeServerIssue).mock.calls[0][0];
+    expect(input).toMatchObject({
+      refusedJob: true,
+      path: `${PREFIX}/not-found`,
+      statusCode: 404,
+    });
+    await expect(input.responseBody).resolves.toContain('nope');
+  });
+
   it('never sends the internal already-recorded marker to the caller', async () => {
     const res = await get(createApp({ mounts: [failingMount] }), `${PREFIX}/thrown`);
     expect(res.headers.get('x-nw-issue-recorded')).toBeNull();

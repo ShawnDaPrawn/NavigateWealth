@@ -4,9 +4,17 @@ Audited 2026-08-25 against production (`vpjmdsltwrnpefzcgdmz`). **13 of the 15
 active jobs were not doing their work** — silently, and several had never worked
 at all. Only the two `publications` jobs were confirmed healthy.
 
-This runbook exists because nothing in the system says so: a scheduled job that
-fails produces no user-visible error, no alert, and — critically — is still
-recorded as `succeeded` by pg_cron.
+This runbook exists because nothing in the system said so: a scheduled job that
+fails produces no user-visible error, and — critically — is still recorded as
+`succeeded` by pg_cron.
+
+Since January 2027 a run that one of our functions refuses (4xx) or fails (5xx)
+is an entry on the Issues screen. The refused ones read "Scheduled job refused"
+(`src/supabase/functions/server/refused-jobs.ts`): one entry for each status,
+with every job it happened to among its events. What still shows nowhere is a run
+that never reaches our code: SQL that fails before it sends (query A), a function
+that does not start or goes over its limits (query C), and a job that is switched
+off or missing.
 
 ## The trap that hides all of this
 
