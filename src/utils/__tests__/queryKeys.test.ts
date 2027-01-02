@@ -161,14 +161,10 @@ describe('advice engine / will chat', () => {
       'search-clients',
       't',
     ]);
-    expect(adviceEngineKeys.roa.drafts()).toEqual(['roa', 'drafts']);
-    expect(adviceEngineKeys.roa.draft('d1')).toEqual(['roa', 'draft', 'd1']);
-    expect(adviceEngineKeys.roa.modules()).toEqual(['roa', 'modules']);
-    expect(adviceEngineKeys.roa.moduleContracts()).toEqual(['roa', 'module-contracts', {}]);
-    expect(adviceEngineKeys.roa.moduleContract('m1')).toEqual(['roa', 'module-contract', 'm1']);
-    expect(adviceEngineKeys.roa.moduleContractSchema()).toEqual(['roa', 'module-contract-schema']);
-    expect(adviceEngineKeys.roa.clientContext('c1')).toEqual(['roa', 'client-context', 'c1']);
-    expect(adviceEngineKeys.client('c1')).toEqual(['client', 'c1']);
+    expect(adviceEngineKeys.records.contracts()).toEqual(['advice-records', 'contracts']);
+    expect(adviceEngineKeys.records.list('smith')).toEqual(['advice-records', 'list', 'smith']);
+    expect(adviceEngineKeys.records.record('r1')).toEqual(['advice-records', 'record', 'r1']);
+    expect(adviceEngineKeys.records.pdf('r1', 3)).toEqual(['advice-records', 'pdf', 'r1', 3]);
     expect(adviceEngineKeys.personnel()).toEqual(['personnel']);
   });
   it('willChatKeys', () => {

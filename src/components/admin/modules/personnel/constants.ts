@@ -236,7 +236,11 @@ export const MODULE_CAPABILITIES: Record<AdminModule, CapabilityMeta[]> = {
     },
   ],
   'advice-engine': [
-    { key: 'create', label: 'Create', description: 'Start new AI conversations & RoAs' },
+    {
+      key: 'create',
+      label: 'Create',
+      description: 'Start new AI conversations and Records of Advice',
+    },
     { key: 'edit', label: 'Edit', description: 'Modify drafts and settings' },
     { key: 'export', label: 'Export', description: 'Export advice documents' },
   ],

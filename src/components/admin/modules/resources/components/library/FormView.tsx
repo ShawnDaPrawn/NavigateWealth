@@ -26,7 +26,7 @@ import { recordBoxes } from './recordBoxes';
 import { FillSummary } from './FillSummary';
 import { FitToWidth, FormPages } from './FormPages';
 import { givenAnswers } from './givenAnswers';
-import type { DrawState } from './PdfPreview';
+import type { DrawState } from '../../../../../shared/pdf/PdfPreview';
 import { TypedAnswers } from './TypedAnswers';
 import { UploadedFormFillNote } from './UploadedFillNote';
 import {

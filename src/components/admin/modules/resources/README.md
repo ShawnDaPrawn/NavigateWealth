@@ -18,7 +18,7 @@ Compliance module**, where staff now find them (moved 2026-11):
   The list also holds the PDFs uploaded as a provider made them
   (`hooks/useUploadedForms.ts`, the `/form-templates` routes): each opens on
   its own page (`library/UploadedFormView.tsx`), which draws the PDF with
-  pdf.js (`library/PdfPreview.tsx`) and fills it from a client's record on
+  pdf.js (`shared/pdf/PdfPreview.tsx`) and fills it from a client's record on
   the server. Its "Link the boxes" opens `?link=<id>`
   (`library/LinkBoxesView.tsx`), where each box is linked to a detail of the
   client record; Tools › Form Mapping Studio links the same boxes. Ticked with built

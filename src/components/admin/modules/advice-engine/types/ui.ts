@@ -6,7 +6,7 @@
  */
 import { type ApiKeyStatus } from './chat';
 import { type Client } from './clients';
-import { type ClientSearchResult } from './conversation';
+import { type ClientSearchResult } from './clients';
 import { type Message } from './messaging';
 
 // UI Component Props Types

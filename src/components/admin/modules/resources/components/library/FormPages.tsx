@@ -24,7 +24,7 @@ import { Loader2 } from 'lucide-react';
 import type { FormDefinition } from '../../types';
 import type { PickedClient } from './clientRecord';
 import { isUploaded } from './formLibrary';
-import type { DrawState } from './PdfPreview';
+import type { DrawState } from '../../../../../shared/pdf/PdfPreview';
 
 const DynamicFormRenderer = React.lazy(() => import('../DynamicFormRenderer'));
 const LetterRenderer = React.lazy(() =>

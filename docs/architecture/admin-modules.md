@@ -31,7 +31,7 @@ the source for conventions shared by every module.
 
 ## Advice and financial analysis
 
-- [advice-engine](../../src/components/admin/modules/advice-engine/) — Check both the active contract and its fallback when changing evidence requirements or document sections. [Contract runtime](../../src/components/admin/modules/advice-engine/roaModuleRuntime.ts)
+- [advice-engine](../../src/components/admin/modules/advice-engine/) — Nothing in a Record of Advice may stop it from being finished. [Records of Advice](#records-of-advice)
 - [fna](../../src/components/admin/modules/fna/) — The shared shell owns the four steps and the publish flow. [Shared wizard guide](fna-wizards.md)
 - [estate-planning-fna](../../src/components/admin/modules/estate-planning-fna/) — Check that changing the estate analysis preserves the link from the client record to its published version. [Shared wizard guide](fna-wizards.md)
 - [investment-ina](../../src/components/admin/modules/investment-ina/) — The visible label is Goals. Stored identifiers and routes keep the INA name. [Shared wizard guide](fna-wizards.md)
@@ -42,9 +42,16 @@ the source for conventions shared by every module.
 
 ### Records of Advice
 
-The `advice-records` function holds the Records of Advice. The screens in
-`advice-engine` still use the older wizard (`/advice-engine/roa/*` on the main
-function) until they are replaced.
+The screens are in [`advice-engine/records/`](../../src/components/admin/modules/advice-engine/records/)
+and talk to the `advice-records` function only. A record is one page with its own
+address: what is still open, the files and notes, each part of the text, and the
+document itself beside them. The older wizard's server code
+(`/advice-engine/roa/*` on the main function) has no screen any more.
+
+- **Saving** ([`useRecordDraft.ts`](../../src/components/admin/modules/advice-engine/records/useRecordDraft.ts))
+  happens while the adviser types, one save at a time, on the revision it was
+  made from. A record that somebody else changed is never overwritten: the
+  screen says so and offers the newest.
 
 - **Contracts**: [`src/shared/advice-records/contracts/`](../../src/shared/advice-records/contracts/),
   one per kind of advice. Each holds what to ask, explain, compare, price and

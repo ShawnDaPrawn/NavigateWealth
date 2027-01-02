@@ -1,24 +1,9 @@
 import React, { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import {
-  ChevronLeft,
-  Copy,
-  Download,
-  Fingerprint,
-  KeyRound,
-  Loader2,
-  MoreHorizontal,
-  RefreshCw,
-} from 'lucide-react';
+import { ChevronLeft, Copy, Download, Loader2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSearchParams } from 'react-router';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
 import { ErrorState, NavTabsList, NavTabsTrigger, useUrlState } from '../../../layout/page';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../../../../ui/dropdown-menu';
 import {
   Dialog,
   DialogContent,
@@ -38,20 +23,20 @@ import {
   usePageTakeoverActive,
   type PageTakeoverValue,
   type TakeoverLevel,
+  type Crumb,
 } from '../../../layout/page';
-import type { Crumb } from '../../../layout/page';
 import { Client } from '../types';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { communicationApi } from '../../communication';
 import { clientKeys } from '../hooks/queryKeys';
 import { getClientProfileQueryOptions } from '../api';
-import { NotesAPI } from '../../notes';
-import { NOTES_STALE_TIME } from '../../notes';
+import { NOTES_STALE_TIME, NotesAPI } from '../../notes';
 import { noteKeys } from '../../../../../utils/queryKeys';
 import { esignApi, esignKeys, QUERY_GC_TIME, QUERY_STALE_TIME } from '../../esign';
 import type { FNAListFocus } from '../../fna';
 import { AskVascoPortalTab } from './AskVascoPortalTab';
 import { ClientAvatar } from './ClientAvatar';
+import { ClientMoreActions } from './ClientMoreActions';
 import { useOptionalUnsavedChangesRegistry } from '../../../../shared/unsaved-changes';
 import { Button } from '../../../../ui/button';
 import { Skeleton } from '../../../../ui/skeleton';
@@ -579,23 +564,11 @@ function ClientWorkspace({
             )}
             Download PDF
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon" aria-label="More actions">
-                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setKeysOpen(true)}>
-                <KeyRound className="mr-2 h-4 w-4" aria-hidden="true" />
-                Key inspector
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void copyText(client.id, 'Internal ID')}>
-                <Fingerprint className="mr-2 h-4 w-4" aria-hidden="true" />
-                Copy internal ID
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ClientMoreActions
+            client={client}
+            onOpenKeys={() => setKeysOpen(true)}
+            onCopyId={() => void copyText(client.id, 'Internal ID')}
+          />
         </div>
       </header>
 
