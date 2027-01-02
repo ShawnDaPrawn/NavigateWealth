@@ -453,7 +453,7 @@ class APIClient {
     const send = () => this.request<T>(method, endpoint, data, options);
     // One that can be called off belongs to whoever sent it.
     if (options?.signal) return send();
-    return this.repeatedWrites.once(endpoint, describeWrite(method, data), send);
+    return this.repeatedWrites.once(endpoint, describeWrite(method, data, options), send);
   }
 
   /**

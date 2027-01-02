@@ -81,17 +81,36 @@ it('sends on, off and on again, because the last one decides', async () => {
   ]);
 });
 
-it('uploads a file once, and another file as well', async () => {
-  const upload = (name: string) => {
+it('uploads a file once, and another one of the same name and size as well', async () => {
+  const scan = () => new File(['%PDF'], 'scan.pdf', { type: 'application/pdf' });
+  const upload = (file: File) => {
     const form = new FormData();
-    form.append('file', new File(['%PDF'], name, { type: 'application/pdf' }));
+    form.append('file', file);
     return api.post('/documents/upload', form);
   };
-  void upload('bank-letter.pdf');
-  void upload('bank-letter.pdf');
+  const chosen = scan();
+  void upload(chosen);
+  void upload(chosen);
   await onTheirWay(1);
-  void upload('id-copy.pdf');
+  void upload(scan());
   await onTheirWay(2);
+});
+
+it('tells two writes apart that say in their options what is meant', async () => {
+  const remove = (policyId: string) =>
+    api.delete('/integrations/policy-documents', { body: JSON.stringify({ policyId }) });
+  void remove('p1');
+  void remove('p1');
+  await onTheirWay(1);
+  void remove('p2');
+  await onTheirWay(2);
+
+  const send = (key: string) => api.post('/letters', {}, { headers: { 'Idempotency-Key': key } });
+  void send('a');
+  void send('a');
+  await onTheirWay(3);
+  void send('b');
+  await onTheirWay(4);
 });
 
 it('gives each press a file it can read', async () => {

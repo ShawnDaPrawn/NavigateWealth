@@ -18,15 +18,21 @@ interface SentWrite {
   repeated: boolean;
 }
 
-/** What is asked for, in words that can be compared. A file goes by its name, type and size. */
-export function describeWrite(method: string, data: unknown): string {
-  const said =
-    data instanceof FormData
-      ? [...data].map(([name, value]) =>
-          typeof value === 'string' ? [name, value] : [name, value.name, value.type, value.size],
-        )
-      : data;
-  return `${method} ${JSON.stringify(said)}`;
+/** Two files can have one name, type and size. So each gets a number, and only the very same one is the same. */
+const files = new WeakMap<Blob, number>();
+let filesSeen = 0;
+
+function inWords(sent: unknown): unknown {
+  if (sent instanceof FormData) return [...sent].map(([name, value]) => [name, inWords(value)]);
+  if (!(sent instanceof Blob)) return sent;
+  if (!files.has(sent)) files.set(sent, ++filesSeen);
+  return { file: files.get(sent) };
+}
+
+/** Everything that is sent, in words that can be compared. The options can hold a body and headers too. */
+export function describeWrite(method: string, data: unknown, options?: RequestInit): string {
+  const headers = [...new Headers(options?.headers)];
+  return JSON.stringify([method, inWords(data), inWords(options?.body), headers]);
 }
 
 export class RepeatedWrites {

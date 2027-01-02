@@ -2,7 +2,7 @@
  * External Form Templates - upload PDFs, map fields, fill from client data.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { FileUp, Loader2, Sparkles } from 'lucide-react';
 import { Link } from 'react-router';
@@ -158,22 +158,32 @@ export function FormTemplatesModule({
   };
 
   /**
-   * Saves every field of a template. They stand on the screen at once: a field that is
-   * mapped while the one before is still being saved adds to it, and does not undo it.
+   * Saves every field of a template. They stand on the screen at once, so a field that is
+   * mapped while the one before is still being saved adds to it. The saves go out one after
+   * another, and each brings what the ones before may have failed to bring. So the screen
+   * waits for the last one: then it shows what is stored.
    */
-  const saveFields = async (id: string, fields: FormTemplateRecord['fields']) => {
+  const lastSave = useRef(new Map<string, Promise<boolean>>());
+  const saveFields = (id: string, fields: FormTemplateRecord['fields']) => {
     const show = (change: Partial<FormTemplateRecord>) =>
       setTemplates((prev) => prev.map((one) => (one.id === id ? { ...one, ...change } : one)));
     show({ fields });
-    try {
-      const { status, updatedAt } = await updateTemplateMappings(id, fields);
-      show({ status, updatedAt });
-      forgetFormsPageCopy();
-      return true;
-    } catch {
-      await loadTemplates();
-      return false;
-    }
+    const before = lastSave.current.get(id);
+    const save: Promise<boolean> = (async () => {
+      await before;
+      const isLast = () => lastSave.current.get(id) === save;
+      try {
+        const saved = await updateTemplateMappings(id, fields);
+        if (isLast()) show(saved);
+        forgetFormsPageCopy();
+        return true;
+      } catch {
+        if (isLast()) await loadTemplates();
+        return false;
+      }
+    })();
+    lastSave.current.set(id, save);
+    return save;
   };
 
   const handleAutoMap = async () => {

@@ -115,7 +115,7 @@ it('requires a name and PDF, preserves the upload on failure, then opens the new
   expect(forms.updateTemplateMappings).not.toHaveBeenCalled();
 });
 
-it('keeps a field mapped a moment ago when the next one is mapped, and shows what is stored after a failure', async () => {
+it('saves fields mapped right after each other one by one, and each brings the ones before', async () => {
   const fields = ['First', 'Last'].map((label) => ({
     id: label,
     label,
@@ -123,28 +123,48 @@ it('keeps a field mapped a moment ago when the next one is mapped, and shows wha
     type: 'text',
   }));
   forms.listFormTemplates.mockResolvedValue([{ ...template, fields }]);
+  const saves: Array<{ done: () => void; fail: () => void }> = [];
+  forms.updateTemplateMappings.mockImplementation(
+    (_id: string, mapped: unknown) =>
+      new Promise((done, fail) => {
+        saves.push({
+          done: () => done({ ...template, fields: mapped }),
+          fail: () => fail(new Error('Offline')),
+        });
+      }),
+  );
   open();
   const field = (label: string) =>
     screen.findByRole('combobox', { name: `Client data for ${label}` });
+  const shown = async () => [(await field('First')).textContent, (await field('Last')).textContent];
   const map = async (label: string, to: string) => {
     fireEvent.keyDown(await field(label), { key: 'Enter' });
     fireEvent.click(screen.getByRole('option', { name: to }));
   };
-  let fail = (_reason: Error) => {};
-  forms.updateTemplateMappings.mockReturnValueOnce(new Promise((_done, no) => (fail = no)));
+
+  // The first one is lost on the way. The second brings it along, so nothing is put back.
   await map('First', 'First name');
-  forms.updateTemplateMappings.mockResolvedValueOnce({ status: 'ready', updatedAt: 'now' });
   await map('Last', 'Last name');
+  expect(saves).toHaveLength(1);
+  saves[0].fail();
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to save mapping'));
   expect(forms.updateTemplateMappings).toHaveBeenLastCalledWith('t1', [
     { ...fields[0], canonicalKey: 'profile_first_name' },
     { ...fields[1], canonicalKey: 'profile_last_name' },
   ]);
+  expect(await shown()).toEqual(['First name', 'Last name']);
+  saves[1].done();
   await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Field mapping saved'));
-  expect((await field('First')).textContent).toBe('First name');
+  expect(await shown()).toEqual(['First name', 'Last name']);
+  expect(forms.listFormTemplates).toHaveBeenCalledOnce();
 
-  fail(new Error('Offline'));
-  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to save mapping'));
-  expect((await field('First')).textContent).toBe('Not mapped');
+  // Nothing comes after this one, so the screen shows what is stored.
+  await map('Last', 'Not mapped');
+  await waitFor(() => expect(saves).toHaveLength(3));
+  saves[2].fail();
+  await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+  expect(forms.listFormTemplates).toHaveBeenCalledTimes(2);
+  expect(await shown()).toEqual(['Not mapped', 'Not mapped']);
 });
 
 it('retries a linked client preview without filling, downloading or applying changes', async () => {
