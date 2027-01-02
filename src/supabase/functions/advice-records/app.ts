@@ -77,7 +77,8 @@ import {
   type RecordStore,
   type StoredRecord,
 } from './record-store.ts';
-import { CreateSchema, FinishSchema, SaveSchema, WriteSchema } from './schemas.ts';
+import { CreateSchema, FinishSchema, SaveSchema, SentSchema, WriteSchema } from './schemas.ts';
+import { envelopes as storedEnvelopes, type EnvelopeRead, type Envelopes } from './signing.ts';
 import {
   createSupabaseSourceFiles,
   SOURCE_FILE_MAX_BYTES,
@@ -111,6 +112,7 @@ export interface AdviceRecordsAppOptions {
   files?: RecordFiles;
   sources?: SourceFileStore;
   people?: People;
+  envelopes?: Envelopes;
   ask?: Ask;
   /** How often one colleague may have the assistant write. */
   usageLimit?: MiddlewareHandler;
@@ -171,6 +173,7 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
   const files = options.files ?? createSupabaseRecordFiles(supabase);
   const sources = options.sources ?? createSupabaseSourceFiles(supabase);
   const people = options.people ?? storedPeople;
+  const envelopes = options.envelopes ?? storedEnvelopes;
   const ask = options.ask ?? askModel;
   const usageLimit = options.usageLimit ?? aiUsageLimit({ surface: 'advice-records' });
   const clientAccess = options.clientAccess ?? requireClientAccess;
@@ -234,7 +237,11 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
   }
 
   const shown = async (record: StoredRecord) => {
-    const versions = await store.versions(record.number);
+    const final = record.status === 'final';
+    const [versions, sent] = await Promise.all([
+      store.versions(record.number),
+      final && record.envelopeId ? envelopes.get(record.envelopeId) : null,
+    ]);
     return {
       record: {
         ...{ id: record.id, number: record.number, version: record.version, status: record.status },
@@ -244,6 +251,9 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
         ...{ revision: record.revision, content: record.content, createdAt: record.createdAt },
       },
       filed: record.filedAt !== null,
+      /** Where each person signs on the issued document. */
+      places: final ? record.places : [],
+      signing: sent?.signing ?? null,
       versions,
       files: (await sources.list(versions.map(({ id }) => id))).map(
         ({ id, recordId, name, bytes, createdAt, read }) => ({
@@ -262,14 +272,23 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
   app.get(ADVICE_RECORDS_PREFIX, async (c) => {
     const offset = Number.parseInt(c.req.query('offset') ?? '0', 10);
     const clientId = c.req.query('client') ?? '';
-    return c.json(
-      await store.page({
-        query: (c.req.query('q') ?? '').slice(0, 200),
-        userId: SEES_ALL.has(roleOf(c)) ? null : userOf(c),
-        clientId: clientId ? clientId.slice(0, 64) : null,
-        offset: Number.isFinite(offset) ? Math.min(Math.max(offset, 0), 100_000) : 0,
-      }),
+    const { items, more } = await store.page({
+      query: (c.req.query('q') ?? '').slice(0, 200),
+      userId: SEES_ALL.has(roleOf(c)) ? null : userOf(c),
+      clientId: clientId ? clientId.slice(0, 64) : null,
+      offset: Number.isFinite(offset) ? Math.min(Math.max(offset, 0), 100_000) : 0,
+    });
+    const sent = await store.envelopesOf(
+      items.filter(({ status }) => status === 'final').map(({ id }) => id),
     );
+    const states = await envelopes.states([...sent.values()]);
+    return c.json({
+      items: items.map((item) => ({
+        ...item,
+        signing: states.get(sent.get(item.id) ?? '') ?? null,
+      })),
+      more,
+    });
   });
 
   app.post(ADVICE_RECORDS_PREFIX, async (c) => {
@@ -422,6 +441,48 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
       }
     }
     return c.json(await shown(record));
+  });
+
+  const envelopeOf = (record: StoredRecord) =>
+    record.envelopeId ? envelopes.get(record.envelopeId) : Promise.resolve(null);
+  /**
+   * A record goes out in one envelope, so that nobody is asked twice. One that is
+   * prepared and has not gone out is given back, to be sent in place of the new one.
+   */
+  const alreadyIn = async (c: Context, record: StoredRecord, sent: EnvelopeRead | null) => {
+    if (sent?.signing.state === null) return c.json(await shown(record));
+    const error =
+      sent?.signing.state === 'signed'
+        ? 'This record is signed already.'
+        : 'This record is out for signature already.';
+    return c.json({ error, code: 'RECORD_SENT' }, 409);
+  };
+  // The browser sends the document with the e-signature module's own routes,
+  // and says here in which envelope: before it goes out, so that a document
+  // that is out can never be one this record knows nothing of.
+  app.post(`${ADVICE_RECORDS_PREFIX}/:id/envelope`, async (c) => {
+    const record = await opened(c);
+    if (!record) return notFound(c);
+    const sent = SentSchema.safeParse(await bodyOf(c));
+    if (!sent.success) return invalid(c, 'The document could not be sent. Try again.');
+    if (record.status !== 'final') return invalid(c, 'Finish the record before you send it');
+    const { envelopeId } = sent.data;
+    const clients = record.content.people.map((person) => person.clientId);
+    const { envelope } = (await envelopes.get(envelopeId)) ?? {};
+    if (envelope?.status !== 'draft' || !clients.includes(envelope.client_id)) {
+      return invalid(c, 'The document could not be sent. Try again.');
+    }
+    const before = await envelopeOf(record);
+    if (before && before.signing.state !== 'stopped') return alreadyIn(c, record, before);
+    if (!(await store.sentIn(record.id, envelopeId, record.envelopeId))) {
+      // Another window was first, a moment ago.
+      const now = (await store.get(record.id)) ?? record;
+      return alreadyIn(c, now, await envelopeOf(now));
+    }
+    audit(c, 'advice_record_signature', 'Put a Record of Advice up for signature', record, {
+      envelopeId,
+    });
+    return c.json(await shown({ ...record, envelopeId }));
   });
 
   app.post(`${ADVICE_RECORDS_PREFIX}/:id/files`, async (c) => {

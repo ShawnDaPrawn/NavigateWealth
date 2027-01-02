@@ -43,7 +43,7 @@ const shown = (over: Partial<AdviceRecord> = {}, rest: Partial<ShownRecord> = {}
   const record = sampleRecord({ status: 'draft', revision: 3, ...over });
   const { id, version, status, finalisedAt } = record;
   return {
-    ...{ record, filed: true, files: [] },
+    ...{ record, filed: true, files: [], places: [], signing: null },
     versions: [{ id, version, status, finalisedAt }],
     ...rest,
   };

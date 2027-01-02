@@ -52,7 +52,13 @@ export type DocumentBlock =
   /** Short details in two columns, or long ones with the label beside them. */
   | { kind: 'details'; heading: string; rows: Line[]; wide?: boolean }
   | { kind: 'small'; heading: string; items: Heading[] }
-  | { kind: 'choices'; heading: string; choices: Array<{ text: string; chosen: boolean }> }
+  /** `open`: nothing is chosen yet, and the client's answer goes beside the heading. */
+  | {
+      kind: 'choices';
+      heading: string;
+      choices: Array<{ text: string; chosen: boolean }>;
+      open: boolean;
+    }
   | { kind: 'signatures'; people: Array<{ role: SignerRole; name: string; as: string }> };
 
 export type SignerRole = 'client' | 'second-client' | 'adviser';
@@ -327,6 +333,7 @@ function decisionSection(record: AdviceRecord): DocumentSection {
           content.people.length > 1
             ? choices.map((choice) => ({ ...choice, text: choice.text.replace(/\bI\b/g, 'We') }))
             : choices,
+        open: kind === 'open',
       },
       ...text(note, 'What you decided'),
       ...(warnings.length > 0 ? [{ kind: 'text' as const, paragraphs: warnings }] : []),

@@ -13,6 +13,7 @@ import type {
   AdviceRecordStatus,
   AdviceRecordSummary,
 } from '../../shared/advice-records/record';
+import type { SignaturePlace, Signing } from '../../shared/advice-records/signing';
 import { api } from '../api/client';
 import { supabaseUrl } from '../supabase/info';
 
@@ -53,6 +54,10 @@ export interface ShownRecord {
   record: AdviceRecord;
   /** Whether a finished record is with the clients' documents. */
   filed: boolean;
+  /** Where each person signs on a finished record. */
+  places: SignaturePlace[];
+  /** How far the signatures are; null for a record that was never sent. */
+  signing: Signing | null;
   versions: RecordVersion[];
   files: RecordFile[];
 }
@@ -134,6 +139,10 @@ export const adviceRecordsApi = {
 
   finish: (id: string, revision: number) =>
     call<ShownRecord>('POST', `${at(id)}/finish`, { revision }),
+
+  /** Which e-signature envelope the record goes out in. */
+  sentIn: (id: string, envelopeId: string) =>
+    call<ShownRecord>('POST', `${at(id)}/envelope`, { envelopeId }),
 
   newVersion: (id: string) => call<ShownRecord>('POST', `${at(id)}/version`, {}),
 

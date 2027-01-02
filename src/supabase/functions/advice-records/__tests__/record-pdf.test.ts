@@ -46,7 +46,8 @@ describe('the PDF of a Record of Advice', () => {
   it('gives each person one place to sign and one for the date, on the page with their name', async () => {
     const { bytes, places } = draw();
     expect(places.map(({ role, kind }) => `${role} ${kind}`).sort()).toEqual([
-      ...['adviser date', 'adviser signature', 'client date', 'client signature'],
+      ...['adviser date', 'adviser signature'],
+      ...['client choice', 'client date', 'client signature'],
       ...['second-client date', 'second-client signature'],
     ]);
     const read = await readPdfPages(buffer(bytes));
@@ -56,6 +57,20 @@ describe('the PDF of a Record of Advice', () => {
       expect(Math.min(x, y, width, height)).toBeGreaterThan(0);
       expect(Math.max(x + width, y + height)).toBeLessThan(100);
     }
+  });
+
+  it('leaves room for the client’s choice only where the record leaves it open', async () => {
+    const choices = (kind: 'open' | 'accepts') => {
+      const content = sampleContent();
+      content.decision.kind = kind;
+      return draw(sampleRecord({ content })).places.filter((place) => place.kind === 'choice');
+    };
+    expect(choices('accepts')).toEqual([]);
+    const [choice, ...more] = choices('open');
+    expect(more).toEqual([]);
+    expect(choice.role).toBe('client');
+    expect(choice.options).toHaveLength(3);
+    expect(choice.x + choice.width).toBeLessThan(100);
   });
 
   it('marks a draft as a draft on every page, and a finished record on none', async () => {

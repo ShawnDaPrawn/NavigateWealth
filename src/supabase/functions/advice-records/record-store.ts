@@ -1,6 +1,6 @@
 /** The table `public.advice_records`, behind an interface the routes' tests can stand in for. */
 import type { SupabaseClient } from '../server/supabase-sdk.ts';
-import type { SignaturePlace } from './record-pdf.ts';
+import type { SignaturePlace } from '../../../shared/advice-records/signing.ts';
 import {
   namesOf,
   type AdviceRecord,
@@ -16,6 +16,8 @@ export interface StoredRecord extends AdviceRecord {
   previousId: string | null;
   pdfPath: string | null;
   filedAt: string | null;
+  /** The e-signature envelope it was last sent in. */
+  envelopeId: string | null;
   places: SignaturePlace[];
 }
 
@@ -71,6 +73,13 @@ export interface RecordStore {
     done: { content: AdviceRecordContent; pdf: IssuedPdf; by: string; at: string },
   ): Promise<StoredRecord>;
   filed(id: string, at: string): Promise<void>;
+  /**
+   * The envelope the document goes out in, in place of `before`. False when it was
+   * given another one meanwhile, and then nothing is changed.
+   */
+  sentIn(id: string, envelopeId: string, before: string | null): Promise<boolean>;
+  /** The envelope of each of these records that has one, by record id. */
+  envelopesOf(ids: string[]): Promise<Map<string, string>>;
   remove(id: string): Promise<void>;
 }
 
@@ -90,6 +99,7 @@ interface Row {
   revision: number;
   pdf_path: string | null;
   filed_at: string | null;
+  envelope_id: string | null;
   signature_places: SignaturePlace[];
   created_at: string;
   created_by: string;
@@ -122,6 +132,7 @@ const recordOf = (row: Row): StoredRecord => ({
   previousId: row.previous_id,
   pdfPath: row.pdf_path,
   filedAt: row.filed_at,
+  envelopeId: row.envelope_id,
   places: row.signature_places,
 });
 
@@ -231,6 +242,30 @@ export function createSupabaseRecordStore(client: () => SupabaseClient): RecordS
     async filed(id, at) {
       const { error } = await table().update({ filed_at: at }).eq('id', id);
       if (error) throw failed('write', error);
+    },
+
+    async sentIn(id, envelopeId, before) {
+      const change = table().update({ envelope_id: envelopeId }).eq('id', id);
+      const { data, error } = await (
+        before === null ? change.is('envelope_id', null) : change.eq('envelope_id', before)
+      ).select('id');
+      if (error) throw failed('write', error);
+      return (data ?? []).length > 0;
+    },
+
+    async envelopesOf(ids) {
+      if (ids.length === 0) return new Map();
+      const { data, error } = await table()
+        .select('id, envelope_id')
+        .in('id', ids)
+        .not('envelope_id', 'is', null);
+      if (error) throw failed('read', error);
+      return new Map(
+        ((data ?? []) as Array<{ id: string; envelope_id: string }>).map((row) => [
+          row.id,
+          row.envelope_id,
+        ]),
+      );
     },
 
     async remove(id) {
