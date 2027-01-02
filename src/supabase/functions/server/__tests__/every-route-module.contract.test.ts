@@ -178,7 +178,7 @@ const DELETED_BY_A_CHANGE = [
 ];
 
 /** No screen asks these, so they are in no module. */
-const SUPER_ADMIN_ONLY = ['/requests', '/openclaw', '/auth', '/csp-report', '/sitemap'];
+const SUPER_ADMIN_ONLY = ['/openclaw', '/auth', '/csp-report'];
 
 /** How a route says that it is for a super admin, and for nobody else. */
 const FOR_A_SUPER_ADMIN = /FORBIDDEN_SUPER_ADMIN|\[super_admin\]|(only a|forbidden:) super admin/i;
@@ -225,8 +225,8 @@ beforeAll(async () => {
 
 describe('every route for staff', () => {
   it('is asked (so a broken scan cannot pass)', () => {
-    expect(forStaff.length).toBeGreaterThan(850);
-    expect(aboutOneself.length).toBeGreaterThan(240);
+    expect(forStaff.length).toBeGreaterThan(750);
+    expect(aboutOneself.length).toBeGreaterThan(200);
   });
 
   it('refuses a colleague who was not given its module', async () => {

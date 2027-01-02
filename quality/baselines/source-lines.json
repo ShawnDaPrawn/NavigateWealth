@@ -102,7 +102,6 @@
   "src/supabase/functions/server/__tests__/newsletter-studio-service.contract.test.ts": 737,
   "src/supabase/functions/server/__tests__/policy-document-intake-routes.contract.test.ts": 918,
   "src/supabase/functions/server/__tests__/publications-site-routes.contract.test.ts": 781,
-  "src/supabase/functions/server/__tests__/requests-service.contract.test.ts": 636,
   "src/supabase/functions/server/__tests__/security-routes.contract.test.ts": 793,
   "src/supabase/functions/server/__tests__/tax-planning-fna-routes.contract.test.ts": 601,
   "src/supabase/functions/server/__tests__/vasco-rag-service.contract.test.ts": 611,
@@ -119,6 +118,5 @@
   "src/supabase/functions/server/integrations-portfolio-table-service.ts": 797,
   "src/supabase/functions/server/integrations-sync-engine.ts": 740,
   "src/supabase/functions/server/publications-notification-service.ts": 748,
-  "src/supabase/functions/server/requests-service.ts": 679,
   "src/supabase/functions/server/vasco-rag-service.ts": 862
 }

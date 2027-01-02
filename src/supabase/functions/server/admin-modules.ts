@@ -59,7 +59,7 @@ const ROUTES: Record<string, Needs> = {
   'POST /esign/envelopes/:envelopeId/invites': ['esign', 'clients', 'advice-engine'],
   'POST /esign/envelopes/upload': ['esign', 'clients', 'advice-engine'],
   '/estate-planning-fna': ['clients'],
-  '/fna': ['clients'],
+  '/fna/batch-status': ['clients'],
   '/fna-intake': ['clients'],
   '/form-packs': ['compliance'],
   '/form-requests': ['compliance'],

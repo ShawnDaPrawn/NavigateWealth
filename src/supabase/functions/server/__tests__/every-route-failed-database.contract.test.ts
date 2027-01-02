@@ -157,7 +157,7 @@ describe('every route of all nine functions, while the database fails', () => {
       if (status < 400 || status === 404) hidden.push(route.name);
     }
     // So a guard that stops everything cannot pass.
-    expect(reached).toBeGreaterThan(850);
+    expect(reached).toBeGreaterThan(750);
     expect(passedOn).toEqual([]);
     expect(hidden.sort()).toEqual(Object.keys(ON_PURPOSE).sort());
   }, 60_000);

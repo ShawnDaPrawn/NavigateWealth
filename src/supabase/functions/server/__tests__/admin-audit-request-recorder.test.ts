@@ -259,7 +259,6 @@ describe('what is not recorded', () => {
     ['POST', '/communication/groups/preview'],
     ['POST', `/form-templates/${NOTE}/preview`],
     ['POST', `/ina/investment/client/${NOTE}/calculate`],
-    ['POST', `/fna/tax-planning/client/${NOTE}/auto-populate`],
     ['POST', `/tax-planning-fna/client/${NOTE}/auto-populate`],
     ['POST', '/prefill/resolve'],
     ['POST', '/ai-advisor/chat'],
@@ -279,7 +278,7 @@ describe('what is not recorded', () => {
   // The same words on routes that do store or send something. A word list
   // would have hidden every one of these.
   it.each([
-    ['POST', `/fna/retirement/${NOTE}/calculate`],
+    ['POST', `/retirement-fna/${NOTE}/calculate`],
     ['POST', `/newsletter-studio/campaigns/${NOTE}/test`],
     ['POST', `/esign/envelopes/${NOTE}/materialize-preview`],
     ['POST', `/notes/${NOTE}/summarise`],
