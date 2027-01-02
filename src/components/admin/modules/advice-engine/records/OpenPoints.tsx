@@ -119,7 +119,7 @@ function Point({
           <Textarea
             id={id}
             rows={1}
-            maxLength={4000}
+            maxLength={answer.maxLength}
             className="min-h-10 py-2 leading-6"
             value={answer.value}
             onChange={(event) => onChange(answer.set(event.target.value))}

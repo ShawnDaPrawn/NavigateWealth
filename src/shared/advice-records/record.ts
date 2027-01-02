@@ -50,6 +50,12 @@ export interface AdviceOption {
   outcome: string;
 }
 
+/**
+ * How long one text may be: the fields stop here, and the server refuses more.
+ * `line` is one point of a list, or one fact about a client.
+ */
+export const TEXT_LENGTH = { long: 8000, answer: 4000, line: 2000 } as const;
+
 /** On both sides of a comparison, it says that the feature is not part of this advice. */
 export const DOES_NOT_APPLY = 'Does not apply';
 

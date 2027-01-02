@@ -1,8 +1,9 @@
 /** The parts of a record under their own names: the overview, the clients, a topic, the decision. */
-import type {
-  AdviceRecordContent,
-  Decision,
-  TopicAdvice,
+import {
+  TEXT_LENGTH,
+  type AdviceRecordContent,
+  type Decision,
+  type TopicAdvice,
 } from '../../../../../shared/advice-records/record';
 import { DECISION_WORDS } from '../../../../../shared/advice-records/standing';
 import {
@@ -259,7 +260,7 @@ export function TopicPart({
           <TextField
             key={id}
             label={ask}
-            maxLength={4000}
+            maxLength={TEXT_LENGTH.answer}
             value={topic.answers[id] ?? ''}
             onChange={(answer) => onChange(answerWith(topic.id, id, answer))}
           />

@@ -82,3 +82,19 @@ it('stops when somebody else changed the record, until the newest is taken', asy
   await wait(1000);
   expect(save.mock.calls[1][1]).toBe(9);
 });
+
+it('does not save what was discarded, when a save was still on its way', async () => {
+  let answer = (_: { revision: number; updatedAt: string }) => {};
+  save.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  const { result, unmount } = renderHook(() =>
+    useRecordDraft(sampleRecord({ status: 'draft', revision: 4 })),
+  );
+  act(() => result.current.change(notes('first')));
+  await wait(1000);
+  act(() => result.current.change(notes('discarded')));
+  await wait(1000);
+  unmount();
+  await act(async () => answer({ revision: 5, updatedAt: '' }));
+  await wait(5000);
+  expect(save).toHaveBeenCalledTimes(1);
+});

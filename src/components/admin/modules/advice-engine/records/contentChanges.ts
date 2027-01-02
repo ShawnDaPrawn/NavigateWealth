@@ -1,6 +1,7 @@
 /** Small changes to an open record, one field at a time. */
 import {
   DOES_NOT_APPLY,
+  TEXT_LENGTH,
   type AdviceRecordContent,
   type FigureToCheck,
   type RecordOverview,
@@ -56,6 +57,8 @@ export const checked =
 /** Where an open point is answered: the text that is there now, and how to change it. */
 export interface Answer {
   value: string;
+  /** What fits where it is kept. */
+  maxLength: number;
   set: (value: string) => ContentChange;
 }
 
@@ -73,6 +76,7 @@ export function answerTo(gap: Gap, content: AdviceRecordContent): Answer | null 
     const name = label.join(':');
     return {
       value: content.people[at]?.facts.find((fact) => fact.label === name)?.value ?? '',
+      maxLength: TEXT_LENGTH.line,
       set: (value) => factWith(at, name, value),
     };
   }
@@ -81,6 +85,7 @@ export function answerTo(gap: Gap, content: AdviceRecordContent): Answer | null 
     const now = content.overview[key];
     return {
       value: typeof now === 'string' ? now : asLines(now),
+      maxLength: LISTS.has(key) ? TEXT_LENGTH.line : TEXT_LENGTH.long,
       set: (value) => overviewWith({ [key]: LISTS.has(key) ? asPoints(value) : value }),
     };
   }
@@ -89,6 +94,7 @@ export function answerTo(gap: Gap, content: AdviceRecordContent): Answer | null 
   if (kind === 'question') {
     return {
       value: topic.answers[field] ?? '',
+      maxLength: TEXT_LENGTH.answer,
       set: (value) => answerWith(topic.id, field, value),
     };
   }
@@ -96,10 +102,12 @@ export function answerTo(gap: Gap, content: AdviceRecordContent): Answer | null 
     return field === 'reasons'
       ? {
           value: asLines(topic.reasons),
+          maxLength: TEXT_LENGTH.line,
           set: (value) => topicWith(topic.id, { reasons: asPoints(value) }),
         }
       : {
           value: topic.recommendation,
+          maxLength: TEXT_LENGTH.long,
           set: (value) => topicWith(topic.id, { recommendation: value }),
         };
   }

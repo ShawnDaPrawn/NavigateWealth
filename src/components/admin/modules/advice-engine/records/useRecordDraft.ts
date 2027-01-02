@@ -40,6 +40,7 @@ export function useRecordDraft(record: AdviceRecord) {
   const timer = useRef<number | undefined>(undefined);
   const saving = useRef<Promise<boolean> | null>(null);
   const stopped = useRef(false);
+  const left = useRef(false);
 
   /** Saves what is not saved yet. False when that did not work. */
   const save = useCallback(async (): Promise<boolean> => {
@@ -51,6 +52,8 @@ export function useRecordDraft(record: AdviceRecord) {
     }
     const sent = now.current.content;
     if (sent === now.current.stored) return true;
+    // Somebody who leaves without a save has chosen to discard the rest.
+    if (left.current) return false;
     setState('saving');
     saving.current = adviceRecordsApi
       .save(record.id, now.current.revision, sent)
@@ -98,7 +101,13 @@ export function useRecordDraft(record: AdviceRecord) {
     setState('saved');
   }, []);
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      window.clearTimeout(timer.current);
+    };
+  }, []);
 
   return {
     ...{ content, revision, state, problem, change, save, take },

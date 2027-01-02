@@ -4,6 +4,7 @@
  */
 import { useId, type ReactNode } from 'react';
 import { Plus, X } from 'lucide-react';
+import { TEXT_LENGTH } from '../../../../../shared/advice-records/record';
 import { Input } from '../../../../ui/input';
 import { Textarea } from '../../../../ui/textarea';
 import { DsButton } from '../../../layout/page';
@@ -23,7 +24,7 @@ export function TextField({
   label,
   value,
   onChange,
-  maxLength = 8000,
+  maxLength = TEXT_LENGTH.long,
   hint,
 }: {
   label: string;
@@ -112,7 +113,7 @@ export function PointsField({
             rows={1}
             className={GROWING}
             aria-label={`${label}, ${at + 1}`}
-            maxLength={2000}
+            maxLength={TEXT_LENGTH.line}
             value={value}
             onChange={(event) => onChange(replaced(values, at, event.target.value))}
           />
@@ -239,7 +240,7 @@ export function BlocksField<Row extends { [Key in keyof Row]: string }>({
                 rows={1}
                 className={GROWING}
                 aria-label={`${label}, ${one} ${at + 1}: ${column.label}`}
-                maxLength={column.key === 'cost' ? 300 : 2000}
+                maxLength={column.key === 'cost' ? 300 : TEXT_LENGTH.line}
                 value={row[column.key]}
                 onChange={(event) => set(at, row, column.key, event.target.value)}
               />
