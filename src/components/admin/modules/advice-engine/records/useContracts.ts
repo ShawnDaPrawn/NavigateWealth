@@ -12,3 +12,13 @@ export const useContracts = () =>
     queryFn: adviceRecordsApi.contracts,
     staleTime: 5 * 60_000,
   });
+
+/** Every contract with where it comes from, for a super admin. */
+export const useContractEntries = (options: { refetchOnMount?: 'always' } = {}) =>
+  useQuery({
+    queryKey: adviceEngineKeys.records.contractEntries(),
+    queryFn: adviceRecordsApi.contractEntries,
+    // The editor works on what it was opened with: never the copy of an earlier visit.
+    meta: { persist: false },
+    ...options,
+  });

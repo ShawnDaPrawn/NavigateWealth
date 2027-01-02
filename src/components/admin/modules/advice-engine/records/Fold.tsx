@@ -11,6 +11,7 @@ export function Fold({
   open,
   onToggle,
   gaps,
+  mark,
   level = 2,
   children,
 }: {
@@ -22,6 +23,8 @@ export function Fold({
   onToggle: () => void;
   /** How many answers are still open in it. */
   gaps?: number;
+  /** Beside the title, whether it is open or not. */
+  mark?: ReactNode;
   /** The heading it is under the page's own. */
   level?: 2 | 3;
   children: ReactNode;
@@ -48,6 +51,7 @@ export function Fold({
               <span className="line-clamp-1 text-[13px] font-normal text-nw-text-3">{about}</span>
             )}
           </span>
+          {mark}
           {gaps !== undefined && (
             <DsPill tone={gaps > 0 ? 'warn' : 'ok'} className="shrink-0">
               {gaps > 0 ? `${gaps} open` : 'Complete'}

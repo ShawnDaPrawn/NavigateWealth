@@ -3,7 +3,7 @@
  * Whatever needs a client's ID number or address finds it while their
  * application waits, where an import leaves both: the client list, the nightly
  * screening against the sanctions lists, the prefilled needs analyses and will,
- * the documents for signature and the records of advice.
+ * and the documents for signature.
  *
  * The spreadsheet of clients and the emailed documents ask for the same in
  * suites of their own.
@@ -15,7 +15,6 @@ import clientList from '../client-management-user-admin-routes.ts';
 import { loadScreeningSubjects } from '../compliance-screening-subjects.ts';
 import { resolveCanonicalValueForClient } from '../form-prefill-resolver.ts';
 import { resolvePrefilledFields } from '../esign-prefill.ts';
-import { buildClientContext } from '../advice-engine/advice-engine-roa-service-helpers.ts';
 import willRoutes from '../estate-planning-fna-will-routes.ts';
 
 vi.mock('../kv_store.tsx', async () =>
@@ -137,14 +136,5 @@ describe('a client whose application waits', () => {
     const path = `/wills/client/${clientId}/profile-prefill`;
     const { profile } = await (await willRoutes.request(path)).json();
     expect(profile).toMatchObject({ idNumber, familyMembers: [{ fullName: 'Ash Lee' }] });
-  });
-
-  it('is named with the ID number in a record of advice', async () => {
-    const adviser = { id: 'adviser-1', email: 'adviser@example.org' };
-    const context = await buildClientContext(clientId, adviser as never);
-    expect(context.clientSnapshot.personalInformation).toMatchObject({
-      firstName: 'Sam',
-      idNumber,
-    });
   });
 });

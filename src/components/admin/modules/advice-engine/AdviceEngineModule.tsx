@@ -17,14 +17,14 @@ import {
   useUrlState,
 } from '../../layout/page';
 import { AskAIInterface } from './components/AskAIInterface';
-import { useOpenRecord } from './records/useOpenRecord';
+import { useOpenContract, useOpenRecord } from './records/useOpenRecord';
 
 // Only loaded once their tab is opened.
 const RecordsTab = React.lazy(() =>
   import('./records/RecordsTab').then((m) => ({ default: m.RecordsTab })),
 );
-const ContractLibrary = React.lazy(() =>
-  import('./records/ContractLibrary').then((m) => ({ default: m.ContractLibrary })),
+const ContractsTab = React.lazy(() =>
+  import('./records/ContractsTab').then((m) => ({ default: m.ContractsTab })),
 );
 
 const TABS = ['ask-vasco', 'records', 'roa-contracts'] as const;
@@ -54,14 +54,25 @@ export function AdviceEngineModule() {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'super_admin' || user?.role === 'super-admin';
   const tabs = isSuperAdmin ? TABS : TABS.slice(0, 2);
-  const [tab, setTab] = useUrlState<Tab>('tab', 'ask-vasco', tabs, { clears: ['record'] });
+  const [tab, setTab] = useUrlState<Tab>('tab', 'ask-vasco', tabs, {
+    clears: ['record', 'contract'],
+  });
   const openRecord = useOpenRecord();
+  const openContract = useOpenContract();
 
-  // A record is a page of its own: it has the whole width, without the tabs.
+  // A record, or a contract, is a page of its own: it has the whole width, without the tabs.
   if (tab === 'records' && openRecord) {
     return (
       <Suspense fallback={<TabFallback />}>
         <RecordsTab />
+      </Suspense>
+    );
+  }
+
+  if (tab === 'roa-contracts' && openContract) {
+    return (
+      <Suspense fallback={<TabFallback />}>
+        <ContractsTab />
       </Suspense>
     );
   }
@@ -93,9 +104,7 @@ export function AdviceEngineModule() {
         {isSuperAdmin && (
           <TabsContent value="roa-contracts">
             <Suspense fallback={<TabFallback />}>
-              <TabTrail tab="roa-contracts">
-                <ContractLibrary />
-              </TabTrail>
+              <ContractsTab />
             </Suspense>
           </TabsContent>
         )}

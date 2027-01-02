@@ -11,6 +11,9 @@ vi.mock('@/components/auth/AuthContext', () => ({ useAuth: () => ({ user: who })
 vi.mock('../components/AskAIInterface', () => ({ AskAIInterface: () => <p>Ask away</p> }));
 vi.spyOn(adviceRecordsApi, 'list').mockResolvedValue({ items: [], more: false });
 vi.spyOn(adviceRecordsApi, 'contracts').mockResolvedValue([...ADVICE_CONTRACTS]);
+vi.spyOn(adviceRecordsApi, 'contractEntries').mockResolvedValue(
+  ADVICE_CONTRACTS.map((contract) => ({ contract, version: 0, from: 'library', hidden: false })),
+);
 
 const open = (address: InitialEntry = '/admin') =>
   renderWithQueryClient(
@@ -61,4 +64,11 @@ it('shows what each contract asks, explains and discloses', async () => {
   expect(screen.getByText(contract.rules[0])).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Search contracts'), { target: { value: 'zzz' } });
   expect(await screen.findByText('No contract matches.')).toBeTruthy();
+
+  // A contract that is being changed is a page of its own, like a record.
+  fireEvent.click(screen.getByRole('button', { name: 'New contract' }));
+  expect(await screen.findByRole('heading', { name: 'New contract' })).toBeTruthy();
+  expect(screen.queryByRole('tab')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Back to contracts/ }));
+  await waitFor(() => expect(tabs()).toContain('RoA contracts'));
 });

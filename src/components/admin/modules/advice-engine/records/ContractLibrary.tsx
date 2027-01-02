@@ -3,12 +3,17 @@
  * advice. None of it is required of the adviser.
  */
 import { useState } from 'react';
-import { ADVICE_GROUPS, type AdviceContract } from '../../../../../shared/advice-records/contract';
+import { Plus } from 'lucide-react';
+import {
+  ADVICE_GROUPS,
+  type AdviceContract,
+  type ContractEntry,
+} from '../../../../../shared/advice-records/contract';
 import { matchesTyped } from '../../../../../shared/utils/matchesTyped';
 import { Skeleton } from '../../../../ui/skeleton';
-import { DsCard, ErrorState } from '../../../layout/page';
+import { DsButton, DsCard, DsPill, ErrorState } from '../../../layout/page';
 import { Fold } from './Fold';
-import { useContracts } from './useContracts';
+import { useContractEntries } from './useContracts';
 
 function Points({ title, points }: { title: string; points: readonly string[] }) {
   if (points.length === 0) return null;
@@ -38,8 +43,19 @@ function Contract({ contract }: { contract: AdviceContract }) {
   );
 }
 
-export function ContractLibrary() {
-  const contracts = useContracts();
+/** What sets it apart from the library as it came. */
+function EntryPill({ from, hidden }: ContractEntry) {
+  if (hidden) return <DsPill className="shrink-0">Hidden</DsPill>;
+  if (from === 'library') return null;
+  return (
+    <DsPill tone="brand" className="shrink-0">
+      {from === 'own' ? 'Added' : 'Changed'}
+    </DsPill>
+  );
+}
+
+export function ContractLibrary({ onEdit }: { onEdit: (id: string) => void }) {
+  const contracts = useContractEntries();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   if (contracts.isError) {
@@ -52,7 +68,7 @@ export function ContractLibrary() {
     );
   }
   if (!contracts.data) return <Skeleton className="h-64" aria-label="Loading the contracts" />;
-  const found = contracts.data.filter(({ title, about, group }) =>
+  const found = contracts.data.filter(({ contract: { title, about, group } }) =>
     matchesTyped(query, [title, about, group]),
   );
   return (
@@ -67,6 +83,10 @@ export function ContractLibrary() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
+          <DsButton variant="primary" className="sm:ml-auto" onClick={() => onEdit('new')}>
+            <Plus aria-hidden="true" />
+            New contract
+          </DsButton>
         </div>
       </DsCard>
       {found.length === 0 && (
@@ -75,24 +95,31 @@ export function ContractLibrary() {
         </p>
       )}
       {ADVICE_GROUPS.map((group) => {
-        const list = found.filter((contract) => contract.group === group);
+        const list = found.filter(({ contract }) => contract.group === group);
         if (list.length === 0) return null;
         return (
           <section key={group} aria-label={group} className="grid gap-2.5">
             <h2 className="ds-h2 m-0">{group}</h2>
-            {list.map((contract) => (
-              <Fold
-                key={contract.id}
-                id={`contract-${contract.id}`}
-                title={contract.title}
-                about={contract.about}
-                level={3}
-                open={open === contract.id}
-                onToggle={() => setOpen(open === contract.id ? null : contract.id)}
-              >
-                <Contract contract={contract} />
-              </Fold>
-            ))}
+            {list.map((entry) => {
+              const { contract } = entry;
+              return (
+                <Fold
+                  key={contract.id}
+                  id={`contract-${contract.id}`}
+                  title={contract.title}
+                  about={contract.about}
+                  mark={<EntryPill {...entry} />}
+                  level={3}
+                  open={open === contract.id}
+                  onToggle={() => setOpen(open === contract.id ? null : contract.id)}
+                >
+                  <Contract contract={contract} />
+                  <DsButton className="justify-self-start" onClick={() => onEdit(contract.id)}>
+                    Edit contract
+                  </DsButton>
+                </Fold>
+              );
+            })}
           </section>
         );
       })}

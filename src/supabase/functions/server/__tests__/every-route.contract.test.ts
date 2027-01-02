@@ -320,14 +320,6 @@ const MEANT_TO: { why: string; who: string[]; routes: string[] }[] = [
     ],
   },
   {
-    why: 'a paraplanner prepares a record of advice for any adviser',
-    who: ['paraplanner', 'compliance'],
-    routes: [
-      'main GET /advice-engine/roa/client/:clientId/context',
-      'main POST /advice-engine/roa/drafts',
-    ],
-  },
-  {
     why: 'compliance keeps the list of staff',
     who: ['compliance'],
     routes: ['main GET /personnel/list'],
@@ -335,9 +327,6 @@ const MEANT_TO: { why: string; who: string[]; routes: string[] }[] = [
 ];
 const meantTo = (as: string) =>
   MEANT_TO.filter(({ who }) => who.includes(as)).flatMap(({ routes: names }) => names);
-/** Compliance opens and changes every draft of a record of advice. */
-const isDraftForCompliance = (as: string, name: string) =>
-  as === 'compliance' && name.includes(' /advice-engine/roa/drafts');
 
 const routes: Route[] = [];
 const open = new Set([
@@ -385,7 +374,7 @@ describe('every route of all nine functions', () => {
       const unproven: string[] = [];
       for (const route of routes) {
         const { name } = route;
-        if (open.has(name) || isDraftForCompliance(as, name)) continue;
+        if (open.has(name)) continue;
         const { status, text } = await ask(route, as);
         const changed = h.writes.find(isTheirs);
         if (changed) found.set(name, `writes ${changed.words.slice(0, 200)}`);
@@ -398,9 +387,7 @@ describe('every route of all nine functions', () => {
       }
       const known = meantTo(as);
       expect([...found].filter(([name]) => !known.includes(name))).toEqual([]);
-      expect(known.filter((name) => !found.has(name) && !isDraftForCompliance(as, name))).toEqual(
-        [],
-      );
+      expect(known.filter((name) => !found.has(name))).toEqual([]);
       expect(unproven).toEqual([]);
     },
     60_000,

@@ -6,16 +6,18 @@
  * @module advice-records/schemas
  */
 import { z } from 'npm:zod@4.6.7';
+import { ADVICE_GROUPS } from '../../../shared/advice-records/contract.ts';
 import { DECISIONS, TEXT_LENGTH } from '../../../shared/advice-records/record.ts';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
-const short = z.string().max(300);
+const short = z.string().max(TEXT_LENGTH.name);
 const long = z.string().max(TEXT_LENGTH.long);
 const text = z.string().max(TEXT_LENGTH.line);
 const line = z.object({ label: short, value: text });
 /** More than anybody fills in, because a save with too many is refused whole. */
 const ROWS = 200;
 const points = z.array(text).max(ROWS);
+const names = z.array(short).max(ROWS);
 
 export const CreateSchema = z
   .object({
@@ -80,6 +82,25 @@ export const WriteSchema = z.object({
   parts: z.array(z.string().max(80)).max(13).optional(),
   /** Replace the text of those parts. The adviser's answers stay. */
   again: z.boolean().optional(),
+});
+
+export const ContractSchema = z.object({
+  /** The version it was changed from. */
+  version: z.number().int().min(0),
+  hidden: z.boolean(),
+  contract: z.object({
+    group: z.enum(ADVICE_GROUPS),
+    title: z.string().trim().min(1).max(120),
+    about: short,
+    questions: z.array(z.object({ id: id.optional(), label: short, ask: text })).max(ROWS),
+    covers: points,
+    // They become the names of rows in a record.
+    compares: names,
+    costs: names,
+    disclosures: points,
+    documents: points,
+    rules: points,
+  }),
 });
 
 export type SentContent = z.infer<typeof ContentSchema>;

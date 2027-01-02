@@ -58,6 +58,17 @@ export interface AdviceContract {
   rules: string[];
 }
 
+/** A contract as a super admin sees it. */
+export interface ContractEntry {
+  contract: AdviceContract;
+  /** Goes up with every change; 0 for one that was never changed. */
+  version: number;
+  /** `library`: as it came. `changed`: the practice's wording of it. `own`: added here. */
+  from: 'library' | 'changed' | 'own';
+  /** Not offered for new records. */
+  hidden: boolean;
+}
+
 export const question = (id: string, label: string, ask: string): AdviceQuestion => ({
   id,
   label,
