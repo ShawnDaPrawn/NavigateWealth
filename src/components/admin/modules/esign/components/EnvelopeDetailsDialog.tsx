@@ -89,7 +89,7 @@ interface EnvelopeDetailsDialogProps {
    * and the activity log).
    */
   readOnly?: boolean;
-  onSendReminder?: (envelopeId: string) => void;
+  onSendReminder?: (envelopeId: string) => Promise<unknown> | void;
   onVoidEnvelope?: (envelopeId: string, reason: string) => void;
   /** Left out where the viewer has no signed copy to download. */
   onDownloadDocument?: (envelopeId: string) => void;
@@ -112,6 +112,7 @@ export function EnvelopeDetailsDialog({
   const [activeTab, setActiveTab] = useState('overview');
   const [voidDialogOpen, setVoidDialogOpen] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [reminding, setReminding] = useState(false);
 
   // Another document, or opened anew: start at the front.
   useEffect(() => {
@@ -130,9 +131,13 @@ export function EnvelopeDetailsDialog({
 
   // ---------- Handlers ----------
 
-  const handleSendReminder = () => {
-    if (onSendReminder) {
-      onSendReminder(envelope.id);
+  const handleSendReminder = async () => {
+    if (!onSendReminder || reminding) return;
+    setReminding(true);
+    try {
+      await onSendReminder(envelope.id);
+    } finally {
+      setReminding(false);
     }
   };
 
@@ -218,9 +223,15 @@ export function EnvelopeDetailsDialog({
               )}
               {isPending && !readOnly && (
                 <div className="contents">
-                  <Button onClick={handleSendReminder} variant="outline" size="sm" className="h-8">
+                  <Button
+                    onClick={handleSendReminder}
+                    disabled={reminding}
+                    variant="outline"
+                    size="sm"
+                    className="h-8"
+                  >
                     <Send className="h-3.5 w-3.5 mr-1.5" />
-                    Send Reminder
+                    {reminding ? 'Sending' : 'Send Reminder'}
                   </Button>
                   <Button
                     onClick={handleVoidClick}

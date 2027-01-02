@@ -165,6 +165,9 @@ session.
   one that got no answer may have been done all the same. Pass
   `{ retryTransientFailures: true }` for a write only when the server
   recognises the repeat, or when doing it twice does no harm.
+- While a write is on its way, the same write to the same address is not sent
+  again: each press gets the one answer (`repeatedWrite.ts`). The button still
+  has to show that it waits, because each press also gets its own message.
 
 ## 4. Module structure
 

@@ -117,6 +117,8 @@ describe('engineering inventory', () => {
     expect(() => classifications(group('public').replace('"public"', 'calculate()'))).toThrow();
   });
 
+  // Reads the whole repository twice: 9 seconds by itself, over a minute beside the rest of
+  // the suite. The limit is only there to notice that it hangs.
   it('compares the checkout with the base and publishes the measured inventory', () => {
     const trees = snapshots();
     const files = new Set(trees.current.files);
@@ -139,5 +141,5 @@ describe('engineering inventory', () => {
       writeFileSync(dir + '/quality-inventory.json', JSON.stringify(report, null, 2) + '\n');
     }
     expect(result.regressions, 'Remove direct access or split oversized files').toEqual([]);
-  }, 90000);
+  }, 300_000);
 });

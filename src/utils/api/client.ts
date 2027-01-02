@@ -14,6 +14,7 @@ import { createClient } from '../supabase/client';
 import { setRetriedByCaller } from '../quality/fetchRetryOwnership';
 import { isNetworkFailure } from '../network/connectivity';
 import { refusesAccount } from '../auth/accountRefused';
+import { describeWrite, RepeatedWrites } from './repeatedWrite';
 
 /**
  * Custom event dispatched when the API client detects the auth session is
@@ -111,6 +112,8 @@ class APIClient {
   // Used to distinguish "user was never logged in" (don't dispatch session-expired)
   // from "user was logged in but session died" (dispatch session-expired).
   private hadAuthenticatedSession = false;
+
+  private repeatedWrites = new RepeatedWrites();
 
   /**
    * Get authorization token from Supabase session.
@@ -438,31 +441,47 @@ class APIClient {
   }
 
   /**
+   * Every write: a second press of a button that is still waiting for its
+   * answer gets that answer, and nothing is sent again (repeatedWrite.ts).
+   */
+  private async write<T>(
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    endpoint: string,
+    data?: unknown,
+    options?: APIRequestOptions,
+  ): Promise<T> {
+    const send = () => this.request<T>(method, endpoint, data, options);
+    // One that can be called off belongs to whoever sent it.
+    if (options?.signal) return send();
+    return this.repeatedWrites.once(endpoint, describeWrite(method, data, options), send);
+  }
+
+  /**
    * POST request
    */
   async post<T>(endpoint: string, data?: unknown, options?: APIRequestOptions): Promise<T> {
-    return this.request<T>('POST', endpoint, data, options);
+    return this.write<T>('POST', endpoint, data, options);
   }
 
   /**
    * PUT request
    */
   async put<T>(endpoint: string, data?: unknown, options?: APIRequestOptions): Promise<T> {
-    return this.request<T>('PUT', endpoint, data, options);
+    return this.write<T>('PUT', endpoint, data, options);
   }
 
   /**
    * PATCH request
    */
   async patch<T>(endpoint: string, data?: unknown, options?: APIRequestOptions): Promise<T> {
-    return this.request<T>('PATCH', endpoint, data, options);
+    return this.write<T>('PATCH', endpoint, data, options);
   }
 
   /**
    * DELETE request
    */
   async delete<T>(endpoint: string, options?: APIRequestOptions): Promise<T> {
-    return this.request<T>('DELETE', endpoint, undefined, options);
+    return this.write<T>('DELETE', endpoint, undefined, options);
   }
 }
 

@@ -153,6 +153,17 @@ it('opens the new chat instead of going back to the one that was open', async ()
   expect(screen.queryByText(saved.content)).toBeNull();
 });
 
+it('makes one chat of several quick presses', async () => {
+  api.post.mockReturnValue(new Promise(() => {}));
+  open();
+  await screen.findByText(saved.content);
+  for (const _press of [1, 2, 3]) {
+    click('New chat');
+    await new Promise((next) => setTimeout(next, 50));
+  }
+  expect(api.post).toHaveBeenCalledTimes(1);
+});
+
 it('keeps the current chat if a new thread cannot be created', async () => {
   api.post.mockRejectedValue(new Error('Offline'));
   open();

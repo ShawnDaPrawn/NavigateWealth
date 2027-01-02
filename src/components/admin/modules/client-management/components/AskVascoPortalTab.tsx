@@ -361,10 +361,13 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
       setMessages([WELCOME_MESSAGE]);
       setError(null);
     },
-    onError: () => {
-      toast.error('Failed to create a new chat');
-    },
+    onError: () => toast.error('Failed to create a new chat'),
   });
+
+  // Several quick presses make one chat.
+  const startChat = () => {
+    if (!createSessionMutation.isPending) createSessionMutation.mutate();
+  };
 
   const clearChatMutation = useMutation({
     mutationFn: async (sessionId: string) =>
@@ -383,9 +386,7 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
       }
       toast.success("Cleared this client's current Ask Vasco chat");
     },
-    onError: () => {
-      toast.error('Failed to clear chat');
-    },
+    onError: () => toast.error('Failed to clear chat'),
   });
 
   const deleteSessionMutation = useMutation({
@@ -405,9 +406,7 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
       });
       toast.success("Deleted this client's Ask Vasco chat");
     },
-    onError: () => {
-      toast.error('Failed to delete chat');
-    },
+    onError: () => toast.error('Failed to delete chat'),
   });
 
   const handleClearChat = async () => {
@@ -646,7 +645,7 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
             onMinimize={() => setIsExpanded(false)}
             onClearCurrent={() => void handleClearChat()}
             onDeleteCurrent={() => void handleDeleteChat()}
-            onNewChat={() => createSessionMutation.mutate()}
+            onNewChat={startChat}
           />
         </CardContent>
       </Card>
@@ -686,7 +685,7 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
             onInputChange={setInput}
             onSendMessage={() => void handleSendMessage()}
             onSelectSession={setActiveSessionId}
-            onCreateSession={() => createSessionMutation.mutate()}
+            onCreateSession={startChat}
             onClearSession={() => void handleClearChat()}
             onDeleteSession={() => void handleDeleteChat()}
             onClose={() => setIsExpanded(false)}

@@ -80,6 +80,18 @@ function ask(question: string) {
 }
 const settled = () => new Promise((done) => setTimeout(done, 50));
 
+it('makes one chat of several quick presses', async () => {
+  sessions = [chat('old')];
+  api.post.mockReturnValue(new Promise(() => {}));
+  open();
+  const button = await screen.findByRole('button', { name: 'New chat' });
+  for (const _press of [1, 2, 3]) {
+    fireEvent.click(button);
+    await settled();
+  }
+  expect(api.post).toHaveBeenCalledTimes(1);
+});
+
 it('opens the new chat, and sends the next question to it', async () => {
   sessions = [chat('old')];
   messages.old = [{ role: 'user', content: 'Am I covered?', timestamp: at }];
