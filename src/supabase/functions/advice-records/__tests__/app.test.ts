@@ -95,7 +95,12 @@ function memoryStore() {
         ...{ content, status: 'final', finalisedAt: at, pdfPath: pdf.path, places: pdf.places },
       }),
     filed: async (id, at) => void rows.set(id, { ...rows.get(id)!, filedAt: at }),
-    sentIn: async (id, envelopeId) => void rows.set(id, { ...rows.get(id)!, envelopeId }),
+    sentIn: async (id, envelopeId, before) => {
+      const row = rows.get(id)!;
+      if (row.envelopeId !== before) return false;
+      rows.set(id, { ...row, envelopeId });
+      return true;
+    },
     envelopesOf: async (ids) =>
       new Map(
         ids.flatMap((id) => {
@@ -457,6 +462,18 @@ describe('the signatures of a finished record', () => {
     }
     envelope(ENVELOPE, 'declined');
     expect(await put(LATER)).toBe(200);
+  });
+
+  it('are asked for in one envelope when two windows send at the same moment', async () => {
+    const { call, id } = await finished();
+    envelope(ENVELOPE, 'draft');
+    envelope(LATER, 'draft');
+    const put = async (envelopeId: string): Promise<string> =>
+      (await (await call('POST', `/${id}/envelope`, { envelopeId })).json()).signing.envelopeId;
+    const [first, second] = await Promise.all([put(ENVELOPE), put(LATER)]);
+    expect(second).toBe(first);
+    // Also later, for as long as the first one has not gone out.
+    expect(await put(first === ENVELOPE ? LATER : ENVELOPE)).toBe(first);
   });
 
   it('cannot be another client’s document, one that is out already, or a draft’s', async () => {

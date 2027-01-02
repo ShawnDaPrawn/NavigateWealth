@@ -5,6 +5,7 @@ import { isEmailAddress } from '../../../../../shared/email/emailAddress';
 import { signersOf, signingOrder } from '../../../../../shared/advice-records/signing';
 import {
   adviceRecordsApi,
+  AdviceRecordsApiError,
   type ShownRecord,
 } from '../../../../../utils/advice-records/adviceRecordsApi';
 import {
@@ -50,7 +51,11 @@ export function SendDialog({
       onClose();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'That did not work. Try again.');
-      setSending(false);
+      if (error instanceof AdviceRecordsApiError && error.code === 'RECORD_SENT') {
+        // Somebody else sent it: show how far that is.
+        onShown(await adviceRecordsApi.get(shown.record.id).catch(() => shown));
+        onClose();
+      } else setSending(false);
     }
   };
 

@@ -36,8 +36,10 @@ export async function sendForSignature(
       files: [new File([pdf], `${title}.pdf`, { type: 'application/pdf' })],
       context: { clientId: record.clientId, title, expiryDays: SIGN_WITHIN_DAYS },
     });
-    envelopeId = envelope.id;
-    onPrepared(await adviceRecordsApi.sentIn(record.id, envelopeId));
+    const prepared = await adviceRecordsApi.sentIn(record.id, envelope.id);
+    // Another window may have prepared it first: then that one goes out.
+    envelopeId = prepared.signing?.envelopeId ?? envelope.id;
+    onPrepared(prepared);
   }
   const { refused = [] } = await esignApi.sendInvites(envelopeId, signingRequest(places, signers));
   return refused;

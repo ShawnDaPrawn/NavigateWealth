@@ -73,8 +73,11 @@ export interface RecordStore {
     done: { content: AdviceRecordContent; pdf: IssuedPdf; by: string; at: string },
   ): Promise<StoredRecord>;
   filed(id: string, at: string): Promise<void>;
-  /** The envelope the document goes out in, in place of the one before it. */
-  sentIn(id: string, envelopeId: string): Promise<void>;
+  /**
+   * The envelope the document goes out in, in place of `before`. False when it was
+   * given another one meanwhile, and then nothing is changed.
+   */
+  sentIn(id: string, envelopeId: string, before: string | null): Promise<boolean>;
   /** The envelope of each of these records that has one, by record id. */
   envelopesOf(ids: string[]): Promise<Map<string, string>>;
   remove(id: string): Promise<void>;
@@ -241,9 +244,13 @@ export function createSupabaseRecordStore(client: () => SupabaseClient): RecordS
       if (error) throw failed('write', error);
     },
 
-    async sentIn(id, envelopeId) {
-      const { error } = await table().update({ envelope_id: envelopeId }).eq('id', id);
+    async sentIn(id, envelopeId, before) {
+      const change = table().update({ envelope_id: envelopeId }).eq('id', id);
+      const { data, error } = await (
+        before === null ? change.is('envelope_id', null) : change.eq('envelope_id', before)
+      ).select('id');
       if (error) throw failed('write', error);
+      return (data ?? []).length > 0;
     },
 
     async envelopesOf(ids) {

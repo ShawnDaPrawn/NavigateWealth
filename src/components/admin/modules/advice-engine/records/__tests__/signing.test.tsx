@@ -4,7 +4,11 @@ import { fireEvent, renderWithQueryClient, screen, waitFor, within } from '@/tes
 import { DataRouter } from '@/test/DataRouter';
 import { sampleContent, sampleRecord } from '@/shared/advice-records/__tests__/sampleRecord';
 import type { SignaturePlace, Signing } from '@/shared/advice-records/signing';
-import { adviceRecordsApi, type ShownRecord } from '@/utils/advice-records/adviceRecordsApi';
+import {
+  adviceRecordsApi,
+  AdviceRecordsApiError,
+  type ShownRecord,
+} from '@/utils/advice-records/adviceRecordsApi';
 import { RecordPage } from '../RecordPage';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -15,6 +19,10 @@ const esign = vi.hoisted(() => ({
   downloadDocument: vi.fn(),
 }));
 vi.mock('../../../esign', () => ({ esignApi: esign }));
+const may = vi.hoisted(() => ({ esign: true }));
+vi.mock('../../../personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({ can: (module: string) => module !== 'esign' || may.esign }),
+}));
 
 const ENVELOPE = '11111111-1111-4111-8111-111111111111';
 const box = { page: 9, x: 10, y: 50, width: 50, height: 10 };
@@ -109,6 +117,29 @@ describe('sending a finished record for signature', () => {
     expect(esign.sendInvites).toHaveBeenCalledTimes(2);
   });
 
+  it('sends the document of another window that prepared it first', async () => {
+    api.get.mockResolvedValue(shown());
+    api.sentIn.mockResolvedValue(
+      shown(signing({ state: null, people: [], envelopeId: 'prepared-before' })),
+    );
+    open();
+    await press('Send for signature');
+    await send();
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(esign.sendInvites.mock.calls[0][0]).toBe('prepared-before');
+  });
+
+  it('shows how far it is when somebody else has sent it meanwhile', async () => {
+    api.get.mockResolvedValueOnce(shown()).mockResolvedValue(shown(signing()));
+    api.sentIn.mockRejectedValue(new AdviceRecordsApiError('Out already', 409, 'RECORD_SENT'));
+    open();
+    await press('Send for signature');
+    await send();
+    expect(await screen.findByText('Out for signature')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(esign.sendInvites).not.toHaveBeenCalled();
+  });
+
   it('says whose email could not be sent', async () => {
     api.get.mockResolvedValue(shown());
     esign.sendInvites.mockResolvedValue({ refused: ['Cedar Example'] });
@@ -122,6 +153,15 @@ describe('sending a finished record for signature', () => {
 });
 
 describe('a record that was sent', () => {
+  it.each([true, false])('links to E-Signature for who has that module: %s', async (given) => {
+    may.esign = given;
+    api.get.mockResolvedValue(shown(signing()));
+    open();
+    await screen.findByText('Signatures');
+    expect(screen.queryAllByRole('link', { name: 'Open in E-Signature' })).toHaveLength(+given);
+    may.esign = true;
+  });
+
   it('offers the signed copy and says what the client chose', async () => {
     const decision = 'I do not want to go ahead now.';
     api.get.mockResolvedValue(shown(signing({ state: 'signed', decision })));

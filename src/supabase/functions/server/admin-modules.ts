@@ -55,6 +55,10 @@ const ROUTES: Record<string, Needs> = {
   '/compliance': ['compliance'],
   '/documents': ['clients'],
   '/esign': ['esign', 'clients'],
+  // A finished Record of Advice is sent, and its signed copy fetched, from its own page.
+  'GET /esign/envelopes/:envelopeId/download': ['esign', 'clients', 'advice-engine'],
+  'POST /esign/envelopes/:envelopeId/invites': ['esign', 'clients', 'advice-engine'],
+  'POST /esign/envelopes/upload': ['esign', 'clients', 'advice-engine'],
   '/estate-planning-fna': ['clients'],
   '/fna': ['clients'],
   '/fna-intake': ['clients'],

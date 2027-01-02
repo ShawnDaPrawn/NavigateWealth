@@ -78,7 +78,7 @@ import {
   type StoredRecord,
 } from './record-store.ts';
 import { CreateSchema, FinishSchema, SaveSchema, SentSchema, WriteSchema } from './schemas.ts';
-import { envelopes as storedEnvelopes, type Envelopes } from './signing.ts';
+import { envelopes as storedEnvelopes, type EnvelopeRead, type Envelopes } from './signing.ts';
 import {
   createSupabaseSourceFiles,
   SOURCE_FILE_MAX_BYTES,
@@ -443,6 +443,20 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
     return c.json(await shown(record));
   });
 
+  const envelopeOf = (record: StoredRecord) =>
+    record.envelopeId ? envelopes.get(record.envelopeId) : Promise.resolve(null);
+  /**
+   * A record goes out in one envelope, so that nobody is asked twice. One that is
+   * prepared and has not gone out is given back, to be sent in place of the new one.
+   */
+  const alreadyIn = async (c: Context, record: StoredRecord, sent: EnvelopeRead | null) => {
+    if (sent?.signing.state === null) return c.json(await shown(record));
+    const error =
+      sent?.signing.state === 'signed'
+        ? 'This record is signed already.'
+        : 'This record is out for signature already.';
+    return c.json({ error, code: 'RECORD_SENT' }, 409);
+  };
   // The browser sends the document with the e-signature module's own routes,
   // and says here in which envelope: before it goes out, so that a document
   // that is out can never be one this record knows nothing of.
@@ -454,23 +468,17 @@ export function createAdviceRecordsApp(options: AdviceRecordsAppOptions = {}): H
     if (record.status !== 'final') return invalid(c, 'Finish the record before you send it');
     const { envelopeId } = sent.data;
     const clients = record.content.people.map((person) => person.clientId);
-    const [next, current] = await Promise.all([
-      envelopes.get(envelopeId),
-      record.envelopeId ? envelopes.get(record.envelopeId) : null,
-    ]);
-    const { envelope } = next ?? {};
+    const { envelope } = (await envelopes.get(envelopeId)) ?? {};
     if (envelope?.status !== 'draft' || !clients.includes(envelope.client_id)) {
       return invalid(c, 'The document could not be sent. Try again.');
     }
-    const state = current?.signing.state;
-    if (state === 'waiting' || state === 'signed') {
-      const error =
-        state === 'signed'
-          ? 'This record is signed already.'
-          : 'This record is out for signature already.';
-      return c.json({ error, code: 'RECORD_SENT' }, 409);
+    const before = await envelopeOf(record);
+    if (before && before.signing.state !== 'stopped') return alreadyIn(c, record, before);
+    if (!(await store.sentIn(record.id, envelopeId, record.envelopeId))) {
+      // Another window was first, a moment ago.
+      const now = (await store.get(record.id)) ?? record;
+      return alreadyIn(c, now, await envelopeOf(now));
     }
-    await store.sentIn(record.id, envelopeId);
     audit(c, 'advice_record_signature', 'Put a Record of Advice up for signature', record, {
       envelopeId,
     });
