@@ -35,9 +35,10 @@ export async function uploadFile(file: File): Promise<StoredAttachment> {
     log.warn('Bucket check failed', { error: String(e) });
   }
 
-  const timestamp = Date.now();
+  // Whoever has the address can open the file, because the bucket is public. The
+  // random folder is what keeps anybody else from guessing it.
   const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-  const path = `${timestamp}_${sanitizedName}`;
+  const path = `${crypto.randomUUID()}/${sanitizedName}`;
 
   const fileBuffer = await file.arrayBuffer();
 

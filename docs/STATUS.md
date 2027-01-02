@@ -576,10 +576,12 @@ Owner or operator, because each is a production change:
   step guards the Edge Functions, not Supabase's sign-in service itself.
 - **Take table grants away from `anon` and `authenticated`** on the six legacy tables
   the app never uses, and stop new functions being executable by them by default.
-- **Make the message attachment bucket private.** It also serves the images inside
-  sent emails, so those need a public bucket of their own first. The files of a
-  message are opened by their stored address, by staff and on the client's Messages
-  page, so those links have to be signed then.
+- **Make the message attachment bucket private.** A random folder keeps anybody from
+  guessing a file's address, but the address works for everybody it is passed on to, also
+  after the message was deleted. The bucket also serves the images inside sent emails, so
+  those need a public bucket of their own first. The files of a message are opened by their
+  stored address, by staff and on the client's Messages page, so those links have to be
+  signed then.
 - **Give the weekly social routines a narrow database role.**
 
 Dependencies: `npm audit` is held at zero (`quality/baselines/npm-audit-baseline`).
